@@ -321,3 +321,24 @@ def test_commit_after_removing_a_repeated_field(repo: Path) -> None:
     (repo / "data" / "a.yaml").write_text("- {id: one, name: Uno}\n")
     assert main(["commit"]) == 0
     assert git(repo, "log", "-1", "--format=%s") == "Update one in projects (name)\n"
+
+
+@pytest.mark.parametrize(
+    ("code", "message"),
+    [
+        ("import json\nimport nothing_here\n", "models.py, line 2: No module named 'nothing_here'"),
+        ("x = 1\ndef (\n", "models.py, line 2: invalid syntax"),
+        ("{}['a']\n", "models.py, line 1: KeyError: 'a'"),
+        ("import helper_with_error\n", "helper_with_error.py, line 2: name 'x' is not defined"),
+        ("import json\njson.loads('')\n", "models.py, line 2: Expecting value"),
+    ],
+)
+def test_a_store_file_that_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str], code: str, message: str
+) -> None:
+    (repo / "helper_with_error.py").write_text("\nx\n")
+    (repo / "models.py").write_text(code)
+    with pytest.raises(SystemExit) as stopped:
+        main(["check"])
+    assert stopped.value.code == 2
+    assert f"error: {message}" in capsys.readouterr().err

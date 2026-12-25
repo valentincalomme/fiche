@@ -7,6 +7,7 @@ import importlib.util
 import os
 import sys
 import tomllib
+import traceback
 from dataclasses import replace
 from pathlib import Path
 from typing import TypeGuard
@@ -389,7 +390,10 @@ def _load_store(path: Path) -> Store:
     sys.path.insert(0, str(path.resolve().parent))
     sys.modules[path.stem] = module
     sys.dont_write_bytecode = True  # checking shouldn't add files next to the data
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as error:
+        raise ValueError(_load_error(path, error)) from error
 
     loose = {k: v for k, v in vars(module).items() if isinstance(v, Collection)}
     models = {k: v for k, v in vars(module).items() if _has_files(v)}
@@ -410,6 +414,28 @@ def _load_store(path: Path) -> Store:
         if model not in covered and model.__module__ == module.__name__:
             raise ValueError(f"{path}: {name} is not in the Store, so it would not be checked")
     return store
+
+
+def _load_error(path: Path, error: Exception) -> str:
+    """What went wrong in the user's own code, and where, without a traceback."""
+    file, line = path, None
+    folder = path.resolve().parent
+    for frame, number in traceback.walk_tb(error.__traceback__):
+        source = Path(frame.f_code.co_filename).resolve()
+        ours = source.is_relative_to(Path(__file__).resolve().parent)
+        if source.is_relative_to(folder) and "site-packages" not in source.parts and not ours:
+            file, line = source, number
+    text = str(error)
+    if isinstance(error, SyntaxError) and error.filename:
+        file, line, text = Path(error.filename), error.lineno, error.msg
+    elif not isinstance(error, (ImportError, NameError, TypeError, ValueError)):
+        text = f"{type(error).__name__}: {text}"
+    if isinstance(error, ModuleNotFoundError):
+        text += (
+            "\nInstall it in the same environment as fiche. "
+            "With uv, use `uv run fiche`, and not `uvx fiche`."
+        )
+    return f"{_near(file)}{f', line {line}' if line else ''}: {text}"
 
 
 def _has_files(value: object) -> TypeGuard[type[Record]]:
