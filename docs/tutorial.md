@@ -127,7 +127,7 @@ A mistake is refused, and nothing is written:
 ``` console
 $ fiche add projects name="Bird log" status=planned started=2026-12-01 skills=pyhton
 nothing was added:
-  data/projects.yaml: record 1: skills.0: 'pyhton' is not in skills
+  data/projects.yaml: record 1: skills.0: 'pyhton' is not in skills, did you mean 'python'?
 ```
 
 ## 7. Commit with a message about the data

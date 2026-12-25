@@ -351,6 +351,7 @@ def _github(problem: Problem) -> str:
     kind, _, number = problem.where.partition(" ")
     line = f",line={number}" if kind == "line" else ""
     message = f"{problem.where}: {problem.message}" if problem.where else problem.message
+    message += f", {problem.hint}" if problem.hint else ""
     message = _from_here(message)
     return f"::error file={file}{line}::{escape(message)}"
 

@@ -5,6 +5,8 @@ import pytest
 from pydantic import BaseModel, HttpUrl
 
 from fiche import Collection, CollectionError, Ref, Store
+from fiche._collection import Source
+from fiche._move import plan_add
 
 
 class Project(BaseModel):
@@ -136,3 +138,28 @@ def test_source(tmp_path: Path) -> None:
     assert records.source(records.get("two")) == two.source(two[0])
     with pytest.raises(KeyError):
         records.source(Skill(id="one"))
+
+
+def test_a_broken_link_suggests_the_closest_key(tmp_path: Path) -> None:
+    store = make(
+        tmp_path,
+        projects="[{id: a}]",
+        tasks="[{id: t, project_id: a, skills: [pyhton, cooking]}]",
+        skills="[{id: python}, {id: markdown}]",
+    )
+    place = f"{tmp_path / 'tasks.yaml'}: record 1: "
+    assert [str(p) for p in store.check()] == [
+        f"{place}skills.0: 'pyhton' is not in skills, did you mean 'python'?",
+        f"{place}skills.1: 'cooking' is not in skills",
+    ]
+
+
+def test_a_new_suggestion_is_not_a_new_problem(tmp_path: Path) -> None:
+    store = make(
+        tmp_path,
+        projects="[{id: a}]",
+        tasks="[{id: t, project_id: a, skills: [pyhton]}]",
+        skills="- id: git\n",
+    )
+    new = ({"id": "python"}, Source(Path("new"), ""))
+    assert plan_add(store, "skills", [new], typed=True).changes

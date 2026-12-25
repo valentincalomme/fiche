@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import difflib
 import types
 from collections.abc import Hashable, ItemsView, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import (
     Annotated,
@@ -202,7 +203,8 @@ class Store:
                         used[target].add(frozen)
                     if frozen not in keys[target] and target not in unread:
                         message = f"{'.'.join(map(str, loc))}: {str(value)!r} is not in {target}"
-                        problems.append(_problem(entry.source, message))
+                        problem = _problem(entry.source, message)
+                        problems.append(replace(problem, hint=_closest(value, keys[target])))
 
         # Don't call a record unused when some of the records that might use it are unknown.
         sure = (
@@ -222,6 +224,13 @@ class Store:
 
 def _problem(source: Source, message: str) -> Problem:
     return Problem(source.path, source.position, message)
+
+
+def _closest(key: Any, known: set[Hashable]) -> str:
+    """A question whether another key was meant, if one looks like it."""
+    names = sorted(str(k) for k in known if k is not None)
+    found = difflib.get_close_matches(str(key), names, n=1, cutoff=0.75)
+    return f"did you mean {found[0]!r}?" if found else ""
 
 
 def _declared_refs(annotation: Any, seen: set[Any]) -> Iterator[Ref]:

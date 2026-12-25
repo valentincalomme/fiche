@@ -52,9 +52,11 @@ class Problem:
     where: str  # "line 3", "record 2", or "" for the whole file
     message: str
     fixable: bool = False  # by `check --fix`
+    hint: str = ""  # apart from the message, since it depends on the other records
 
     def __str__(self) -> str:
         text = ": ".join(p for p in (str(self.path), self.where, self.message) if p)
+        text += f", {self.hint}" if self.hint else ""
         return f"{text} (fixable)" if self.fixable else text
 
 
