@@ -5,7 +5,7 @@ Everything is imported from `fiche`. Names that start with an underscore may cha
 ## `Collection`
 
 ``` python
-Collection(Project, "projects/**/*.yaml", root="data", key="id")
+Collection(Project, "projects/**/*.yaml", root="data", sort="-started")
 ```
 
 | Argument | Default | Meaning |
@@ -13,17 +13,17 @@ Collection(Project, "projects/**/*.yaml", root="data", key="id")
 | `model` | | The Pydantic model that each record follows |
 | `pattern` | | Which files hold the records, relative to `root` |
 | `root` | `"."` | The folder that paths are relative to |
-| `key` | `None` | The field that identifies a record. Its values can't repeat. |
-| `unique` | `False` | A field, or a list of fields whose combination can't repeat, or `True` for the whole record |
+| `key` | `None` | The field that identifies a record, if the model has no [`Key`](#key) |
+| `unique` | `False` | A field, or a list of fields whose combination can't repeat, or `True` for the whole record. Adds to the fields that the model marks as [`Unique`](#unique). |
 | `at` | `None` | The top-level entry that holds the records, in JSON, YAML and TOML |
 | `body` | `None` | The field that gets the text below the front matter, in Markdown |
 | `must_be_referenced` | `False` | Every record needs another record in the store that refers to it |
 | `new_records` | `None` | The file for new records, or a path such as `"projects/{id}.yaml"` for one each |
-| `generate` | `None` | How to make a missing key: `slug`, `content_hash` or `uuid` |
+| `generate` | `None` | How to make a missing key, if the model's `Key` doesn't say it: `slug`, `content_hash` or `uuid` |
 | `sort` | `()` | One or more fields to sort each file by. `"-started"` reverses the order. |
 | `populate_defaults` | `False` | Defaults have to be written in the files |
 
-All arguments after `pattern` are given by name.
+All arguments after `pattern` are given by name. It raises `TypeError` if `key` or `generate` contradicts the model.
 
 | Method | Meaning |
 | --- | --- |
@@ -71,6 +71,22 @@ A `list` of your model's instances.
 ## `Source`
 
 Where a record was read from: `path`, and `position` such as `"line 3"` or `"record 2"`.
+
+## `Key`
+
+``` python
+id: Annotated[str, Key(slug("name"))]
+```
+
+Marks the field that identifies a record. `Key()` is an ID that you always write yourself. With `slug`, `content_hash` or `uuid`, a missing one is made. A model has one `Key` at most. See [IDs and duplicates](guides/ids.md).
+
+## `Unique`
+
+``` python
+url: Annotated[HttpUrl, Unique()]
+```
+
+Marks a field whose values can't repeat in the collection. Empty values don't count. For a combination of fields, use `unique` on the collection.
 
 ## `Ref`
 

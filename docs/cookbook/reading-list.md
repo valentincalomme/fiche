@@ -8,7 +8,7 @@ You save links as you find them, from your browser, your phone or a script. Savi
 --8<-- "tests/usage/cookbook/reading-list/reading.py"
 ```
 
-- `unique="url"` is enough. A bookmark needs no ID, because nothing refers to it.
+- `Unique()` on the URL is enough. A bookmark needs no ID, because nothing refers to it.
 - `new_records` sends every new link to one file. You can move it to another file later, and nothing else changes.
 - `added` has a default that differs each day, so fiche always writes it into the file.
 

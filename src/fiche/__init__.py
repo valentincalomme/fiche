@@ -3,18 +3,21 @@
 from fiche._collection import Collection, CollectionError, Problem, Records, Source
 from fiche._generate import content_hash, slug, uuid
 from fiche._headings import Headings
+from fiche._markers import Key, Unique
 from fiche._store import Ref, Store, StoreData
 
 __all__ = [
     "Collection",
     "CollectionError",
     "Headings",
+    "Key",
     "Problem",
     "Records",
     "Ref",
     "Source",
     "Store",
     "StoreData",
+    "Unique",
     "content_hash",
     "slug",
     "uuid",

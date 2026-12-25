@@ -10,6 +10,8 @@ Exports and the SQLite database only go one way. They can be deleted and made ag
 
 The same Pydantic model checks the files, sets up your editor, asks the questions in the wizard and gives Python its types. A rule is written once, in Python, and not in a separate schema language.
 
+What is true of a record is part of its model: its fields, its ID, what can't repeat and what it links to. A collection says where the records are and how their files are written.
+
 ## Written values are yours
 
 `check --fix` only adds and sorts. Commands that change or remove something, such as `rename` and `delete`, are separate, show what they will do, and ask first.

@@ -29,8 +29,8 @@ Every collection becomes a table of a new [SQLite](https://sqlite.org) database.
 
 | In your model | In the database |
 | --- | --- |
-| `key` | Primary key |
-| `unique` | Unique constraint. `unique=True` has none, because SQLite treats empty values differently. |
+| `Key` | Primary key |
+| `Unique` | Unique constraint. `unique=True` has none, because SQLite treats empty values differently. |
 | `Ref` | Foreign key |
 | A list of `Ref` | JSON text, and also a table such as `projects_skills` with `record`, `position` and `target` |
 | Lists and nested models | JSON text, which SQLite's JSON functions can read |

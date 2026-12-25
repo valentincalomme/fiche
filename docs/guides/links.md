@@ -15,7 +15,7 @@ store = Store(
 )
 ```
 
-`"projects"` is the name that the collection has in the `Store`. The other collection needs a `key`.
+`"projects"` is the name that the collection has in the `Store`. The model of the other collection needs a [`Key`](ids.md).
 
 ## What can hold a link
 
@@ -44,10 +44,10 @@ The first problem is the broken link. The second appears because nothing uses th
 ## Records that must be used
 
 ``` python
-SKILLS = Collection(Skill, "skills.yaml", root="data", key="id", must_be_referenced=True)
+SKILLS = Collection(Skill, "skills.yaml", root="data", must_be_referenced=True)
 ```
 
-With `must_be_referenced`, every record needs at least one other record that refers to it. A record that only refers to itself doesn't count. These problems are held back while other records are invalid, since those might be the ones that use it.
+This is a setting of the collection and not of the model, because it depends on what else is in the store. With `must_be_referenced`, every record needs at least one other record that refers to it. A record that only refers to itself doesn't count. These problems are held back while other records are invalid, since those might be the ones that use it.
 
 ## Following a link
 

@@ -31,6 +31,7 @@ from fiche._collection import (
     file_name,
     freeze,
 )
+from fiche._markers import unalias
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -175,7 +176,7 @@ def _problem(source: Source, message: str) -> Problem:
 
 def _declared_refs(annotation: Any, seen: set[Any]) -> Iterator[Ref]:
     """Every Ref in a type, however deeply nested."""
-    annotation = _unalias(annotation)
+    annotation = unalias(annotation)
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         if annotation not in seen:
             seen.add(annotation)
@@ -218,7 +219,7 @@ def _walk(annotation: Any, value: Any, loc: Loc) -> Iterator[tuple[Loc, Ref, Any
     if isinstance(value, BaseModel):
         yield from _refs_in(value, loc)
         return
-    annotation = _unalias(annotation)
+    annotation = unalias(annotation)
     origin, arguments = get_origin(annotation), get_args(annotation)
     if origin is Annotated:
         for ref in annotation.__metadata__:
@@ -243,28 +244,21 @@ def _walk(annotation: Any, value: Any, loc: Loc) -> Iterator[tuple[Loc, Ref, Any
 
 def _may_be(option: Any, value: Any) -> bool:
     """Whether a value can come from this member of a union."""
-    option = _unalias(option)
+    option = unalias(option)
     if get_origin(option) is Annotated:
         option = get_args(option)[0]
     option = get_origin(option) or option
     return not isinstance(option, type) or isinstance(value, option)
 
 
-def _unalias(annotation: Any) -> Any:
-    """See through `type X = ...` aliases, which exist from Python 3.12."""
-    while hasattr(annotation, "__value__"):
-        annotation = annotation.__value__
-    return annotation
-
-
 def field_ref(annotation: Any, metadata: Sequence[Any]) -> tuple[Ref, bool] | None:
     """The reference a field makes, and whether it is a list of them."""
-    annotation = _unalias(annotation)
+    annotation = unalias(annotation)
     if get_origin(annotation) in (Union, types.UnionType):
         options = [a for a in get_args(annotation) if a is not type(None)]
         if len(options) != 1:
             return None
-        annotation = _unalias(options[0])
+        annotation = unalias(options[0])
     if get_origin(annotation) is Annotated:
         metadata = [*metadata, *annotation.__metadata__]
         annotation = get_args(annotation)[0]

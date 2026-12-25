@@ -64,7 +64,7 @@ If a collection has one file, new records go there. Otherwise, say where with `-
 
 ``` python
 Collection(Link, "links/**/*.yaml", new_records="links/inbox.yaml")
-Collection(Project, "projects/*.yaml", key="id", new_records="projects/{id}.yaml")
+Collection(Project, "projects/*.yaml", new_records="projects/{id}.yaml")
 ```
 
 The second form gives each record a file of its own, named after its ID. You can use any field in the name.

@@ -18,7 +18,7 @@ fiche isn't on PyPI yet. You need Python 3.11 or later, and access to the reposi
 --8<-- "tests/usage/quickstart/data.py"
 ```
 
-A model says what a record looks like. A collection says which files hold such records, and what may not repeat. `extra="forbid"` turns a misspelled field into an error.
+A model says what a record looks like. A collection says which files hold such records. `Unique()` says that a URL can't appear twice, and `extra="forbid"` turns a misspelled field into an error.
 
 ## Write some
 

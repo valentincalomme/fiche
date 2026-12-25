@@ -26,7 +26,7 @@ A model says what a record looks like. A collection says which files hold such r
 ```
 
 - `extra="forbid"` reports fields that the model doesn't have. Without it, Pydantic ignores a typo such as `strated`.
-- `key="id"` makes `id` the field that identifies a project, so two projects can't have the same one.
+- `Key()` makes `id` the field that identifies a project, so two projects can't have the same one.
 - The `Store` gives each collection a name. The commands use those names.
 
 Tell the commands where to find it:
@@ -94,7 +94,7 @@ Projects use skills. Give skills a file of their own, and let projects refer to 
 --8<-- "tests/usage/tutorial/data/skills.csv"
 ```
 
-This also adds two conveniences. `generate=slug("name")` makes an ID for projects that have none, and `sort="-started"` puts the latest project first.
+This also adds two conveniences. `Key(slug("name"))` makes an ID for projects that have none, and `sort="-started"` puts the latest project first.
 
 ## 6. Add a record
 

@@ -20,8 +20,8 @@ A collection is a set of decisions about what a record is and where it lives. Th
 
 | Situation | Choice |
 | --- | --- |
-| Other records link to it, or it has a page of its own | `key="id"` with `generate=slug("name")` |
-| Something in it is already unique, such as a URL | `unique="url"`, and no ID |
+| Other records link to it, or it has a page of its own | `Annotated[str, Key(slug("name"))]` |
+| Something in it is already unique, such as a URL | `Annotated[HttpUrl, Unique()]`, and no ID |
 | Two records may be the same | Neither |
 
 - **Readable IDs over random ones.** You read and type them in links. `skills: [python]` says more than a UUID.

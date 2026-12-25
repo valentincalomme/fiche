@@ -19,6 +19,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from fiche._files import matches, parse, read_text
 from fiche._generate import Generator
+from fiche._markers import marked
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -102,7 +103,7 @@ class Records(list[M]):
         """Return the record with this key, or raise KeyError."""
         key_field = self._collection.key
         if key_field is None:
-            raise TypeError("get() needs a collection defined with key=...")
+            raise TypeError("get() needs a collection with a key")
         for record in self:
             if getattr(record, key_field) == key:
                 return record
@@ -132,6 +133,10 @@ class Records(list[M]):
 
 class Collection(Generic[M]):
     """Files matching `pattern`, under `root`, whose records all follow `model`.
+
+    A model can mark its own Key and Unique fields. Use key, generate and unique for a model
+    that you can't change, or for rules that only hold in this collection. They add to what the
+    model says, and can't contradict it.
 
     key:    the field that identifies a record. Its values can't repeat, in any file.
     unique: fields whose combined values can't repeat, or True for the whole record.
@@ -166,15 +171,26 @@ class Collection(Generic[M]):
         sort: str | Sequence[str] = (),
         populate_defaults: bool = False,
     ) -> None:
+        own_key, own_generate, own_unique = marked(model)
         if key is not None:
             _check_fields(model, [key])
+            if own_key not in (None, key):
+                raise TypeError(f"key is {key!r}, but the Key of {model.__name__} is {own_key!r}")
+        key = key or own_key
+        if generate is not None and own_generate not in (None, generate):
+            raise TypeError(f"{model.__name__} already says how to generate {key!r}")
+        generate = generate or own_generate
         self.unique_record = unique is True
-        self.unique_fields: tuple[str, ...] = ()
+        # Each of these is a combination of fields that can't repeat.
+        combinations: list[tuple[str, ...]] = []
         if isinstance(unique, str):
-            self.unique_fields = (unique,)
-        elif not isinstance(unique, bool):
-            self.unique_fields = tuple(unique)
-        _check_fields(model, self.unique_fields)
+            combinations.append((unique,))
+        elif not isinstance(unique, bool) and unique:
+            combinations.append(tuple(unique))
+        combinations += [(field,) for field in own_unique]
+        for fields in combinations:
+            _check_fields(model, fields)
+        self.unique = tuple(dict.fromkeys(c for c in combinations if c != (key,)))
         if must_be_referenced and key is None:
             raise TypeError("must_be_referenced needs a key")
         self.model = model
@@ -187,8 +203,7 @@ class Collection(Generic[M]):
             _check_fields(model, [body])
         self.body = body
         if new_records is not None:
-            fields = re.findall(r"\{(.*?)\}", new_records)
-            _check_fields(model, fields)
+            _check_fields(model, re.findall(r"\{(.*?)\}", new_records))
             if not matches(pattern, re.sub(r"\{.*?\}", "x", new_records)):
                 raise ValueError(f"new_records {new_records!r} doesn't fit the pattern {pattern!r}")
         self.new_records = new_records
@@ -345,11 +360,11 @@ class Collection(Generic[M]):
         if self.key is not None:
             value = getattr(record, self.key)
             yield f"{self.key}: {_show(value)}", freeze(value)
-        if self.unique_fields:
-            values = [getattr(record, f) for f in self.unique_fields]
+        for fields in self.unique:
+            values = [getattr(record, f) for f in fields]
             if None not in values:
                 shown = ", ".join(map(_show, values))
-                yield f"{', '.join(self.unique_fields)}: {shown}", freeze(values)
+                yield f"{', '.join(fields)}: {shown}", freeze(values)
         if self.unique_record:
             yield "the same record", freeze(record)
 

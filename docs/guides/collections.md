@@ -56,7 +56,7 @@ If the records sit below a top-level entry, name it with `at`:
 ```
 
 ``` pycon
->>> TOOLS = Collection(Skill, "data/tools.toml", key="id", at="tools")
+>>> TOOLS = Collection(Skill, "data/tools.toml", at="tools")
 >>> TOOLS.load()
 [Skill(id='ruff', name='Ruff')]
 ```

@@ -99,8 +99,8 @@ def _rules(collection: Collection[Any]) -> str:
     if collection.key is not None:
         generated = ", generated if left out" if collection.generate is not None else ""
         rules.append(f"`{collection.key}` is the ID{generated}")
-    if collection.unique_fields:
-        rules.append(f"no repeated {' + '.join(f'`{f}`' for f in collection.unique_fields)}")
+    for fields in collection.unique:
+        rules.append(f"no repeated {' + '.join(f'`{f}`' for f in fields)}")
     if collection.unique_record:
         rules.append("no repeated records")
     if collection.at is not None:
