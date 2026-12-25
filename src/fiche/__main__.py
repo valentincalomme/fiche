@@ -1,0 +1,300 @@
+"""The `fiche` command."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import sys
+import tomllib
+from dataclasses import replace
+from pathlib import Path
+
+from fiche._changes import ChangesError, commit, describe, find_changes
+from fiche._collection import Collection, CollectionError, Problem
+from fiche._editor import EditorError, write_editor_files
+from fiche._fix import Change, FixError, plan, write
+from fiche._move import MoveError, plan_convert, plan_import
+from fiche._skill import SkillError, write_skill
+from fiche._sqlite import SqliteError
+from fiche._store import Store
+from fiche._wizard import add, read_fields, show
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fiche")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, text in (
+        ("check", "validate every file"),
+        ("sort", "order the records in each file"),
+        ("populate", "write default values out"),
+        ("add", "add a record, asking for its fields"),
+        ("import", "add the records of another file"),
+        ("convert", "change the format or layout of a collection's files"),
+        ("export", "write each collection to a folder, for a site build to use"),
+        ("sqlite", "write every collection to a SQLite database"),
+        ("vscode", "set up autocomplete and linting in this folder"),
+        ("skill", "write instructions for AI agents that edit the data files"),
+        ("describe", "print a commit message for the data changes"),
+        ("commit", "commit the data files with that message"),
+    ):
+        command = commands.add_parser(name, help=text)
+        command.add_argument(
+            "--store",
+            type=Path,
+            help="Python file that defines the collections "
+            "(default: store in [tool.fiche] of ./pyproject.toml)",
+        )
+        if name == "check":
+            command.add_argument(
+                "--fix",
+                action="store_true",
+                help="sort, add missing IDs and write defaults where the collection asks for it",
+            )
+            command.add_argument(
+                "--format",
+                choices=["text", "github"],
+                default="text",
+                help="github shows problems on the files in a pull request",
+            )
+        if name in ("sort", "populate"):
+            command.add_argument("names", nargs="*", help="collections (default: all)")
+        if name in ("add", "import", "convert"):
+            command.add_argument("name", help="collection")
+        if name == "add":
+            command.add_argument("values", nargs="*", metavar="field=value")
+            command.add_argument(
+                "--no-input", action="store_true", help="never ask, fail if a field is missing"
+            )
+        if name == "import":
+            command.add_argument("source", type=Path, help="file to read, in any supported format")
+            command.add_argument("--at", help="the top-level entry that holds the records")
+            command.add_argument(
+                "--map",
+                action="append",
+                default=[],
+                metavar="THEIRS=OURS",
+                help="rename a field, or leave it out with THEIRS=",
+            )
+            command.add_argument(
+                "--on-duplicate",
+                choices=["error", "skip"],
+                default="error",
+                help="what to do with a record that you already have (default: error)",
+            )
+        if name in ("add", "import"):
+            command.add_argument("--file", help="where to add to (default: the only file)")
+        if name == "convert":
+            target = command.add_mutually_exclusive_group(required=True)
+            target.add_argument("--to", metavar="FORMAT", help="such as yaml, keeping file names")
+            target.add_argument(
+                "--into",
+                metavar="PATH",
+                help="one file for all records, or one for each such as 'projects/{id}.yaml'",
+            )
+            command.add_argument(
+                "--drop-comments", action="store_true", help="convert files that have comments"
+            )
+        if name in ("check", "sort", "populate", "add", "import", "convert"):
+            command.add_argument(
+                "--dry-run", action="store_true", help="show the changes without writing them"
+            )
+        if name == "export":
+            command.add_argument("folder", type=Path, help="where to write NAME.json")
+            command.add_argument("--format", choices=["json", "jsonl"], default="json")
+        if name == "sqlite":
+            command.add_argument("database", type=Path, help="file to write, rebuilt each time")
+        if name in ("export", "sqlite"):
+            command.add_argument(
+                "--with-source", action="store_true", help="add each record's file and position"
+            )
+        if name == "describe":
+            command.add_argument("--since", default="HEAD", help="Git revision (default: HEAD)")
+        if name in ("describe", "commit"):
+            command.add_argument("-m", "--note", help="why the data changed, added to the message")
+    args = parser.parse_args(argv)
+
+    try:
+        store_path = args.store or _configured_store()
+        store = _load_store(store_path)
+    except (OSError, TypeError, ValueError) as error:
+        parser.error(str(error))
+    if "name" in args and args.name not in store.collections:
+        parser.error(f"no collection called {args.name}, only {', '.join(store.collections)}")
+    try:
+        if args.command == "add":
+            return _add(store, args)
+        elif args.command == "import":
+            _import(store, args)
+        elif args.command == "convert":
+            _convert(store, store_path, args)
+        elif args.command in ("sort", "populate"):
+            unknown = [n for n in args.names if n not in store.collections]
+            if unknown:
+                parser.error(f"no collection called {', '.join(unknown)}")
+            chosen = {n: c for n, c in store.collections.items() if n in args.names}
+            _apply(plan(chosen or store.collections, {args.command}), args.dry_run)
+        elif args.command == "check":
+            if args.dry_run and not args.fix:
+                parser.error("--dry-run goes with --fix")
+            if args.fix:
+                _apply(plan(store.collections, {"keys", "sort", "defaults"}), args.dry_run)
+            problems = store.check()
+            for problem in problems:
+                print(_github(problem) if args.format == "github" else _short(problem))
+            return 1 if problems else 0
+        elif args.command == "export":
+            # Loads everything first, so that invalid data writes nothing.
+            for name, records in store.load().items():
+                path = args.folder / f"{name}.{args.format}"
+                records.export(path, with_source=args.with_source)
+                print(f"{path}: {len(records)} records")
+        elif args.command == "sqlite":
+            data = store.load()
+            data.to_sqlite(args.database, with_source=args.with_source)
+            print(f"{args.database}: {', '.join(f'{n} ({len(r)})' for n, r in data.items())}")
+        elif args.command == "vscode":
+            print("\n".join(write_editor_files(store.collections, Path.cwd())))
+        elif args.command == "skill":
+            for path in write_skill(store.collections, store_path, Path.cwd()):
+                print(_near(path))
+        elif args.command == "describe":
+            print(describe(find_changes(store, args.since), args.note))
+        else:
+            print(commit(store, args.note))
+    except (
+        ChangesError,
+        CollectionError,
+        EditorError,
+        FixError,
+        MoveError,
+        SkillError,
+        SqliteError,
+    ) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+def _add(store: Store, args: argparse.Namespace) -> int:
+    ask = sys.stdin.isatty() and not args.no_input
+    try:
+        given = read_fields(store, args.name, args.values)
+        addition = add(store, args.name, given, args.file, ask=ask)
+        ((path, record),) = addition.added
+        if ask and not args.dry_run:
+            print(f"\n{show(record)}")
+            if input(f"Add this to {_near(path)}? (Y/n) ").strip().lower() not in ("", "y", "yes"):
+                print("nothing was added")
+                return 1
+    except (EOFError, KeyboardInterrupt):
+        print("\nnothing was added", file=sys.stderr)
+        return 1
+    _apply(addition.changes, args.dry_run)
+    return 0
+
+
+def _import(store: Store, args: argparse.Namespace) -> None:
+    names = {}
+    for pair in args.map:
+        theirs, equals, ours = pair.partition("=")
+        if not equals:
+            raise MoveError(f"--map {pair!r} should look like theirs=ours")
+        names[theirs] = ours
+    addition = plan_import(
+        store,
+        args.name,
+        args.source,
+        at=args.at,
+        names=names,
+        skip_duplicates=args.on_duplicate == "skip",
+        file=args.file,
+    )
+    _apply(addition.changes, args.dry_run)
+    skipped = f", {addition.skipped} skipped as duplicates" if addition.skipped else ""
+    print(f"{len(addition.added)} records {'to add' if args.dry_run else 'added'}{skipped}")
+    if addition.ignored:
+        print(f"left out, not in the model: {', '.join(addition.ignored)}")
+
+
+def _convert(store: Store, store_path: Path, args: argparse.Namespace) -> None:
+    conversion = plan_convert(
+        store, args.name, to=args.to, into=args.into, drop_comments=args.drop_comments
+    )
+    _apply(conversion.changes, args.dry_run)
+    print(f"{conversion.records} records {'to convert' if args.dry_run else 'converted'}")
+    if conversion.new_pattern is not None:
+        print(f'now set the pattern of {args.name} to "{conversion.new_pattern}" in {store_path}')
+
+
+def _near(path: Path) -> Path:
+    """The path from here, if it is below this folder."""
+    here = Path.cwd().resolve()
+    full = path.resolve()
+    return full.relative_to(here) if full.is_relative_to(here) else path
+
+
+def _short(problem: Problem) -> str:
+    return str(replace(problem, path=_near(problem.path)))
+
+
+def _github(problem: Problem) -> str:
+    """A workflow command, which GitHub shows as an annotation on the file."""
+
+    def escape(text: str) -> str:
+        return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+    file = escape(str(_near(problem.path))).replace(":", "%3A").replace(",", "%2C")
+    kind, _, number = problem.where.partition(" ")
+    line = f",line={number}" if kind == "line" else ""
+    message = f"{problem.where}: {problem.message}" if problem.where else problem.message
+    return f"::error file={file}{line}::{escape(message)}"
+
+
+def _apply(changes: list[Change], dry_run: bool) -> None:
+    for change in changes:
+        done = "added" if change.old is None else "removed" if change.new is None else "changed"
+        print(change.diff() if dry_run else f"{done} {_near(change.path)}")
+    if not dry_run:
+        write(changes)
+
+
+def _configured_store() -> Path:
+    config = Path("pyproject.toml")
+    settings = tomllib.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
+    path = settings.get("tool", {}).get("fiche", {}).get("store")
+    if not isinstance(path, str):
+        raise ValueError(
+            'pass --store FILE.py, or add this to pyproject.toml:\n[tool.fiche]\nstore = "FILE.py"'
+        )
+    return Path(path)
+
+
+def _load_store(path: Path) -> Store:
+    """Run a Python file and return its Store, or one made of its loose collections."""
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    if spec is None or spec.loader is None or not path.is_file():
+        raise ValueError(f"{path} is not a Python file")
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(path.resolve().parent))
+    sys.modules[path.stem] = module
+    sys.dont_write_bytecode = True  # checking shouldn't add files next to the data
+    spec.loader.exec_module(module)
+
+    loose = {k: v for k, v in vars(module).items() if isinstance(v, Collection)}
+    stores = [v for v in vars(module).values() if isinstance(v, Store)]
+    if len(stores) > 1:
+        raise ValueError(f"{path} defines more than one Store")
+    if not stores:
+        if not loose:
+            raise ValueError(f"{path} defines no Store or Collection")
+        return Store(**{k.lower(): v for k, v in loose.items()})
+    (store,) = stores
+    included = {id(c) for c in store.collections.values()}
+    for name, collection in loose.items():
+        if id(collection) not in included:
+            raise ValueError(f"{path}: {name} is not in the Store, so it would not be checked")
+    return store
+
+
+if __name__ == "__main__":
+    sys.exit(main())

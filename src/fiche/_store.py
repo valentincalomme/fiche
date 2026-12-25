@@ -1,0 +1,260 @@
+"""A store: named collections whose records can refer to each other."""
+
+from __future__ import annotations
+
+import types
+from collections.abc import Hashable, ItemsView, Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import (
+    Annotated,
+    Any,
+    TypeVar,
+    Union,
+    get_args,
+    get_origin,
+    overload,
+)
+
+from pydantic import BaseModel
+
+from fiche._collection import (
+    NOTHING,
+    Collection,
+    CollectionError,
+    Planned,
+    Problem,
+    Records,
+    Source,
+    _Entry,
+    freeze,
+)
+
+M = TypeVar("M", bound=BaseModel)
+
+
+@dataclass(frozen=True)
+class Ref:
+    """Marks a field as holding the key of a record in another collection.
+
+    Use it as Annotated[str, Ref("projects")]. On a list or set, every item is a key.
+    """
+
+    collection: str
+
+
+class StoreData:
+    """Every collection's records. Look them up by name, or by collection to keep the type."""
+
+    def __init__(self, store: Store, records: dict[str, Records[Any]]) -> None:
+        self._store = store
+        self._records = records
+
+    @overload
+    def __getitem__(self, collection: Collection[M]) -> Records[M]: ...
+    @overload
+    def __getitem__(self, collection: str) -> Records[Any]: ...
+    def __getitem__(self, collection: str | Collection[Any]) -> Records[Any]:
+        if isinstance(collection, str):
+            return self._records[collection]
+        for name, candidate in self._store.collections.items():
+            if candidate is collection:
+                return self._records[name]
+        raise KeyError("this collection is not in the store")
+
+    def items(self) -> ItemsView[str, Records[Any]]:
+        return self._records.items()
+
+    def to_sqlite(self, path: str | Path, *, with_source: bool = False) -> None:
+        """Write a SQLite database with a table per collection, replacing an earlier one."""
+        from fiche._sqlite import write_database
+
+        write_database(self._store.collections, self._records, Path(path), with_source)
+
+
+class Store:
+    """Named collections, checked together."""
+
+    def __init__(self, **collections: Collection[Any]) -> None:
+        self.collections = collections
+        for name, collection in collections.items():
+            for ref in _declared_refs(collection.model, set()):
+                target = collections.get(ref.collection)
+                if target is None:
+                    raise TypeError(f"{name} refers to {ref.collection!r}, not in this store")
+                if target.key is None:
+                    raise TypeError(f"{name} refers to {ref.collection!r}, which has no key")
+
+    def load(self) -> StoreData:
+        """Read and check every collection. Raises CollectionError if anything is wrong."""
+        entries, problems = self._read()
+        if problems:
+            raise CollectionError(problems)
+        return StoreData(self, {n: c._records(entries[n]) for n, c in self.collections.items()})
+
+    def check(self) -> list[Problem]:
+        """Return every problem, or an empty list if the data is valid.
+
+        This includes files that aren't sorted or populated as asked, which load() accepts.
+        """
+        entries, problems = self._read()
+        for name, collection in self.collections.items():
+            problems += collection._untidy(entries[name])
+        return problems
+
+    def _read(
+        self, planned: Planned = NOTHING, *, unused: bool = True
+    ) -> tuple[dict[str, list[_Entry[Any]]], list[Problem]]:
+        entries: dict[str, list[_Entry[Any]]] = {}
+        problems: list[Problem] = []
+        unread: set[str] = set()  # has files whose records are unknown
+        for name, collection in self.collections.items():
+            entries[name], found = collection._read(planned)
+            problems += found
+            if any(not p.where for p in found):
+                unread.add(name)
+
+        # Including those of invalid records, which are reported on their own.
+        keys = {
+            n: {freeze(e.value(c.model, c.key)) for e in entries[n]}
+            for n, c in self.collections.items()
+            if c.key is not None
+        }
+        used: dict[str, set[Hashable]] = {n: set() for n in self.collections}
+        for name in self.collections:
+            for entry in entries[name]:
+                if entry.record is None:
+                    continue
+                for loc, ref, value in _refs_in(entry.record, ""):
+                    frozen = freeze(value)
+                    # A record that refers to itself doesn't count as being used.
+                    own_key = self.collections[name].key
+                    to_itself = (
+                        name == ref.collection
+                        and own_key is not None
+                        and frozen == freeze(getattr(entry.record, own_key))
+                    )
+                    if not to_itself:
+                        used[ref.collection].add(frozen)
+                    if frozen not in keys[ref.collection] and ref.collection not in unread:
+                        message = f"{loc}: {str(value)!r} is not in {ref.collection}"
+                        problems.append(_problem(entry.source, message))
+
+        # Don't call a record unused when some of the records that might use it are unknown.
+        sure = (
+            unused
+            and not unread
+            and all(e.record is not None for es in entries.values() for e in es)
+        )
+        for name, collection in self.collections.items():
+            if collection.must_be_referenced and collection.key is not None and sure:
+                for entry in entries[name]:
+                    value = getattr(entry.record, collection.key)
+                    if freeze(value) not in used[name]:
+                        message = f"{collection.key}: {str(value)!r} is not used by any record"
+                        problems.append(_problem(entry.source, message))
+        return entries, problems
+
+
+def _problem(source: Source, message: str) -> Problem:
+    return Problem(source.path, source.position, message)
+
+
+def _declared_refs(annotation: Any, seen: set[Any]) -> Iterator[Ref]:
+    """Every Ref in a type, however deeply nested."""
+    annotation = _unalias(annotation)
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        if annotation not in seen:
+            seen.add(annotation)
+            for field in annotation.model_fields.values():
+                yield from (m for m in field.metadata if isinstance(m, Ref))
+                yield from _declared_refs(field.annotation, seen)
+        return
+    if get_origin(annotation) is Annotated:
+        yield from (m for m in annotation.__metadata__ if isinstance(m, Ref))
+    for argument in get_args(annotation):
+        yield from _declared_refs(argument, seen)
+
+
+def _refs_in(record: BaseModel, loc: str) -> Iterator[tuple[str, Ref, Any]]:
+    """Every reference a record makes, as (field, Ref, key)."""
+    for name, field in type(record).model_fields.items():
+        value = getattr(record, name)
+        here = f"{loc}{name}"
+        for ref in field.metadata:
+            if isinstance(ref, Ref):
+                yield from _targets(here, ref, value)
+        yield from _walk(field.annotation, value, here)
+
+
+def _targets(loc: str, ref: Ref, value: Any) -> Iterator[tuple[str, Ref, Any]]:
+    if isinstance(value, (list, tuple, set, frozenset)):
+        for number, item in enumerate(value):
+            yield f"{loc}.{number}", ref, item
+    elif value is not None:
+        yield loc, ref, value
+
+
+def _walk(annotation: Any, value: Any, loc: str) -> Iterator[tuple[str, Ref, Any]]:
+    """Follow a type and a value side by side, to find references inside either."""
+    if value is None:
+        return
+    if isinstance(value, BaseModel):
+        yield from _refs_in(value, f"{loc}.")
+        return
+    annotation = _unalias(annotation)
+    origin, arguments = get_origin(annotation), get_args(annotation)
+    if origin is Annotated:
+        for ref in annotation.__metadata__:
+            if isinstance(ref, Ref):
+                yield from _targets(loc, ref, value)
+        yield from _walk(arguments[0], value, loc)
+    elif origin in (Union, types.UnionType):
+        for option in arguments:
+            if _may_be(option, value):
+                yield from _walk(option, value, loc)
+    elif isinstance(value, dict):
+        key_type, value_type = arguments if len(arguments) == 2 else (Any, Any)
+        for key, item in value.items():
+            yield from _walk(key_type, key, f"{loc}.{key}")
+            yield from _walk(value_type, item, f"{loc}.{key}")
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        fixed = isinstance(value, tuple) and len(arguments) == len(value) and ... not in arguments
+        for number, item in enumerate(value):
+            kind = arguments[number if fixed else 0] if arguments else Any
+            yield from _walk(kind, item, f"{loc}.{number}")
+
+
+def _may_be(option: Any, value: Any) -> bool:
+    """Whether a value can come from this member of a union."""
+    option = _unalias(option)
+    if get_origin(option) is Annotated:
+        option = get_args(option)[0]
+    option = get_origin(option) or option
+    return not isinstance(option, type) or isinstance(value, option)
+
+
+def _unalias(annotation: Any) -> Any:
+    """See through `type X = ...` aliases, which exist from Python 3.12."""
+    while hasattr(annotation, "__value__"):
+        annotation = annotation.__value__
+    return annotation
+
+
+def field_ref(annotation: Any, metadata: Sequence[Any]) -> tuple[Ref, bool] | None:
+    """The reference a field makes, and whether it is a list of them."""
+    annotation = _unalias(annotation)
+    if get_origin(annotation) in (Union, types.UnionType):
+        options = [a for a in get_args(annotation) if a is not type(None)]
+        if len(options) != 1:
+            return None
+        annotation = _unalias(options[0])
+    if get_origin(annotation) is Annotated:
+        metadata = [*metadata, *annotation.__metadata__]
+        annotation = get_args(annotation)[0]
+    many = get_origin(annotation) in (list, set, frozenset, tuple)
+    ref = next((m for m in metadata if isinstance(m, Ref)), None)
+    if ref is None and many:
+        inner = field_ref(get_args(annotation)[0], ())
+        return (inner[0], True) if inner and not inner[1] else None
+    return (ref, many) if ref else None

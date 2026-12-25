@@ -1,0 +1,134 @@
+import json
+import runpy
+from pathlib import Path
+
+import pytest
+from pydantic import BaseModel
+
+from fiche import Collection, CollectionError
+
+
+class Item(BaseModel, extra="forbid"):
+    id: str
+    size: int = 1
+
+
+def write(root: Path, **files: str) -> None:
+    for name, text in files.items():
+        stem, suffix = name.rsplit("_", 1)
+        (root / f"{stem}.{suffix}").write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("suffix", "text"),
+    [
+        ("csv", "id,size\na,2\nb,\n"),
+        ("csv", "\ufeffid,size\na,2\nb,\n"),
+        ("json", '[{"id": "a", "size": 2}, {"id": "b"}]'),
+        ("tsv", "id\tsize\na\t2\nb\t\n"),
+        ("jsonc", '[ // one\n {"id": "a", "size": 2,}, /* , */ {"id": "b"},\n]'),
+        ("jsonl", '{"id": "a", "size": 2}\n\n{"id": "b"}\n'),
+        ("yaml", "- {id: a, size: 2}\n- {id: b}\n"),
+        ("yml", "- {id: a, size: 2}\n- {id: b}\n"),
+    ],
+)
+def test_formats(tmp_path: Path, suffix: str, text: str) -> None:
+    write(tmp_path, **{f"x_{suffix}": text})
+    assert Collection(Item, f"*.{suffix}", root=tmp_path).load() == [
+        Item(id="a", size=2),
+        Item(id="b"),
+    ]
+
+
+def test_toml_records_under_a_key(tmp_path: Path) -> None:
+    write(tmp_path, x_toml='[[item]]\nid = "a"\n[[item]]\nid = "b"\n')
+    records = Collection(Item, "*.toml", root=tmp_path, at="item").load()
+    assert [r.id for r in records] == ["a", "b"]
+
+
+def test_one_record_per_file_in_nested_folders(tmp_path: Path) -> None:
+    (tmp_path / "n" / "m").mkdir(parents=True)
+    (tmp_path / "top.yaml").write_text("id: top")
+    (tmp_path / "n" / "m" / "deep.yaml").write_text("id: deep")
+    records = Collection(Item, "**/*.yaml", root=tmp_path).load()
+    assert {r.id for r in records} == {"top", "deep"}
+
+
+def test_every_problem_is_reported_with_its_place(tmp_path: Path) -> None:
+    write(tmp_path, a_csv="id,size\na,big\n,3\n", b_yaml="- {id: x, sise: 3}\n", c_json="{oops")
+    with pytest.raises(CollectionError) as caught:
+        Collection(Item, "*", root=tmp_path).load()
+    found = [(p.path.name, p.where, p.message.split(":")[0]) for p in caught.value.problems]
+    assert found[:3] == [
+        ("a.csv", "line 2", "size"),
+        ("a.csv", "line 3", "id"),
+        ("b.yaml", "record 1", "sise"),
+    ]
+    assert found[3][0] == "c.json"
+    assert len(found) == 4
+
+
+def test_duplicate_keys_across_files(tmp_path: Path) -> None:
+    write(tmp_path, a_yaml="id: same", b_yaml="id: same")
+    (problem,) = Collection(Item, "*.yaml", root=tmp_path, key="id").check()
+    assert problem.path.name == "b.yaml"
+    assert "a.yaml" in problem.message
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("x_yaml", ""),
+        ("x_yaml", "a: [1"),
+        ("x_toml", "= 1"),
+        ("x_csv", "id,size\na,1,extra\n"),
+        ("x_txt", "hello"),
+    ],
+)
+def test_unreadable_files_are_problems(tmp_path: Path, name: str, text: str) -> None:
+    write(tmp_path, **{name: text})
+    assert len(Collection(Item, "*", root=tmp_path).check()) == 1
+
+
+def test_no_matching_files_is_a_problem(tmp_path: Path) -> None:
+    (problem,) = Collection(Item, "nope/*.csv", root=tmp_path).check()
+    assert problem.message == "no files match"
+
+
+def test_queries(tmp_path: Path) -> None:
+    write(tmp_path, x_csv="id,size\na,1\nb,5\nc,5\n")
+    records = Collection(Item, "*.csv", root=tmp_path, key="id").load()
+    assert records.get("b").size == 5
+    assert [r.id for r in records.where(size=5).where(lambda r: r.id > "b")] == ["c"]
+    with pytest.raises(KeyError):
+        records.get("z")
+    with pytest.raises(TypeError, match="colour"):
+        records.where(colour="red")
+
+
+def test_export(tmp_path: Path) -> None:
+    write(tmp_path, x_yaml="[{id: é}, {id: b, size: 2}]")
+    records = Collection(Item, "*.yaml", root=tmp_path).load()
+    records.export(tmp_path / "out" / "x.json")
+    records.where(id="b").export(tmp_path / "out" / "x.jsonl")
+    text = (tmp_path / "out" / "x.json").read_text(encoding="utf-8")
+    assert json.loads(text) == [{"id": "é", "size": 1}, {"id": "b", "size": 2}]
+    assert (tmp_path / "out" / "x.jsonl").read_text() == '{"id": "b", "size": 2}\n'
+    with pytest.raises(ValueError, match="x.xml"):
+        records.export("x.xml")
+
+
+def test_example_runs(capsys: pytest.CaptureFixture[str]) -> None:
+    runpy.run_path(str(Path(__file__).parents[1] / "example" / "cv.py"), run_name="__main__")
+    assert capsys.readouterr().out.splitlines() == [
+        "Recipe site",
+        "['Photo sorter']",
+        "['Data Modelling']",
+        "Pydantic from python.yaml",
+    ]
+
+
+def test_comment_marks_inside_json_strings(tmp_path: Path) -> None:
+    write(tmp_path, x_jsonc='{"id": "http://a /* b */ \\",]"}')
+    (item,) = Collection(Item, "*.jsonc", root=tmp_path).load()
+    assert item.id == 'http://a /* b */ ",]'

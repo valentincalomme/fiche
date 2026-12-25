@@ -1,0 +1,12 @@
+- id: recipe-site
+  name: Recipe site
+  summary: Static site for family recipes, built with Zensical.
+  status: active
+  started: 2026-02-01
+  skills: [python, markdown]
+- id: photo-sorter
+  name: Photo sorter
+  summary: Sorts holiday photos into folders by date and place.
+  status: finished
+  started: 2024-06-15
+  skills: [python]

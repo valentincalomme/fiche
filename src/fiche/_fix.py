@@ -1,0 +1,122 @@
+"""Plan and make the changes that `check --fix`, `sort` and `populate` offer.
+
+None of them deletes a record or changes a value that is in a file.
+"""
+
+from __future__ import annotations
+
+import csv
+import difflib
+import os
+import shutil
+import tempfile
+from collections.abc import Collection as Container
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from fiche._collection import Collection, _Entry, by_file, file_name
+from fiche._files import First, parse, read_text, rewrite
+
+
+class FixError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Change:
+    path: Path
+    old: str | None  # None if the file is new
+    new: str | None  # None if the file is removed
+
+    def diff(self) -> str:
+        lines = difflib.unified_diff(
+            (self.old or "").splitlines(),
+            (self.new or "").splitlines(),
+            "/dev/null" if self.old is None else str(self.path),
+            "/dev/null" if self.new is None else str(self.path),
+            lineterm="",
+        )
+        return "\n".join(lines)
+
+
+def plan(collections: Mapping[str, Collection[Any]], what: Container[str]) -> list[Change]:
+    """Work out the new text of every file that needs a change.
+
+    what: "keys" adds missing keys, "sort" orders records, "defaults" writes defaults where
+    the collection asks for it, and "populate" writes them all. Raises FixError, before
+    anything is written, if a file can't be changed safely.
+    """
+    old: dict[Path, str] = {}
+    new: dict[Path, str] = {}
+    for collection in collections.values():
+        for path, entries in by_file(collection._read()[0]).items():
+            additions = [_additions(collection, e, what) for e in entries]
+            records = [e.record for e in entries if e.record is not None]
+            order = list(range(len(entries)))
+            if "sort" in what and len(records) == len(entries):
+                order = collection._order(records)
+            if not any(additions) and order == sorted(order):
+                continue
+            text = new.get(path) or read_text(path)
+            old.setdefault(path, text)
+            try:
+                new[path] = rewrite(path, text, collection.at, additions, order)
+                result = list(parse(path, new[path], collection.at, collection.body))
+            except (ValueError, csv.Error, yaml.YAMLError) as error:
+                raise FixError(f"{path}: can't be fixed automatically: {error}") from error
+            _verify(collection, path, [entries[i] for i in order], [raw for _, raw in result])
+    return [Change(path, old[path], text) for path, text in new.items()]
+
+
+def write(changes: list[Change]) -> None:
+    # Remove files last, so that a failure never loses records.
+    for change in sorted(changes, key=lambda c: c.new is None):
+        path = change.path.resolve()  # keep symbolic links
+        if change.new is None:
+            change.path.unlink()
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if change.old is None:
+            with path.open("xb") as new:  # fails if it has appeared meanwhile
+                new.write(change.new.encode())
+            continue
+        # Replace the file in one step, so that a crash can't leave half of it.
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
+            file.write(change.new.encode())
+        shutil.copymode(path, file.name)
+        os.replace(file.name, path)
+
+
+def _additions(collection: Collection[Any], entry: _Entry[Any], what: Container[str]) -> First:
+    additions = First()
+    if entry.generated is not None and collection.key is not None:
+        if "keys" not in what:
+            return additions
+        additions.key = file_name(collection.model, collection.key)
+        additions[additions.key] = entry.generated
+    if "defaults" in what or "populate" in what:
+        everything = "populate" in what or collection.populate_defaults
+        additions.update(collection._missing_defaults(entry, everything=everything))
+    return additions
+
+
+def _verify(
+    collection: Collection[Any], path: Path, expected: list[_Entry[Any]], result: list[Any]
+) -> None:
+    """Make sure that the new text holds exactly the records it should."""
+    same = len(expected) == len(result)
+    for entry, raw in zip(expected, result, strict=False):
+        if entry.record is None:
+            same = same and raw == entry.raw
+            continue
+        filled = file_name(collection.model, collection.key) if collection.key else None
+        kept = isinstance(raw, dict) and all(
+            raw.get(k) == v or (k == filled and entry.generated) for k, v in entry.raw.items()
+        )
+        same = same and kept and collection._entry(raw, entry.source).record == entry.record
+    if not same:
+        raise FixError(f"{path}: can't be fixed automatically without changing its data")

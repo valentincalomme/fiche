@@ -1,0 +1,32 @@
+name: Check data files
+description: Validate data files against their Pydantic models, and show problems on the files.
+inputs:
+  store:
+    description: Python file that defines the collections. By default, the one in pyproject.toml.
+    default: ""
+  working-directory:
+    description: Folder to run in.
+    default: "."
+  python-version:
+    description: Python version to use.
+    default: "3.13"
+  requirements:
+    description: Other packages that your models import, separated by spaces.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # Inputs go through variables, so that their text is never run as code.
+      env:
+        ACTION: ${{ github.action_path }}
+        REQUIREMENTS: ${{ inputs.requirements }}
+        STORE: ${{ inputs.store }}
+      run: |
+        read -ra requirements <<< "$REQUIREMENTS"
+        python -m pip install --quiet "$ACTION" "${requirements[@]}"
+        fiche check --format github ${STORE:+--store "$STORE"}

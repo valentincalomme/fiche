@@ -1,0 +1,668 @@
+"""Reading records from a file's text, and rewriting that text with small edits."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+import tomllib
+from collections.abc import Iterator, Mapping, Sequence
+from datetime import date, datetime, time
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+# All of these are plain text that Git can show line by line. Formats such as Excel
+# workbooks or SQLite databases are left out on purpose, since their changes can't be read.
+SUFFIXES = (
+    ".yaml", ".yml", ".toml", ".json", ".jsonc", ".jsonl", ".csv", ".tsv", ".md", ".markdown",
+)  # fmt: skip
+
+Additions = Sequence[Mapping[str, Any]]
+
+
+class RewriteError(ValueError):
+    """The file can't be rewritten safely, so it is left alone."""
+
+
+def read_text(path: Path) -> str:
+    # Keeps line endings as they are. The mark that Excel adds to CSVs stays too, so that
+    # rewriting preserves it, and parse() drops it.
+    return path.read_bytes().decode("utf-8")
+
+
+def parse(path: Path, text: str, at: str | None, body: str | None) -> Iterator[tuple[str, Any]]:
+    """Yield (position, raw record) pairs from a file's text."""
+    text = _normal(text)
+    suffix = path.suffix.lower()
+    if suffix in (".csv", ".tsv"):
+        header, _, rows = _csv_rows(text, _delimiter(suffix))
+        for number, cells, _ in rows:
+            if len(cells) > len(header):
+                raise ValueError(f"line {number} has more cells than the header")
+            # CSV can't tell empty from missing, so model defaults apply to both.
+            yield f"line {number}", {k: v for k, v in zip(header, cells, strict=False) if v}
+        return
+    if suffix == ".jsonl":
+        for number, line in enumerate(text.split("\n"), start=1):
+            if line.strip():
+                try:
+                    yield f"line {number}", json.loads(line)
+                except ValueError as error:
+                    raise ValueError(f"line {number}: {error}") from error
+        return
+    if suffix in (".md", ".markdown"):
+        if at is not None:
+            raise ValueError("at= doesn't apply to Markdown files")
+        start, end, content = _front_matter(text)
+        fields = yaml.safe_load(text[start:end])
+        if fields is None:
+            fields = {}
+        if not isinstance(fields, dict):
+            raise ValueError(f"expected fields in the front matter, found {type(fields).__name__}")
+        if body is not None:
+            if body in fields:
+                raise ValueError(f"{body!r} is in the front matter, but holds the text below it")
+            fields[body] = content
+        yield "front matter", fields
+        return
+
+    data = _load(suffix, text)
+    if at is not None:
+        if not isinstance(data, dict) or at not in data:
+            raise ValueError(f"no top-level entry {at!r}")
+        data = data[at]
+    if isinstance(data, list):
+        for number, item in enumerate(data, start=1):
+            yield f"record {number}", item
+    elif isinstance(data, dict):
+        yield "record 1", data
+    else:
+        raise ValueError(f"expected a list or a mapping, found {type(data).__name__}")
+
+
+def _load(suffix: str, text: str) -> Any:
+    if suffix == ".json":
+        return json.loads(text)
+    if suffix == ".jsonc":
+        return json.loads(_without_comments(text))
+    if suffix in (".yaml", ".yml"):
+        return yaml.safe_load(text)
+    if suffix == ".toml":
+        return tomllib.loads(text)
+    raise ValueError(f"unsupported file type {suffix!r}, use one of {', '.join(SUFFIXES)}")
+
+
+def rewrite(
+    path: Path, text: str, at: str | None, additions: Additions, order: Sequence[int]
+) -> str:
+    """Add missing fields to records, then put the records in the given order.
+
+    `additions` has an entry per record in the file. Everything else in the text, such as
+    comments, stays as it is. The caller must check the result by parsing it.
+    """
+    mark = "\ufeff" if text.startswith("\ufeff") else ""
+    windows = "\r\n" in text
+    result = _normal(text)
+
+    suffix = path.suffix.lower()
+    moved = list(order) != sorted(order)
+    if suffix in (".csv", ".tsv"):
+        result = _rewrite_csv(result, additions, order, _delimiter(suffix))
+    elif suffix == ".jsonl":
+        lines = [line for line in result.split("\n") if line.strip()]
+        lines = [
+            json.dumps(_merged(json.loads(line), new), ensure_ascii=False) if new else line
+            for line, new in zip(lines, additions, strict=True)
+        ]
+        result = "".join(lines[i] + "\n" for i in order)
+    elif suffix in (".json", ".jsonc"):
+        if suffix == ".jsonc" and _without_comments(result) != result:
+            raise RewriteError("JSON with comments or trailing commas can only be read for now")
+        result = _rewrite_json(result, at, additions, order)
+    elif suffix == ".toml":
+        result = _add_to_toml(result, at, additions)
+        if moved:
+            result = _move_toml(result, at, order)
+    elif suffix in (".md", ".markdown"):
+        start, end, _ = _front_matter(result)
+        front = _add_to_yaml(result[start:end], None, additions)
+        if start == 0 and front:  # it had none
+            front = f"---\n{front}---\n"
+        result = result[:start] + front + result[end:]
+    else:
+        result = _add_to_yaml(result, at, additions)
+        if moved:
+            result = _move_yaml(result, at, order)
+    return mark + (result.replace("\n", "\r\n") if windows else result)
+
+
+def dump(
+    path: Path, records: Sequence[Mapping[str, Any]], at: str | None, body: str | None, many: bool
+) -> str:
+    """The text of a new file. Unless `many`, it holds a single record and not a list."""
+    suffix = path.suffix.lower()
+    if suffix in (".csv", ".tsv", ".jsonl"):
+        return append(path, "", at, records)
+    if suffix in (".md", ".markdown"):
+        if many:
+            raise RewriteError("a Markdown file holds a single record")
+        (record,) = records
+        front = "".join(_yaml_field(k, v, 0) for k, v in record.items() if k != body)
+        return f"---\n{front}---\n{record.get(body, '') if body else ''}"
+    if suffix in (".json", ".jsonc"):
+        plain = [_plain(record) for record in records]
+        data = plain if many else plain[0]
+        return json.dumps(data if at is None else {at: data}, indent=2, ensure_ascii=False) + "\n"
+    if suffix == ".toml":
+        if many:
+            return append(path, "", at, records)
+        return ("" if at is None else f"[{_toml_key(at)}]\n") + _toml_fields(records[0])
+    if suffix not in (".yaml", ".yml"):
+        raise RewriteError(f"unsupported file type {suffix!r}, use one of {', '.join(SUFFIXES)}")
+    column = 0 if at is None else 2
+    start = "" if at is None else _yaml_field(at, None, 0).split(":")[0] + ":\n"
+    if many:
+        return start + ("".join(_yaml_item(r, column) for r in records) or " " * column + "[]\n")
+    fields = "".join(_yaml_field(k, v, column) for k, v in records[0].items())
+    return start + " " * column + fields.rstrip(" ")
+
+
+def append(path: Path, text: str, at: str | None, records: Sequence[Mapping[str, Any]]) -> str:
+    """Add records at the end of a file's list, and leave the rest of the text as it is."""
+    mark = "\ufeff" if text.startswith("\ufeff") else ""
+    windows = "\r\n" in text
+    result = _normal(text)
+    suffix = path.suffix.lower()
+    if suffix in (".csv", ".tsv"):
+        result = _append_csv(result, records, _delimiter(suffix))
+    elif suffix == ".jsonl":
+        lines = "".join(json.dumps(_plain(r), ensure_ascii=False) + "\n" for r in records)
+        result = _ended(result) + lines
+    elif suffix in (".json", ".jsonc"):
+        if suffix == ".jsonc" and _without_comments(result) != result:
+            raise RewriteError("JSON with comments or trailing commas can only be read for now")
+        data = json.loads(result)
+        items = data if at is None else data[at]
+        if not isinstance(items, list):
+            raise RewriteError("this file holds a single record, not a list")
+        items += [_plain(r) for r in records]
+        # An empty list doesn't show how to write one with records.
+        result = str((_json_style(result) if len(items) > len(records) else _new_json)(data))
+    elif suffix == ".toml":
+        if at is None:
+            raise RewriteError("a TOML list needs a name, so set at= on the collection")
+        for record in records:
+            gap = "\n" if result.strip() else ""
+            result = f"{_ended(result)}{gap}[[{_toml_key(at)}]]\n{_toml_fields(record)}"
+    elif suffix in (".yaml", ".yml"):
+        result = _append_yaml(result, at, records)
+    else:
+        raise RewriteError("this file holds a single record, not a list")
+    return mark + (result.replace("\n", "\r\n") if windows else result)
+
+
+def holds_list(path: Path, text: str, at: str | None) -> bool:
+    suffix = path.suffix.lower()
+    if suffix in (".csv", ".tsv", ".jsonl"):
+        return True
+    data = _load(suffix, _normal(text))
+    return isinstance(data if at is None else data[at], list)
+
+
+def other_entries(path: Path, text: str, at: str | None) -> list[str]:
+    """What a file holds next to the entry with its records."""
+    suffix = path.suffix.lower()
+    if at is None or suffix in (".csv", ".tsv", ".jsonl"):
+        return []
+    return [str(name) for name in _load(suffix, _normal(text)) if name != at]
+
+
+def has_comments(path: Path, text: str) -> bool:
+    text = _normal(text)
+    suffix = path.suffix.lower()
+    if suffix == ".jsonc":
+        string = r'"(?:[^"\\]|\\.)*"'
+        return re.search(r"//|/\*", re.sub(string, "", text)) is not None
+    if suffix == ".toml":
+        strings = r"\"{3}.*?\"{3}|'{3}.*?'{3}|\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'"
+        return "#" in re.sub(strings, "", text, flags=re.DOTALL)
+    if suffix in (".md", ".markdown"):
+        start, stop, _ = _front_matter(text)
+        text = text[start:stop]
+    elif suffix not in (".yaml", ".yml"):
+        return False
+    end = 0
+    for token in yaml.scan(text, Loader=yaml.SafeLoader):
+        if "#" in text[end : token.start_mark.index]:
+            return True
+        end = token.end_mark.index
+    return "#" in text[end:]
+
+
+def matches(pattern: str, path: str) -> bool:
+    """Whether a glob pattern matches a path, as Path.glob would."""
+    regex = ""
+    for part in re.split(r"(\*\*/|\*|\?|\[[^\]]+\])", pattern):
+        if part == "**/":
+            regex += "(?:.*/)?"
+        elif part == "*":
+            regex += "[^/]*"
+        elif part == "?":
+            regex += "[^/]"
+        elif part.startswith("[") and part.endswith("]"):
+            regex += part.replace("[!", "[^")
+        else:
+            regex += re.escape(part)
+    return re.fullmatch(regex, path) is not None
+
+
+def _ended(text: str) -> str:
+    return text if not text or text.endswith("\n") else text + "\n"
+
+
+def _normal(text: str) -> str:
+    return text.removeprefix("\ufeff").replace("\r\n", "\n")
+
+
+# CSV
+
+
+def _delimiter(suffix: str) -> str:
+    return "\t" if suffix == ".tsv" else ","
+
+
+def _csv_rows(text: str, delimiter: str) -> tuple[list[str], str, list[tuple[int, list[str], str]]]:
+    """The header and its own text, then each row's last line number, cells and own text."""
+    lines = io.StringIO(text, newline="").readlines()
+    reader = csv.reader(lines, delimiter=delimiter, strict=True)
+    rows = []
+    done = 0
+    for cells in reader:
+        own = "".join(lines[done : reader.line_num])
+        done = reader.line_num
+        if cells:
+            rows.append((reader.line_num, cells, own.lstrip("\n").rstrip("\n") + "\n"))
+    if not rows:
+        return [], "", []
+    return rows[0][1], rows[0][2], rows[1:]
+
+
+def _csv_line(cells: Sequence[str], delimiter: str) -> str:
+    out = io.StringIO(newline="")
+    csv.writer(out, delimiter=delimiter, lineterminator="\n").writerow(cells)
+    return out.getvalue()
+
+
+def _rewrite_csv(text: str, additions: Additions, order: Sequence[int], delimiter: str) -> str:
+    header, own_header, rows = _csv_rows(text, delimiter)
+    columns = list(dict.fromkeys(name for new in additions for name in new if name not in header))
+    front = [c for c in columns if any(_goes_first(c, new) for new in additions)]
+    names = front + header + [c for c in columns if c not in front]
+    head = _csv_line(names, delimiter) if columns else own_header
+    result = []
+    for (_, cells, own), new in zip(rows, additions, strict=True):
+        if new or columns:
+            values = {**dict(zip(header, cells, strict=False)), **_cells(new)}
+            own = _csv_line([values.get(name, "") for name in names], delimiter)
+        result.append(own)
+    return head + "".join(result[i] for i in order)
+
+
+def _append_csv(text: str, records: Sequence[Mapping[str, Any]], delimiter: str) -> str:
+    header, _, rows = _csv_rows(text, delimiter)
+    columns = list(dict.fromkeys(n for r in records for n in r if n not in header))
+    names = header + columns
+    if columns:
+        blank: list[dict[str, Any]] = [dict.fromkeys(columns, "") for _ in rows]
+        kept = _rewrite_csv(text, blank, range(len(rows)), delimiter) if rows else ""
+        text = kept or _csv_line(names, delimiter)
+    lines = [_cells(r) for r in records]
+    return _ended(text) + "".join(
+        _csv_line([line.get(name, "") for name in names], delimiter) for line in lines
+    )
+
+
+def _cells(new: Mapping[str, Any]) -> dict[str, str]:
+    return {name: _cell(name, value) for name, value in new.items()}
+
+
+def _cell(name: str, value: Any) -> str:
+    if isinstance(value, (list, dict)):
+        raise RewriteError(f"{name}: a CSV cell can't hold a list or nested data")
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return "" if value is None else str(_plain(value))
+
+
+# JSON
+
+
+def _rewrite_json(text: str, at: str | None, additions: Additions, order: Sequence[int]) -> str:
+    data = json.loads(text)
+    dump = _json_style(text)
+    records = data if at is None else data[at]
+    many = isinstance(records, list)
+    items = [
+        _merged(item, new) if new else item
+        for item, new in zip(records if many else [records], additions, strict=True)
+    ]
+    changed = [items[i] for i in order] if many else items[0]
+    if at is None:
+        data = changed
+    else:
+        data[at] = changed
+    return str(dump(data))
+
+
+def _merged(record: dict[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
+    first = {k: _plain(v) for k, v in new.items() if _goes_first(k, new)}
+    return {**first, **{k: v for k, v in record.items() if k not in first}, **_plain(new)}
+
+
+def _new_json(value: Any) -> str:
+    return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+
+
+def _json_style(text: str) -> Any:
+    """A function that writes JSON the way this text is written, as far as can be told."""
+    end = "\n" if text.endswith("\n") else ""
+    indent = re.search(r"^[\[{]\n([ \t]+)", text)
+    ascii_only = "\\u" in text and text.isascii()
+
+    def dump(value: Any) -> str:
+        width = indent.group(1) if indent else None
+        return json.dumps(value, indent=width, ensure_ascii=ascii_only) + end
+
+    return dump
+
+
+def _without_comments(text: str) -> str:
+    """Blank out comments and trailing commas, so that error positions stay right."""
+    string = r'"(?:[^"\\]|\\.)*"'
+
+    def blank(match: re.Match[str]) -> str:
+        found = match.group()
+        return found if found.startswith('"') else re.sub(r"[^\n]", " ", found)
+
+    text = re.sub(rf"{string}|//[^\n]*|/\*.*?\*/", blank, text, flags=re.DOTALL)
+    return re.sub(rf"{string}|,(?=\s*[\]}}])", blank, text)
+
+
+# YAML
+
+
+def _front_matter(text: str) -> tuple[int, int, str]:
+    """Where a Markdown file's fields start and end, and the content below them."""
+    match = re.match(r"---[ \t]*\n((?:.*\n)*?)---[ \t]*(?:\n|$)", text)
+    if match is None:
+        return 0, 0, text
+    return match.start(1), match.end(1), text[match.end() :]
+
+
+def _yaml_records(text: str, at: str | None) -> tuple[Any, list[Any]]:
+    """The node that holds the records, and a node for each."""
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    if at is not None and isinstance(root, yaml.MappingNode):
+        root = next(value for key, value in root.value if key.value == at)
+    return root, root.value if isinstance(root, yaml.SequenceNode) else [root]
+
+
+def _add_to_yaml(text: str, at: str | None, additions: Additions) -> str:
+    if not any(additions):
+        return text
+    _, nodes = _yaml_records(text, at)
+    if nodes == [None]:  # nothing but comments
+        block = "".join(_yaml_field(k, v, 0) for k, v in additions[0].items())
+        return text + ("" if not text or text.endswith("\n") else "\n") + block
+    # From the end, so that earlier positions stay right.
+    for node, new in reversed(list(zip(nodes, additions, strict=True))):
+        if not new:
+            continue
+        if not isinstance(node, yaml.MappingNode):
+            raise RewriteError("a record is not a mapping")
+        start = node.start_mark.index
+        if node.flow_style:
+            if text[start] != "{":
+                raise RewriteError("a record uses an anchor or tag")
+            fields = {
+                k: f"{k}: {json.dumps(_plain(v), ensure_ascii=False)}" for k, v in new.items()
+            }
+            head = [f for k, f in fields.items() if _goes_first(k, new)]
+            tail = [f for k, f in fields.items() if not _goes_first(k, new)]
+            inside = text[start + 1 : node.end_mark.index - 1]
+            parts = [*head, *([inside] if node.value else []), *tail]
+            text = f"{text[: start + 1]}{', '.join(parts)}{text[node.end_mark.index - 1 :]}"
+            continue
+        first = node.value[0][0].start_mark
+        keys = [k for k in new if _goes_first(k, new)]
+        front = "".join(_yaml_field(k, new[k], first.column) for k in keys)
+        rest = "".join(_yaml_field(k, v, first.column) for k, v in new.items() if k not in keys)
+        if rest:
+            end = _line_end(text, _last_line(text, node))
+            block = " " * first.column + rest.rstrip(" ")
+            text = text[:end] + ("" if text[:end].endswith("\n") else "\n") + block + text[end:]
+        text = text[: first.index] + front + text[first.index :]
+    return text
+
+
+class First(dict[str, Any]):
+    """Additions of which one, the record's ID, belongs at the top of the record."""
+
+    key: str | None = None
+
+
+def _goes_first(name: str, new: Mapping[str, Any]) -> bool:
+    return isinstance(new, First) and new.key == name
+
+
+class _Dumper(yaml.SafeDumper):
+    """Writes texts of several lines as a block, and never uses anchors."""
+
+    def ignore_aliases(self, data: Any) -> bool:
+        return True
+
+
+def _write_text(dumper: _Dumper, value: str) -> yaml.ScalarNode:
+    style = "|" if "\n" in value else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
+
+
+_Dumper.add_representer(str, _write_text)
+
+
+def _yaml_field(name: str, value: Any, column: int) -> str:
+    """`name: value`, ending where the next field at this column can start."""
+    if not isinstance(value, (date, datetime)):
+        value = _plain(value)
+    text = yaml.dump(
+        {name: value},
+        Dumper=_Dumper,
+        default_flow_style=False if isinstance(value, str) else None,
+        allow_unicode=True,
+        width=10**9,
+        sort_keys=False,
+    )
+    if text.startswith("{"):  # a lone field is written as {name: value}
+        text = text.strip()[1:-1] + "\n"
+    indent = " " * column
+    return re.sub(r"\n(?=[^\n])", "\n" + indent, text) + indent
+
+
+def _yaml_item(record: Mapping[str, Any], column: int) -> str:
+    """A record as an item of a list."""
+    fields = "".join(_yaml_field(k, v, column + 2) for k, v in record.items())
+    return " " * column + "- " + (fields.rstrip(" ") or "{}\n")
+
+
+def _append_yaml(text: str, at: str | None, records: Sequence[Mapping[str, Any]]) -> str:
+    root, nodes = _yaml_records(text, at)
+    empty = root is None or (isinstance(root, yaml.ScalarNode) and root.value == "")
+    if empty or (isinstance(root, yaml.SequenceNode) and not root.value):
+        column = 0 if at is None else 2
+        items = "".join(_yaml_item(r, column) for r in records)
+        if root is None:
+            return _ended(text) + items
+        before = text[: root.start_mark.index].rstrip(" ")
+        after = text[root.end_mark.index :]
+        return _ended(before) + items + after.lstrip(" ").removeprefix("\n")
+    if not isinstance(root, yaml.SequenceNode):
+        raise RewriteError("this file holds a single record, not a list")
+    if root.flow_style:
+        raise RewriteError("can't add to a YAML list written inside [ ]")
+    # Leave a blank line before each new record if that is how the file is written.
+    lines = text.split("\n")
+    spaced = len(nodes) > 1 and not lines[_last_line(text, nodes[-2]) + 1].strip()
+    gap = "\n" if spaced else ""
+    items = "".join(gap + _yaml_item(r, root.start_mark.column) for r in records)
+    end = _line_end(text, _last_line(text, nodes[-1]))
+    return _ended(text[:end]) + items + text[end:]
+
+
+def _last_line(text: str, node: Any) -> int:
+    """The line on which a node's text ends, not counting comments or blank lines after it."""
+    while isinstance(node, yaml.CollectionNode) and not node.flow_style and node.value:
+        last = node.value[-1]
+        if isinstance(last, tuple):
+            if last[1].start_mark.index < last[0].start_mark.index:
+                raise RewriteError("the last field of a record is an alias")
+            last = last[1]
+        node = last
+    line: int = node.end_mark.line
+    if isinstance(node, yaml.ScalarNode) and node.style in ("|", ">"):
+        lines = text.split("\n")
+        line -= 1 if node.end_mark.column == 0 or line >= len(lines) else 0
+        while line > node.start_mark.line and not lines[line].strip():
+            line -= 1
+    return line
+
+
+def _line_end(text: str, line: int) -> int:
+    """The index just after a line, including its line break if it has one."""
+    index = 0
+    for _ in range(line + 1):
+        found = text.find("\n", index)
+        if found < 0:
+            return len(text)
+        index = found + 1
+    return index
+
+
+def _move_yaml(text: str, at: str | None, order: Sequence[int]) -> str:
+    if not text.endswith("\n"):
+        text += "\n"  # the last record may end up elsewhere
+    root, nodes = _yaml_records(text, at)
+    if root.flow_style:
+        raise RewriteError("can't reorder a YAML list written inside [ ]")
+    lines = text.split("\n")
+    dash = root.start_mark.column
+    starts = []
+    for node in nodes:
+        line = node.start_mark.line
+        while not (lines[line][:dash].strip() == "" and lines[line][dash : dash + 1] == "-"):
+            line -= 1
+        starts.append(line)
+    return _move(lines, starts, _last_line(text, nodes[-1]) + 1, order)
+
+
+def _move(lines: list[str], starts: list[int], end: int, order: Sequence[int]) -> str:
+    """Reorder blocks of lines. A block owns the comment lines directly above it.
+
+    The blank lines between blocks stay where they are.
+    """
+    tops = []
+    for start in starts:
+        while start > 0 and lines[start - 1].lstrip().startswith("#"):
+            start -= 1
+        tops.append(start)
+    blocks = []
+    for top, stop in zip(tops, [*tops[1:], end], strict=True):
+        filled = stop
+        while filled > top and not lines[filled - 1].strip():
+            filled -= 1
+        blocks.append((lines[top:filled], lines[filled:stop]))
+    moved: list[str] = lines[: tops[0]]
+    for position, index in enumerate(order):
+        moved += blocks[index][0] + blocks[position][1]
+    return "\n".join(moved + lines[end:])
+
+
+# TOML
+
+
+def _toml_starts(lines: list[str], at: str, count: int) -> list[int]:
+    header = re.compile(rf"""\s*\[\[\s*["']?{re.escape(at)}["']?\s*\]\]\s*(#.*)?$""")
+    starts = [i for i, line in enumerate(lines) if header.match(line)]
+    if len(starts) != count:
+        raise RewriteError(f"can only rewrite TOML lists written as [[{at}]]")
+    return starts
+
+
+def _add_to_toml(text: str, at: str | None, additions: Additions) -> str:
+    if not any(additions):
+        return text
+    lines = text.split("\n")
+    if at is None:
+        first = (i for i, v in enumerate(lines) if v.strip() and not v.lstrip().startswith("#"))
+        starts = [next(first, len(lines) - 1) - 1]
+    elif isinstance(tomllib.loads(text)[at], dict):
+        starts = [i for i, line in enumerate(lines) if line.strip() == f"[{at}]"]
+        if len(starts) != 1:
+            raise RewriteError(f"can't find [{at}]")
+    else:
+        starts = _toml_starts(lines, at, len(additions))
+    for start, new in reversed(list(zip(starts, additions, strict=True))):
+        lines[start + 1 : start + 1] = [
+            f"{_toml_key(k)} = {_toml(v)}" for k, v in new.items() if v is not None
+        ]
+    return "\n".join(lines)
+
+
+def _move_toml(text: str, at: str | None, order: Sequence[int]) -> str:
+    assert at is not None  # a file without it is a single record
+    lines = text.split("\n")
+    starts = _toml_starts(lines, at, len(order))
+    end = len(lines)
+    other = re.compile(rf"""\s*\[(?!\[?\s*["']?{re.escape(at)}["']?\s*[\].])[^\]]*\]""")
+    for i in range(starts[-1] + 1, len(lines)):
+        if other.match(lines[i]) and not lines[i].rstrip().endswith(","):
+            end = i
+            break
+    while end > starts[-1] and not lines[end - 1].strip():
+        end -= 1
+    return _move(lines, starts, end, order)
+
+
+def _toml_key(name: str) -> str:
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name)
+
+
+def _toml_fields(record: Mapping[str, Any]) -> str:
+    # TOML has no empty value, so those fields are left out.
+    return "".join(f"{_toml_key(k)} = {_toml(v)}\n" for k, v in record.items() if v is not None)
+
+
+def _toml(value: Any) -> str:
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
+    value = _plain(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(map(_toml, value)) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_toml_key(k)} = {_toml(v)}" for k, v in value.items()) + "}"
+    if value is None:
+        raise RewriteError("TOML can't hold an empty value inside a list or table")
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _plain(value: Any) -> Any:
+    """Dates as text, and mappings as plain dictionaries."""
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
+    if isinstance(value, Mapping):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    return value

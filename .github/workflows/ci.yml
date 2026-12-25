@@ -1,0 +1,38 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv run --locked pytest
+      - run: uv run --locked mypy
+      - run: uv run --locked ruff check
+      - run: uv run --locked ruff format --check
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Valid data passes
+        uses: ./
+      - name: Break a record
+        run: sed -i 's/status: active/status: actve/' example/data/projects/personal.yaml
+      - name: Invalid data fails
+        id: invalid
+        uses: ./
+        continue-on-error: true
+      - name: Make sure that it failed
+        run: test "$OUTCOME" = failure
+        env:
+          OUTCOME: ${{ steps.invalid.outcome }}

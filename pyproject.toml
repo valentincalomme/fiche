@@ -1,0 +1,30 @@
+[project]
+name = "fiche"
+version = "0.0.1"
+description = "Typed, validated collections of data files, defined by a Pydantic model and a glob."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2", "pyyaml>=6"]
+
+[project.scripts]
+fiche = "fiche.__main__:main"
+
+[tool.fiche]
+store = "example/cv.py"
+
+[dependency-groups]
+dev = ["mypy", "pytest", "ruff", "types-pyyaml"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "UP"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests", "example"]

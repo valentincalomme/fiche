@@ -1,0 +1,14 @@
+- id: fiche-check
+  name: Check data files
+  description: Validate data files against their models. Changes nothing.
+  entry: fiche check
+  language: python
+  pass_filenames: false
+  always_run: true  # a change to a model can make unchanged data invalid
+- id: fiche-fix
+  name: Fix and check data files
+  description: Also sort records, add missing IDs and write out defaults.
+  entry: fiche check --fix
+  language: python
+  pass_filenames: false
+  always_run: true
