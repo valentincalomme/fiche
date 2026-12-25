@@ -26,6 +26,7 @@ A line from `fiche check` names the file, the place in it, the field, and what i
 | `no top-level entry` | The file lacks the entry that `at` names |
 | `unsupported file type` | `files` also matches another kind of file. Make it narrower, such as `*.yaml`. |
 | `is not UTF-8 text` | Save the file again with UTF-8 as its encoding. In Excel, choose "CSV UTF-8". |
+| `separated by semicolons` | Excel does this in many regions. Replace them with commas, or choose another list separator in the settings of your computer and save again. |
 | `has more cells than the header` | Often a comma in a CSV value without quotes around it |
 
 ## From commands

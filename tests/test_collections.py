@@ -168,3 +168,13 @@ def test_what_is_not_written_twice(tmp_path: Path) -> None:
     )
     records = Collection(Item, "*", root=tmp_path).load()
     assert [(r.id, r.size) for r in records] == [("a", 2), ("b", 2), ("c", 3), ("d", 4)]
+
+
+def test_a_csv_file_with_semicolons(tmp_path: Path) -> None:
+    write(tmp_path, a_csv="id;size\na;1\nb;2\n")
+    (problem,) = Collection(Item, "*.csv", root=tmp_path).check()
+    assert problem.message == "the columns are separated by semicolons, save it with commas"
+    with pytest.raises(MoveError, match="separated by semicolons"):
+        plan_import(Store(items=Collection(Item, "b.csv", root=tmp_path)), "items", problem.path)
+    write(tmp_path, a_csv="id\na;1\n")
+    assert Collection(Item, "*.csv", root=tmp_path).check() == []

@@ -43,13 +43,16 @@ def parse(
 ) -> Iterator[tuple[str, Any]]:
     """Yield (position, raw record) pairs from a file's text.
 
-    Unless `strict`, accept a field that is written twice, and use its last value.
+    Unless `strict`, accept a field that is written twice, and use its last value. Also accept
+    a CSV file that uses semicolons, which then has a single column.
     """
     text = _normal(text)
     suffix = path.suffix.lower()
     if suffix in (".csv", ".tsv"):
         header, _, rows = _csv_rows(text, _delimiter(suffix))
         if strict:
+            if suffix == ".csv" and len(header) == 1 and ";" in header[0]:
+                raise ValueError("the columns are separated by semicolons, save it with commas")
             _refuse_repeated([name for name in header if name])
         for number, cells, _ in rows:
             if len(cells) > len(header):
