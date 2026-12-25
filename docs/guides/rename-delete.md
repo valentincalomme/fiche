@@ -40,7 +40,7 @@ The link decides what happens to the record that holds it, through `on_delete`:
 ``` python
 class Task(BaseModel):
     title: str
-    project: Annotated[str, Ref("projects", on_delete="cascade")]
+    project: Annotated[str, Ref(Project, on_delete="cascade")]
 ```
 
 | `on_delete` | When the linked record is deleted |

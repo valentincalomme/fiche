@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fiche._collection import Collection, Records
-from fiche._store import field_ref
+from fiche._store import field_ref, target_name
 
 # Marks databases made here, so that no other database is ever replaced.
 APPLICATION_ID = 0x46494348  # "FICH"
@@ -77,12 +77,12 @@ def _create(
         parts += ['"_file" TEXT', '"_position" TEXT']
     # Like `unique`, SQLite allows repeats where one of the values is empty.
     parts += [f"UNIQUE ({', '.join(map(_name, fields))})" for fields in collection.unique]
-    for field, (target, many) in _references(collection).items():
+    for field, (target, many) in _references(collections, collection).items():
         if not many:
             parts.append(f"FOREIGN KEY ({_name(field)}) {_target(collections, target)}")
     database.execute(f"CREATE TABLE {_name(name)} ({', '.join(parts)})")
 
-    for field, (target, many) in _references(collection).items():
+    for field, (target, many) in _references(collections, collection).items():
         if many and collection.key is not None:
             database.execute(
                 f"CREATE TABLE {_name(f'{name}_{field}')} ("
@@ -101,7 +101,7 @@ def _fill(
     records: Records[Any],
     with_source: bool,
 ) -> None:
-    lists = [field for field, (_, many) in _references(collection).items() if many]
+    lists = [field for field, (_, many) in _references(collections, collection).items() if many]
     for record in records:
         row = record.model_dump(mode="json", include=set(collection.model.model_fields))
         values = [_value(row[field]) for field in collection.model.model_fields]
@@ -120,12 +120,14 @@ def _insert(database: sqlite3.Connection, table: str, values: list[Any]) -> None
     database.execute(f"INSERT INTO {_name(table)} VALUES ({marks})", values)
 
 
-def _references(collection: Collection[Any]) -> dict[str, tuple[str, bool]]:
+def _references(
+    collections: Mapping[str, Collection[Any]], collection: Collection[Any]
+) -> dict[str, tuple[str, bool]]:
     result = {}
     for field, info in collection.model.model_fields.items():
         found = field_ref(info.annotation, info.metadata)
         if found is not None:
-            result[field] = (found[0].collection, found[1])
+            result[field] = (target_name(collections, found[0].collection), found[1])
     return result
 
 

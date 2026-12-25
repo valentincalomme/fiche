@@ -12,6 +12,7 @@ nav = [
   { "Designing your data" = "design.md" },
   { "Guides" = [
     { "Models and files" = "guides/collections.md" },
+    { "Everything in one class" = "guides/record-classes.md" },
     { "IDs and duplicates" = "guides/ids.md" },
     { "Links between collections" = "guides/links.md" },
     { "Markdown files" = "guides/markdown.md" },

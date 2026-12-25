@@ -76,7 +76,9 @@ def run_page(page: Path) -> str:
             elif language == "pycon":
                 _run_session(code, names, f"{page.name}:{line}")
             elif language == "python":
-                exec(compile(code, f"{page.name}:{line}", "exec"), names)
+                # Not with the __future__ import of this file
+                where = f"{page.name}:{line}"
+                exec(compile(code, where, "exec", dont_inherit=True), names)
             return match.group()
 
         return BLOCK.sub(run, text)

@@ -15,7 +15,7 @@ The idea behind it is that a list of projects, certifications or links deserves 
 - [Quick start](quickstart.md): a model, a file and one command. All you need to begin.
 - [Tutorial](tutorial.md): a CV that grows from one file to a website. Models, checks, links, IDs, commits and pages.
 - [Designing your data](design.md): how to choose fields, IDs, links, formats and files.
-- Guides, one for each feature: [models and files](guides/collections.md), [IDs](guides/ids.md), [links](guides/links.md), [Markdown](guides/markdown.md), [tidy files](guides/tidy.md), [adding and importing](guides/add.md), [renaming and deleting](guides/rename-delete.md), [converting](guides/convert.md), [commit messages](guides/commits.md), [Python](guides/python.md) and [VS Code](guides/editor.md).
+- Guides, one for each feature: [models and files](guides/collections.md), [record classes](guides/record-classes.md), [IDs](guides/ids.md), [links](guides/links.md), [Markdown](guides/markdown.md), [tidy files](guides/tidy.md), [adding and importing](guides/add.md), [renaming and deleting](guides/rename-delete.md), [converting](guides/convert.md), [commit messages](guides/commits.md), [Python](guides/python.md) and [VS Code](guides/editor.md).
 - [Cookbook](cookbook/index.md): a website, a reading list, long texts, a spreadsheet, a changing model, SQL and tests.
 - [The demo](demo.md): a small CV website, built from data files.
 - [Commands](commands.md), [Python reference](python-reference.md), [file formats](formats.md), and [problems and solutions](problems.md).

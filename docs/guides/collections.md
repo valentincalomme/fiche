@@ -6,7 +6,7 @@ A collection connects a Pydantic model to the files that hold its records.
 LINKS = Collection(Link, "links/**/*.yaml", root="data")
 ```
 
-This page is about the settings. [Designing your data](../design.md) helps you choose between them.
+This page is about the settings. [Designing your data](../design.md) helps you choose between them. If you'd rather not write a model and a collection, [put everything in one class](record-classes.md).
 
 ## Which files belong to a collection
 
@@ -91,4 +91,4 @@ The commands read the store from the Python file in `pyproject.toml`, or from `-
 store = "cv.py"
 ```
 
-A file with collections but no `Store` also works. The names are then those of the variables, in lower case.
+A file with collections but no `Store` also works. The names are then those of the variables, in lower case. [`Record` classes](record-classes.md) keep their own names.

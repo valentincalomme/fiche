@@ -20,6 +20,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from fiche._files import matches, parse, read_text
 from fiche._generate import Generator
 from fiche._markers import marked
+from fiche._record import settings_of
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -145,6 +146,8 @@ class Collection(Generic[M]):
     body:   for Markdown, the field that holds the text below the front matter.
     must_be_referenced: in a Store, every record needs another record that refers to it.
 
+    For a Record, everything that isn't given here comes from its class arguments.
+
     These describe how the files should be written. check() reports files that differ, and
     `check --fix` corrects them.
 
@@ -158,19 +161,35 @@ class Collection(Generic[M]):
     def __init__(
         self,
         model: type[M],
-        pattern: str,
+        pattern: str | None = None,
         *,
-        root: str | Path = ".",
+        root: str | Path | None = None,
         key: str | None = None,
-        unique: bool | str | Sequence[str] = False,
+        unique: bool | str | Sequence[str] | None = None,
         at: str | None = None,
         body: str | None = None,
-        must_be_referenced: bool = False,
+        must_be_referenced: bool | None = None,
         new_records: str | None = None,
         generate: Generator | None = None,
-        sort: str | Sequence[str] = (),
-        populate_defaults: bool = False,
+        sort: str | Sequence[str] | None = None,
+        populate_defaults: bool | None = None,
     ) -> None:
+        own = settings_of(model)
+        self.pattern_from_model = pattern is None
+        if pattern is None:
+            if "files" not in own:
+                raise TypeError(f"{model.__name__} doesn't say which files hold its records")
+            pattern = str(own["files"])
+            at = own.get("at") if at is None else at
+            new_records = own.get("new_records") if new_records is None else new_records
+        root = own.get("root", ".") if root is None else root
+        body = own.get("body") if body is None else body
+        sort = own.get("sort", ()) if sort is None else sort
+        if must_be_referenced is None:
+            must_be_referenced = own.get("must_be_referenced", False)
+        if populate_defaults is None:
+            populate_defaults = own.get("populate_defaults", False)
+
         own_key, own_generate, own_unique = marked(model)
         if key is not None:
             _check_fields(model, [key])
@@ -180,13 +199,14 @@ class Collection(Generic[M]):
         if generate is not None and own_generate not in (None, generate):
             raise TypeError(f"{model.__name__} already says how to generate {key!r}")
         generate = generate or own_generate
-        self.unique_record = unique is True
+        self.unique_record = True in (unique, own.get("unique"))
         # Each of these is a combination of fields that can't repeat.
         combinations: list[tuple[str, ...]] = []
-        if isinstance(unique, str):
-            combinations.append((unique,))
-        elif not isinstance(unique, bool) and unique:
-            combinations.append(tuple(unique))
+        for rule in (unique, own.get("unique")):
+            if isinstance(rule, str):
+                combinations.append((rule,))
+            elif not isinstance(rule, bool) and rule:
+                combinations.append(tuple(rule))
         combinations += [(field,) for field in own_unique]
         for fields in combinations:
             _check_fields(model, fields)
@@ -198,7 +218,7 @@ class Collection(Generic[M]):
         self.root = Path(root)
         self.key = key
         self.at = at
-        self.must_be_referenced = must_be_referenced
+        self.must_be_referenced = bool(must_be_referenced)
         if body is not None:
             _check_fields(model, [body])
         self.body = body
@@ -214,7 +234,7 @@ class Collection(Generic[M]):
         self.generate = generate
         self.sort = (sort,) if isinstance(sort, str) else tuple(sort)
         _check_fields(model, [name.removeprefix("-") for name in self.sort])
-        self.populate_defaults = populate_defaults
+        self.populate_defaults = bool(populate_defaults)
 
     def load(self) -> Records[M]:
         """Read and validate every file. Raises CollectionError if anything is wrong."""

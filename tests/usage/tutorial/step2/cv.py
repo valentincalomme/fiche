@@ -16,7 +16,7 @@ class Project(BaseModel, extra="forbid"):
     name: str
     status: Literal["planned", "active", "finished"]
     started: date
-    skills: Annotated[list[str], Ref("skills", on_delete="clear")] = []
+    skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 
 
 store = Store(

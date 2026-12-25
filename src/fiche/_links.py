@@ -17,7 +17,7 @@ from fiche._collection import Collection, _Entry, by_file, file_name, freeze
 from fiche._files import edit, holds_list, other_entries, read_text
 from fiche._fix import Change
 from fiche._move import MoveError, _as_file_name, _compare, _home, _refuse, _sorted
-from fiche._store import Loc, Ref, Store, _refs_in
+from fiche._store import Loc, Store
 
 Entries = dict[str, list[_Entry[Any]]]
 Place = tuple[str, int]  # a collection, and the position of a record in it
@@ -74,8 +74,8 @@ def plan_rename(store: Store, name: str, old: str, new: str) -> Renaming:
     linked = []
     for other in _places(entries):
         fields = []
-        for loc, ref, key in _refs_in(_at(entries, other).record):
-            if ref.collection == name and freeze(key) == freeze(old_key):
+        for loc, to, _, key in store._refs_in(_at(entries, other).record):
+            if to == name and freeze(key) == freeze(old_key):
                 raw = raws.setdefault(other, copy.deepcopy(_at(entries, other).raw))
                 _replace(raw, loc, key, value)
                 fields.append(loc)
@@ -98,10 +98,8 @@ def plan_delete(store: Store, name: str, keys: Sequence[str]) -> Deletion:
     entries = _read_valid(store)
     doomed = {_find(store, entries, name, key): "" for key in keys}
 
-    def broken(ref: Ref, key: Hashable) -> bool:
-        return any(
-            place[0] == ref.collection and _key(store, entries, place) == key for place in doomed
-        )
+    def broken(target: str, key: Hashable) -> bool:
+        return any(place[0] == target and _key(store, entries, place) == key for place in doomed)
 
     changes = _follow(store, entries, doomed, broken)
     if changes.left:
@@ -121,10 +119,10 @@ def plan_prune(store: Store) -> Deletion:
     entries = _read_valid(store, need_files=True)
     doomed: dict[Place, str] = {}
 
-    def broken(ref: Ref, key: Hashable) -> bool:
+    def broken(target: str, key: Hashable) -> bool:
         return not any(
             place not in doomed and _key(store, entries, place) == key
-            for place in _places(entries, ref.collection)
+            for place in _places(entries, target)
         )
 
     return _follow(store, entries, doomed, broken, unused=True)
@@ -134,21 +132,21 @@ def _follow(
     store: Store,
     entries: Entries,
     doomed: dict[Place, str],
-    broken: Callable[[Ref, Hashable], bool],
+    broken: Callable[[str, Hashable], bool],
     *,
     unused: bool = False,
 ) -> Deletion:
     """Work out everything that follows from deleting the doomed records."""
     links = {
-        p: [(loc, r, k, freeze(k)) for loc, r, k in _refs_in(_at(entries, p).record)]
+        p: [(*link, freeze(link[-1])) for link in store._refs_in(_at(entries, p).record)]
         for p in _places(entries)
     }
     size = -1
     while size != len(doomed):  # one deletion can lead to another
         size = len(doomed)
         for place, refs in links.items():
-            for loc, ref, _, key in refs:
-                if place not in doomed and ref.on_delete == "cascade" and broken(ref, key):
+            for loc, target, on_delete, _, key in refs:
+                if place not in doomed and on_delete == "cascade" and broken(target, key):
                     doomed[place] = f"{_dotted(loc)} refers to {_text(key)}"
         if unused:
             for place in _unused(store, entries, links, doomed):
@@ -159,10 +157,10 @@ def _follow(
     for place, refs in links.items():
         if place in doomed:
             continue
-        lost = [(loc, ref, value) for loc, ref, value, key in refs if broken(ref, key)]
-        for loc, ref, value in lost:
+        lost = [(loc, then, value) for loc, to, then, value, key in refs if broken(to, key)]
+        for loc, on_delete, value in lost:
             effect = _effect(store, entries, place, f"{_dotted(loc)} refers to {_text(value)}")
-            if ref.on_delete == "restrict":
+            if on_delete == "restrict":
                 left.append(effect)
                 continue
             raw = raws.setdefault(place, copy.deepcopy(_at(entries, place).raw))
@@ -187,17 +185,17 @@ def _follow(
 def _unused(
     store: Store,
     entries: Entries,
-    links: dict[Place, list[tuple[Loc, Ref, Any, Hashable]]],
+    links: dict[Place, list[tuple[Loc, str, str, Any, Hashable]]],
     doomed: dict[Place, str],
 ) -> Iterator[Place]:
     """The records that nothing refers to, in collections where that is a problem."""
     used = {
-        (ref.collection, key)
+        (target, key)
         for place, refs in links.items()
         if place not in doomed
-        for _, ref, _, key in refs
+        for _, target, _, _, key in refs
         # A record that refers to itself doesn't count as being used.
-        if (ref.collection, key) != (place[0], _key(store, entries, place))
+        if (target, key) != (place[0], _key(store, entries, place))
     }
     for name, collection in store.collections.items():
         if collection.must_be_referenced:

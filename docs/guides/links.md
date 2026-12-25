@@ -1,11 +1,11 @@
 # Links between collections
 
-Mark a field with `Ref` to say that it holds the key of a record in another collection:
+Mark a field with `Ref` to say that it holds the key of a record of another model:
 
 ``` python
 class Task(BaseModel):
     title: str
-    project: Annotated[str, Ref("projects")]
+    project: Annotated[str, Ref(Project)]
 
 
 store = Store(
@@ -15,17 +15,25 @@ store = Store(
 )
 ```
 
-`"projects"` is the name that the collection has in the `Store`. The model of the other collection needs a [`Key`](ids.md).
+The other model needs a [`Key`](ids.md), and a collection in the same `Store`.
 
 ## What can hold a link
 
 | Field | Meaning |
 | --- | --- |
-| `Annotated[str, Ref("projects")]` | Exactly one |
-| `Annotated[str, Ref("projects")] | None = None` | At most one |
-| `Annotated[list[str], Ref("skills")] = []` | Any number. Each item is a key. |
+| `Annotated[str, Ref(Project)]` | Exactly one |
+| `Annotated[str, Ref(Project)] | None = None` | At most one |
+| `Annotated[list[str], Ref(Skill)] = []` | Any number. Each item is a key. |
 
 Links also work inside nested models, in the values of a dictionary, and from a collection to itself.
+
+## Link by name
+
+`Ref("projects")` does the same with the name that the collection has in the `Store`. You need it when the class can't be used:
+
+- A record refers to others of its own kind, because the class doesn't exist yet while Python reads it.
+- Two models refer to each other, so one of them isn't defined yet.
+- Several collections share the model. `Ref(Project)` is then an error, because it doesn't say which one.
 
 ## Broken links
 

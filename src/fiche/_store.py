@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import types
-from collections.abc import Hashable, ItemsView, Iterator, Sequence
+from collections.abc import Hashable, ItemsView, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import (
@@ -31,7 +31,8 @@ from fiche._collection import (
     file_name,
     freeze,
 )
-from fiche._markers import unalias
+from fiche._markers import complete, unalias
+from fiche._record import Record, name_of
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -40,23 +41,50 @@ M = TypeVar("M", bound=BaseModel)
 class Ref:
     """Marks a field as holding the key of a record in another collection.
 
-    Use it as Annotated[str, Ref("projects")]. On a list or set, every item is a key.
+    Use it as Annotated[str, Ref(Project)]. On a list or set, every item is a key.
+
+    Give the name of the collection instead, as in Ref("projects"), if the model isn't defined
+    yet, if a record can refer to others of its own kind, or if several collections share it.
 
     on_delete says what `fiche delete` does with a record that refers to a deleted one:
     "restrict" refuses to delete, "cascade" deletes this record too, and "clear" empties
     the field, or takes the key out of the list.
     """
 
-    collection: str
+    collection: str | type[BaseModel]
     on_delete: Literal["restrict", "cascade", "clear"] = "restrict"
 
     def __post_init__(self) -> None:
+        target = self.collection
+        if not isinstance(target, str) and not _is_model(target):
+            raise TypeError(f"Ref() takes a model or the name of a collection, not {target!r}")
         if self.on_delete not in ("restrict", "cascade", "clear"):
             raise ValueError(f"on_delete can't be {self.on_delete!r}")
 
 
+def _is_model(value: Any) -> bool:
+    return isinstance(value, type) and issubclass(value, BaseModel)
+
+
+def target_name(collections: Mapping[str, Collection[Any]], target: str | type[BaseModel]) -> str:
+    """The name of the collection that a Ref points to."""
+    if isinstance(target, str):
+        if target not in collections:
+            raise TypeError(f"{target!r}, not in this store")
+        return target
+    names = [name for name, collection in collections.items() if collection.model is target]
+    if not names:
+        raise TypeError(f"{target.__name__}, but no collection in this store has that model")
+    if len(names) > 1:
+        raise TypeError(f"{target.__name__}, used by {' and '.join(names)}: name one of them")
+    return names[0]
+
+
 class StoreData:
-    """Every collection's records. Look them up by name, or by collection to keep the type."""
+    """Every collection's records.
+
+    Look them up by name, or by collection or model to keep the type.
+    """
 
     def __init__(self, store: Store, records: dict[str, Records[Any]]) -> None:
         self._store = store
@@ -65,10 +93,17 @@ class StoreData:
     @overload
     def __getitem__(self, collection: Collection[M]) -> Records[M]: ...
     @overload
+    def __getitem__(self, collection: type[M]) -> Records[M]: ...
+    @overload
     def __getitem__(self, collection: str) -> Records[Any]: ...
-    def __getitem__(self, collection: str | Collection[Any]) -> Records[Any]:
+    def __getitem__(self, collection: str | Collection[Any] | type[BaseModel]) -> Records[Any]:
         if isinstance(collection, str):
             return self._records[collection]
+        if not isinstance(collection, Collection):
+            try:
+                return self._records[target_name(self._store.collections, collection)]
+            except TypeError as error:
+                raise KeyError(str(error)) from None
         for name, candidate in self._store.collections.items():
             if candidate is collection:
                 return self._records[name]
@@ -85,17 +120,29 @@ class StoreData:
 
 
 class Store:
-    """Named collections, checked together."""
+    """Named collections, checked together.
 
-    def __init__(self, **collections: Collection[Any]) -> None:
-        self.collections = collections
+    Give it Record classes, or collections with a name: Store(Project, links=LINKS).
+    """
+
+    def __init__(self, *models: type[Record], **collections: Collection[Any]) -> None:
+        own: dict[str, Collection[Any]] = {}
+        for model in models:
+            if not (_is_model(model) and issubclass(model, Record)):
+                raise TypeError(f"{model!r} is not a Record class. Give a collection a name.")
+            name = name_of(model)
+            if name in own or name in collections:
+                raise TypeError(f"two collections are called {name!r}")
+            own[name] = Collection(model)
+        collections = self.collections = own | collections
         for name, collection in collections.items():
             for ref in _declared_refs(collection.model, set()):
-                target = collections.get(ref.collection)
-                if target is None:
-                    raise TypeError(f"{name} refers to {ref.collection!r}, not in this store")
-                if target.key is None:
-                    raise TypeError(f"{name} refers to {ref.collection!r}, which has no key")
+                try:
+                    target = target_name(collections, ref.collection)
+                except TypeError as error:
+                    raise TypeError(f"{name} refers to {error}") from None
+                if collections[target].key is None:
+                    raise TypeError(f"{name} refers to {target!r}, which has no key")
 
     def load(self) -> StoreData:
         """Read and check every collection. Raises CollectionError if anything is wrong."""
@@ -113,6 +160,11 @@ class Store:
         for name, collection in self.collections.items():
             problems += collection._untidy(entries[name])
         return problems
+
+    def _refs_in(self, record: BaseModel) -> Iterator[tuple[Loc, str, str, Any]]:
+        """Every link of a record: where it is, its collection, on_delete, and the key."""
+        for loc, ref, key in _refs_in(record):
+            yield loc, target_name(self.collections, ref.collection), ref.on_delete, key
 
     def _read(
         self, planned: Planned = NOTHING, *, unused: bool = True
@@ -137,21 +189,19 @@ class Store:
             for entry in entries[name]:
                 if entry.record is None:
                     continue
-                for loc, ref, value in _refs_in(entry.record):
+                for loc, target, _, value in self._refs_in(entry.record):
                     frozen = freeze(value)
                     # A record that refers to itself doesn't count as being used.
                     own_key = self.collections[name].key
                     to_itself = (
-                        name == ref.collection
+                        name == target
                         and own_key is not None
                         and frozen == freeze(getattr(entry.record, own_key))
                     )
                     if not to_itself:
-                        used[ref.collection].add(frozen)
-                    if frozen not in keys[ref.collection] and ref.collection not in unread:
-                        message = (
-                            f"{'.'.join(map(str, loc))}: {str(value)!r} is not in {ref.collection}"
-                        )
+                        used[target].add(frozen)
+                    if frozen not in keys[target] and target not in unread:
+                        message = f"{'.'.join(map(str, loc))}: {str(value)!r} is not in {target}"
                         problems.append(_problem(entry.source, message))
 
         # Don't call a record unused when some of the records that might use it are unknown.
@@ -180,6 +230,7 @@ def _declared_refs(annotation: Any, seen: set[Any]) -> Iterator[Ref]:
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         if annotation not in seen:
             seen.add(annotation)
+            complete(annotation)
             for field in annotation.model_fields.values():
                 yield from (m for m in field.metadata if isinstance(m, Ref))
                 yield from _declared_refs(field.annotation, seen)

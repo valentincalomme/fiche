@@ -11,7 +11,7 @@ Collection(Project, "projects/**/*.yaml", root="data", sort="-started")
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `model` | | The Pydantic model that each record follows |
-| `pattern` | | Which files hold the records, relative to `root` |
+| `pattern` | | Which files hold the records, relative to `root`. A `Record` class can say this itself. |
 | `root` | `"."` | The folder that paths are relative to |
 | `key` | `None` | The field that identifies a record, if the model has no [`Key`](#key) |
 | `unique` | `False` | A field, or a list of fields whose combination can't repeat, or `True` for the whole record. Adds to the fields that the model marks as [`Unique`](#unique). |
@@ -38,7 +38,7 @@ A collection on its own can't check links. Use the store for that.
 store = Store(projects=PROJECTS, skills=SKILLS)
 ```
 
-Each argument names a collection. It raises `TypeError` if a `Ref` names a collection that isn't there or has no key.
+Each argument names a collection. [`Record`](#record) classes go first and bring their own name: `Store(Book, projects=PROJECTS)`. It raises `TypeError` if a `Ref` points to a collection that isn't there or has no key.
 
 | Member | Meaning |
 | --- | --- |
@@ -53,9 +53,18 @@ What `Store.load()` returns.
 | Member | Meaning |
 | --- | --- |
 | `data["projects"]` | The `Records` of a collection, by name |
-| `data[PROJECTS]` | The same, with the right type for your type checker |
+| `data[PROJECTS]`, `data[Project]` | The same by collection or model, with the right type for your type checker |
 | `items()` | Pairs of a name and its `Records` |
 | `to_sqlite(path, with_source=False)` | Writes a [SQLite database](cookbook/sql.md) |
+
+## `Record`
+
+``` python
+class Book(Record, name="books", files="data/books/*.yaml", sort="title"):
+    title: str
+```
+
+A Pydantic model that says in its class arguments which files hold its records. See [Everything in one class](guides/record-classes.md).
 
 ## `Records`
 
@@ -91,10 +100,10 @@ Marks a field whose values can't repeat in the collection. Empty values don't co
 ## `Ref`
 
 ``` python
-skills: Annotated[list[str], Ref("skills", on_delete="clear")] = []
+skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 ```
 
-Marks a field as holding keys of another collection. `on_delete` is `"restrict"` (default), `"cascade"` or `"clear"`. See [Rename and delete](guides/rename-delete.md#say-what-a-deletion-does).
+Marks a field as holding keys of another model's records. Instead of a model, it can take [the name of a collection](guides/links.md#link-by-name). `on_delete` is `"restrict"` (default), `"cascade"` or `"clear"`. See [Rename and delete](guides/rename-delete.md#say-what-a-deletion-does).
 
 ## `slug`
 

@@ -3,11 +3,16 @@
 **Structured data in plain files, checked.** Describe a record with a Pydantic model, say which files hold them, and get typed, validated records back. The files stay ordinary YAML, TOML, JSON, CSV or Markdown that you edit by hand and keep in Git.
 
 ```python
+class Skill(BaseModel, extra="forbid"):
+    id: Annotated[str, Key()]
+    name: str
+
+
 class Project(BaseModel, extra="forbid"):
     id: Annotated[str, Key(slug("name"))]
     name: str
     status: Literal["planned", "active", "finished"]
-    skills: Annotated[list[str], Ref("skills", on_delete="clear")] = []
+    skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 
 
 store = Store(
@@ -29,6 +34,7 @@ Status: early and not on PyPI. Python 3.11+, with Pydantic and PyYAML as the onl
 | Piece | What it does |
 | --- | --- |
 | `Collection`, `Store` | Connect models to files, and load and check them together |
+| `Record` | A base class for models that say themselves which files hold their records |
 | `Records` | A typed list with `get`, `where`, `source` and `export` |
 | `Key`, `Unique` | Mark the field that is the ID, and fields that can't repeat |
 | `Ref` | Links between collections. Broken ones are reported, and `on_delete` says what a deletion does. |

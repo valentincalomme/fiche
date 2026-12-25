@@ -21,7 +21,7 @@ class Project(BaseModel, extra="forbid"):
     summary: str = Field(description="One sentence, shown on the projects page.")
     status: Literal["planned", "active", "finished"]
     started: date
-    skills: Annotated[list[str], Ref("skills", on_delete="clear")] = []
+    skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 
 
 class Certification(BaseModel, extra="forbid"):
@@ -42,7 +42,7 @@ class Link(BaseModel, extra="forbid"):
 class Note(BaseModel, extra="forbid"):
     title: str
     published: date
-    project: Annotated[str, Ref("projects")] | None = None
+    project: Annotated[str, Ref(Project)] | None = None
     content: Annotated[str, Headings("# *", "*", "## What I learned")]
 
 
