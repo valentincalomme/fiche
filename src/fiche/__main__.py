@@ -9,6 +9,7 @@ import sys
 import tomllib
 from dataclasses import replace
 from pathlib import Path
+from typing import TypeGuard
 
 from fiche._changes import ChangesError, commit, describe, find_changes
 from fiche._collection import Collection, CollectionError, Problem
@@ -16,6 +17,7 @@ from fiche._editor import EditorError, write_editor_files
 from fiche._fix import Change, FixError, plan, write
 from fiche._links import plan_delete, plan_prune, plan_rename
 from fiche._move import MoveError, plan_convert, plan_import
+from fiche._record import Record, settings_of
 from fiche._skill import SkillError, write_skill
 from fiche._sqlite import SqliteError
 from fiche._store import Store
@@ -312,7 +314,11 @@ def _convert(store: Store, store_path: Path, args: argparse.Namespace) -> None:
     _apply(conversion.changes, args.dry_run)
     print(f"{_count(conversion.records)} {'to convert' if args.dry_run else 'converted'}")
     if conversion.new_pattern is not None:
-        print(f'now set the pattern of {args.name} to "{conversion.new_pattern}" in {store_path}')
+        collection = store.collections[args.name]
+        what = f'the pattern of {args.name} to "{conversion.new_pattern}"'
+        if collection.pattern_from_model:
+            what = f'files="{conversion.new_pattern}" on {collection.model.__name__}'
+        print(f"now set {what} in {store_path}")
 
 
 def _count(records: int) -> str:
@@ -369,7 +375,7 @@ def _configured_store() -> Path:
 
 
 def _load_store(path: Path) -> Store:
-    """Run a Python file and return its Store, or one made of its loose collections."""
+    """Run a Python file and return its Store, or one made of its collections and Record classes."""
     spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None or not path.is_file():
         raise ValueError(f"{path} is not a Python file")
@@ -380,19 +386,28 @@ def _load_store(path: Path) -> Store:
     spec.loader.exec_module(module)
 
     loose = {k: v for k, v in vars(module).items() if isinstance(v, Collection)}
+    models = {k: v for k, v in vars(module).items() if _has_files(v)}
     stores = [v for v in vars(module).values() if isinstance(v, Store)]
     if len(stores) > 1:
         raise ValueError(f"{path} defines more than one Store")
     if not stores:
-        if not loose:
-            raise ValueError(f"{path} defines no Store or Collection")
-        return Store(**{k.lower(): v for k, v in loose.items()})
+        if not loose and not models:
+            raise ValueError(f"{path} defines no Store, Collection or Record with files")
+        return Store(*models.values(), **{k.lower(): v for k, v in loose.items()})
     (store,) = stores
     included = {id(c) for c in store.collections.values()}
     for name, collection in loose.items():
         if id(collection) not in included:
             raise ValueError(f"{path}: {name} is not in the Store, so it would not be checked")
+    covered = {c.model for c in store.collections.values()}
+    for name, model in models.items():
+        if model not in covered and model.__module__ == module.__name__:
+            raise ValueError(f"{path}: {name} is not in the Store, so it would not be checked")
     return store
+
+
+def _has_files(value: object) -> TypeGuard[type[Record]]:
+    return isinstance(value, type) and issubclass(value, Record) and "files" in settings_of(value)
 
 
 if __name__ == "__main__":

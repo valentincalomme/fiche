@@ -1,20 +1,22 @@
 # Keep files tidy
 
-`fiche check` reports files that aren't written the way their collection asks. `fiche check --fix` corrects them. `load()` accepts untidy files, so a file in the wrong order never breaks your site.
+`fiche check` reports files that aren't written the way their class asks. `fiche check --fix` corrects them. `load()` accepts untidy files, so a file in the wrong order never breaks your site.
 
 `check --fix` does three things and nothing else:
 
-1. It sorts the records in each file, if the collection has `sort`.
-2. It adds missing [IDs](ids.md), if the collection has `generate`.
-3. It writes defaults, if the collection asks for that.
+1. It sorts the records in each file, if the class has `sort`.
+2. It adds missing [IDs](ids.md), if the [`Key`](ids.md#generated-ids) can make them.
+3. It writes defaults, if the class has `populate_defaults`.
 
 It never deletes a record or changes a value that you wrote.
 
 ## Sorting
 
 ``` python
-Collection(Link, "links/**/*.yaml", sort=["category", "title"])
-Collection(Project, "projects/**/*.yaml", sort="-started")
+class Link(Record, files="links/**/*.yaml", sort=["category", "title"]): ...
+
+
+class Project(Record, files="projects/**/*.yaml", sort="-started"): ...
 ```
 
 A minus sign puts the highest or latest first. Text is sorted without regard to upper and lower case. Records where the field is empty go last. Each file is sorted on its own, and records never move to another file.
@@ -51,7 +53,7 @@ Comments move with their record. A comment directly above a record belongs to it
 If you later change a default in the model, old records that rely on it change their meaning. To prevent that, write the defaults into the files:
 
 ``` python
-Collection(Link, "links/**/*.yaml", populate_defaults=True)
+class Link(Record, files="links/**/*.yaml", populate_defaults=True): ...
 ```
 
 `check --fix` then adds every missing default. To do it once, without the setting, use `populate`:
@@ -70,7 +72,7 @@ $ fiche populate links --dry-run
 A default that differs each time, such as today's date, always has to be written down. Otherwise the record would change every time it's loaded.
 
 ``` python
-class Entry(BaseModel):
+class Entry(Record):
     text: str
     added: date = Field(default_factory=date.today)
 ```

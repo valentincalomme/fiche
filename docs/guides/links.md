@@ -1,31 +1,35 @@
 # Links between collections
 
-Mark a field with `Ref` to say that it holds the key of a record in another collection:
+Mark a field with `Ref` to say that it holds the key of a record of another class:
 
 ``` python
-class Task(BaseModel):
+class Task(Record, name="tasks", files="data/tasks.yaml"):
     title: str
-    project: Annotated[str, Ref("projects")]
+    project: Annotated[str, Ref(Project)]
 
 
-store = Store(
-    projects=PROJECTS,
-    skills=SKILLS,
-    tasks=Collection(Task, "tasks.yaml", root="data"),
-)
+store = Store(Project, Skill, Task)
 ```
 
-`"projects"` is the name that the collection has in the `Store`. The model of the other collection needs a [`Key`](ids.md).
+The other class needs a [`Key`](ids.md), and has to be in the same `Store`.
 
 ## What can hold a link
 
 | Field | Meaning |
 | --- | --- |
-| `Annotated[str, Ref("projects")]` | Exactly one |
-| `Annotated[str, Ref("projects")] | None = None` | At most one |
-| `Annotated[list[str], Ref("skills")] = []` | Any number. Each item is a key. |
+| `Annotated[str, Ref(Project)]` | Exactly one |
+| `Annotated[str, Ref(Project)] | None = None` | At most one |
+| `Annotated[list[str], Ref(Skill)] = []` | Any number. Each item is a key. |
 
 Links also work inside nested models, in the values of a dictionary, and from a collection to itself.
+
+## Link by name
+
+`Ref("projects")` does the same with the `name` of the class. You need it when the class can't be used:
+
+- A record refers to others of its own kind, because the class doesn't exist yet while Python reads it.
+- Two models refer to each other, so one of them isn't defined yet.
+- [Several collections](plain-models.md) share the model. `Ref(Project)` is then an error, because it doesn't say which one.
 
 ## Broken links
 
@@ -44,10 +48,12 @@ The first problem is the broken link. The second appears because nothing uses th
 ## Records that must be used
 
 ``` python
-SKILLS = Collection(Skill, "skills.yaml", root="data", must_be_referenced=True)
+class Skill(Record, name="skills", files="data/skills.yaml", must_be_referenced=True):
+    id: Annotated[str, Key()]
+    name: str
 ```
 
-This is a setting of the collection and not of the model, because it depends on what else is in the store. With `must_be_referenced`, every record needs at least one other record that refers to it. A record that only refers to itself doesn't count. These problems are held back while other records are invalid, since those might be the ones that use it.
+With `must_be_referenced`, every record needs at least one other record that refers to it. A record that only refers to itself doesn't count. These problems are held back while other records are invalid, since those might be the ones that use it.
 
 ## Following a link
 

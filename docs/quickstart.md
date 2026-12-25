@@ -4,7 +4,7 @@ example: false
 
 # Quick start
 
-Three small pieces give you checked data: a model, a file, and one line that connects them. Everything else in fiche builds on them, and you can add it when you need it.
+Two small pieces give you checked data: a class that describes a record, and a file. Everything else in fiche builds on them, and you can add it when you need it.
 
 ``` text
 uv add git+https://github.com/valentincalomme/fiche
@@ -18,7 +18,7 @@ fiche isn't on PyPI yet. You need Python 3.11 or later, and access to the reposi
 --8<-- "tests/usage/quickstart/data.py"
 ```
 
-A model says what a record looks like. A collection says which files hold such records. `Unique()` says that a URL can't appear twice, and `extra="forbid"` turns a misspelled field into an error.
+The class says what a record looks like, and which files hold such records. A `Record` is a [Pydantic](https://docs.pydantic.dev) model, so all of its types and validators work. `Unique()` says that a URL can't appear twice, and `extra="forbid"` turns a misspelled field into an error.
 
 ## Write some
 

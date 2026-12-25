@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Union, get_args, get_origin
 
 from pydantic import BaseModel
+from pydantic.errors import PydanticUndefinedAnnotation
 
 from fiche._generate import Generator
 
@@ -37,6 +38,7 @@ class Unique:
 
 def marked(model: type[BaseModel]) -> tuple[str | None, Generator | None, list[str]]:
     """The key of a model, how to make a missing one, and the fields that are unique."""
+    complete(model)
     keys: list[tuple[str, Key]] = []
     unique = []
     for name, field in model.model_fields.items():
@@ -72,6 +74,14 @@ def _markers(annotation: Any, metadata: Sequence[Any]) -> list[Key | Unique]:
         if inner := _markers(argument, ()):
             raise TypeError(f"{type(inner[0]).__name__}() has to be on the whole field")
     return found
+
+
+def complete(model: type[BaseModel]) -> None:
+    """Look up types that weren't defined yet when the model was, as their markers are unknown."""
+    try:
+        model.model_rebuild()
+    except PydanticUndefinedAnnotation as error:
+        raise TypeError(f"{model.__name__} uses {error.name}, which isn't defined yet") from None
 
 
 def unalias(annotation: Any) -> Any:

@@ -24,7 +24,7 @@ Run it from the folder that you open in VS Code. Your editor then suggests field
 - `.vscode/settings.json` connects them to your files. Your other settings stay. If the file has comments, it's left alone, and the command prints what to add.
 - `tombi.toml` does the same for TOML files.
 
-Commit these files if other people edit the data too. Run the command again after you change a model or a pattern.
+Commit these files if other people edit the data too. Run the command again after you change a class.
 
 ## What it can't see
 

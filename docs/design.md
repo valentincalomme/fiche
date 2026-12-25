@@ -1,6 +1,6 @@
 # Designing your data
 
-A collection is a set of decisions about what a record is and where it lives. These are the rules of thumb behind the tutorial and the cookbook. None is final: fiche can [rename](guides/rename-delete.md), [convert](guides/convert.md) and [check](guides/tidy.md) later.
+A collection is all records of one class. The class decides what they look like and where they live. These are the rules of thumb behind the tutorial and the cookbook. No choice is final: fiche can [rename](guides/rename-delete.md), [convert](guides/convert.md) and [check](guides/tidy.md) later.
 
 ## Collections
 

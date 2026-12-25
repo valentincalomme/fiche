@@ -3,13 +3,10 @@
 A Markdown file is one record, made of its front matter. Set `body` to get the text below it in a field:
 
 ``` python
-class Note(BaseModel, extra="forbid"):
+class Note(Record, name="notes", files="notes/*.md", body="content"):
     title: str
     published: date
     content: str
-
-
-NOTES = Collection(Note, "notes/*.md", root="data", body="content")
 ```
 
 Without `body`, the text is ignored. Checks, links and fixes work as in other formats. Commands that change the front matter never touch the text.
@@ -19,7 +16,7 @@ Without `body`, the text is ignored. Checks, links and fixes work as in other fo
 `Headings` describes the headings that a text must have, in order:
 
 ``` python
-class Note(BaseModel):
+class Note(Record, name="notes", files="notes/*.md", body="content"):
     content: Annotated[str, Headings("# *", "*", "## What I learned")]
 ```
 

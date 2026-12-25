@@ -1,14 +1,12 @@
 # Use the data in Python
 
 ``` pycon
->>> from cv import PROJECTS, store
+>>> from cv import Project, store
 >>> data = store.load()
->>> projects = data[PROJECTS]
+>>> projects = data[Project]
 ```
 
-`data["projects"]` gives the same records. With the collection itself, your type checker knows that they are projects.
-
-A single collection can also be loaded without a store, with `PROJECTS.load()`. That doesn't check links.
+`data["projects"]` gives the same records. With the class itself, your editor and type checker know that they are projects.
 
 ## Find records
 

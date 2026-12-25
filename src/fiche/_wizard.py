@@ -21,7 +21,7 @@ from fiche._files import _yaml_field, matches
 from fiche._headings import Headings
 from fiche._markers import unalias
 from fiche._move import Addition, MoveError, plan_add
-from fiche._store import Store, field_ref
+from fiche._store import Store, field_ref, target_name
 
 SHOWN = 20  # choices to list before it gets too long
 
@@ -87,7 +87,8 @@ def _ask(
     many = _is_list(info.annotation)
     choices = _choices(info.annotation)
     if reference is not None:
-        target = store.collections[reference[0].collection]
+        points_to = target_name(store.collections, reference[0].collection)
+        target = store.collections[points_to]
         assert target.key is not None
         choices = []
         if target._paths():
@@ -99,7 +100,7 @@ def _ask(
     if choices and len(choices) <= SHOWN:
         print("  " + "  ".join(f"{i}) {c}" for i, c in enumerate(choices, 1)))
     elif reference is not None:
-        print(f"  One of the {len(choices)} keys of {reference[0].collection}")
+        print(f"  One of the {len(choices)} keys of {points_to}")
 
     if field == collection.body:
         _ask_body(collection, field, written, record)

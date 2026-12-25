@@ -22,6 +22,7 @@ nav = [
     { "Commit messages" = "guides/commits.md" },
     { "Use the data in Python" = "guides/python.md" },
     { "Suggestions in VS Code" = "guides/editor.md" },
+    { "Plain Pydantic models" = "guides/plain-models.md" },
   ] },
   { "Cookbook" = [
     "cookbook/index.md",
