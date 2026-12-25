@@ -279,3 +279,36 @@ def test_values_on_both_sides_of_an_option(repo: Path, capsys: pytest.CaptureFix
         main(["add", "projects", "id=four", "--nope", "name=Four"])
     with pytest.raises(SystemExit):
         main(["check", "projects"])
+
+
+def test_vscode_updates_its_own_entries_in_tombi_toml(repo: Path) -> None:
+    def files(pattern: str) -> None:
+        (repo / "models.py").write_text(MODELS.replace("data/**/*.yaml", pattern))
+
+    tombi = repo / "tombi.toml"
+    mine = '# mine\ntoml-version = "v1.0.0"\n\n[[schemas]]\npath = "a.json"  # mine too\n'
+    entry = '[[schemas]]\npath = ".vscode/schemas/projects.json"\ninclude = ["{}"]\n'
+    tombi.write_text(mine)
+    files("data/*.toml")
+    assert main(["vscode"]) == 0
+    assert tombi.read_text() == mine + "\n" + entry.format("data/*.toml")
+    tombi.write_text(tombi.read_text() + "\n[lint]\n")
+    files("data/**/*.toml")
+    assert main(["vscode"]) == 0
+    assert main(["vscode"]) == 0
+    assert tombi.read_text() == mine + "\n" + entry.format("data/**/*.toml") + "\n[lint]\n"
+    files("data/*.yaml")
+    assert main(["vscode"]) == 0
+    assert tombi.read_text() == mine + "\n[lint]\n"
+
+
+def test_vscode_leaves_an_edited_entry_in_tombi_toml_alone(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / "models.py").write_text(MODELS.replace("*.yaml", "*.toml"))
+    tombi = repo / "tombi.toml"
+    tombi.write_text('[[schemas]]\ninclude = ["x.toml"]\npath = ".vscode/schemas/projects.json"\n')
+    before = tombi.read_text()
+    assert main(["vscode"]) == 1
+    assert "was edited, remove it first" in capsys.readouterr().err
+    assert tombi.read_text() == before
