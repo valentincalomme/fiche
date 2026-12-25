@@ -313,3 +313,12 @@ def test_the_wizard_names_the_collection_of_a_linked_model(
     answer(monkeypatch, "rust", "python")
     add(Store(Skill, Task), "tasks", {}, None, ask=True)
     assert "rust is not in skills." in capsys.readouterr().out
+
+
+def test_add_shows_the_id(site: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["add", "projects", "name=My site", "status=active"]) == 0
+    assert capsys.readouterr().out == "added my-site to projects/my-site.yaml\n"
+    assert main(["add", "skills", "id=rust"]) == 0
+    assert capsys.readouterr().out == "added rust to skills.yaml\n"
+    assert main(["add", "notes", "title=Hi", "text=# Hi\n\n## Result", "--file", "notes/a.md"]) == 0
+    assert capsys.readouterr().out == "added notes/a.md\n"

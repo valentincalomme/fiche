@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TypeGuard
 
 from fiche._changes import ChangesError, commit, describe, find_changes
-from fiche._collection import Collection, CollectionError, Problem
+from fiche._collection import Collection, CollectionError, Problem, file_name
 from fiche._editor import EditorError, write_editor_files
 from fiche._fix import Change, FixError, plan, write
 from fiche._links import plan_delete, plan_prune, plan_rename
@@ -229,7 +229,12 @@ def _add(store: Store, args: argparse.Namespace) -> int:
     except (EOFError, KeyboardInterrupt):
         print("\nnothing was added", file=sys.stderr)
         return 1
-    _apply(addition.changes, args.dry_run)
+    collection = store.collections[args.name]
+    if args.dry_run or collection.key is None:
+        _apply(addition.changes, args.dry_run)
+        return 0
+    write(addition.changes)
+    print(f"added {record[file_name(collection.model, collection.key)]} to {_near(path)}")
     return 0
 
 

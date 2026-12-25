@@ -103,7 +103,7 @@ This also adds two conveniences. `Key(slug("name"))` makes an ID for projects th
 
 ``` console
 $ fiche add projects name="Garden log" status=planned started=2026-11-20 skills=python
-changed data/projects.yaml
+added garden-log to data/projects.yaml
 $ git diff data
 diff --git a/data/projects.yaml b/data/projects.yaml
 index 891b037..becbf5f 100644
