@@ -176,7 +176,7 @@ def _same_page(
     removed: list[_Entry[Any]], added: list[_Entry[Any]], old: Collection[Any], new: Collection[Any]
 ) -> list[tuple[_Entry[Any], _Entry[Any]]]:
     """Pairs of records without a key that come from the same Markdown file."""
-    if new.key is not None or new.unique_fields:
+    if new.key is not None or new.unique:
         return []
     pages = {
         e.source.path.relative_to(old.root): e
@@ -247,7 +247,10 @@ def _by_identity(
 
 def _identifiers(entry: _Entry[Any], collection: Collection[Any]) -> list[Any]:
     """The values that identify a record, or an empty list if only its content does."""
-    fields = (collection.key,) if collection.key is not None else collection.unique_fields
+    if collection.key is not None:
+        fields: tuple[str, ...] = (collection.key,)
+    else:
+        fields = collection.unique[0] if collection.unique else ()
     return [entry.value(collection.model, f) for f in fields]
 
 

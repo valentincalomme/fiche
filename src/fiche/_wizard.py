@@ -19,8 +19,9 @@ from pydantic.fields import FieldInfo
 from fiche._collection import Collection, Source, file_name
 from fiche._files import _yaml_field, matches
 from fiche._headings import Headings
+from fiche._markers import unalias
 from fiche._move import Addition, MoveError, plan_add
-from fiche._store import Store, _unalias, field_ref
+from fiche._store import Store, field_ref
 
 SHOWN = 20  # choices to list before it gets too long
 
@@ -241,7 +242,7 @@ def _errors(collection: Collection[Any], record: Mapping[str, Any]) -> list[tupl
 
 def _bare(annotation: Any) -> Any:
     """A type without Annotated and without None."""
-    annotation = _unalias(annotation)
+    annotation = unalias(annotation)
     if get_origin(annotation) is Annotated:
         return _bare(get_args(annotation)[0])
     if get_origin(annotation) in (Union, types.UnionType):

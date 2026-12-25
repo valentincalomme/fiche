@@ -4,15 +4,15 @@
 
 ```python
 class Project(BaseModel, extra="forbid"):
-    id: str
+    id: Annotated[str, Key(slug("name"))]
     name: str
     status: Literal["planned", "active", "finished"]
     skills: Annotated[list[str], Ref("skills", on_delete="clear")] = []
 
 
 store = Store(
-    projects=Collection(Project, "data/projects/*.yaml", key="id", generate=slug("name")),
-    skills=Collection(Skill, "data/skills.csv", key="id"),
+    projects=Collection(Project, "data/projects/*.yaml"),
+    skills=Collection(Skill, "data/skills.csv"),
 )
 ```
 
@@ -30,6 +30,7 @@ Status: early and not on PyPI. Python 3.11+, with Pydantic and PyYAML as the onl
 | --- | --- |
 | `Collection`, `Store` | Connect models to files, and load and check them together |
 | `Records` | A typed list with `get`, `where`, `source` and `export` |
+| `Key`, `Unique` | Mark the field that is the ID, and fields that can't repeat |
 | `Ref` | Links between collections. Broken ones are reported, and `on_delete` says what a deletion does. |
 | `slug`, `content_hash`, `uuid` | Make an ID when you leave it out |
 | `Headings` | Requires headings in a Markdown text |

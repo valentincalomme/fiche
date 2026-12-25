@@ -4,18 +4,19 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, HttpUrl
 
-from fiche import Collection, Headings, Ref, Store, slug
+from fiche import Collection, Headings, Key, Ref, Store, Unique, slug
 
 DATA = Path(__file__).parent / "data"
 
 
 class Skill(BaseModel, extra="forbid"):
-    id: str
+    id: Annotated[str, Key()]
     name: str
 
 
 class Project(BaseModel, extra="forbid"):
-    id: str
+    # Leave the ID out, and `fiche check --fix` adds it.
+    id: Annotated[str, Key(slug("name"))]
     name: str
     summary: str = Field(description="One sentence, shown on the projects page.")
     status: Literal["planned", "active", "finished"]
@@ -24,7 +25,7 @@ class Project(BaseModel, extra="forbid"):
 
 
 class Certification(BaseModel, extra="forbid"):
-    id: str
+    id: Annotated[str, Key()]
     name: str
     issuer: str
     issued: date
@@ -33,7 +34,7 @@ class Certification(BaseModel, extra="forbid"):
 
 class Link(BaseModel, extra="forbid"):
     title: str
-    url: HttpUrl
+    url: Annotated[HttpUrl, Unique()]
     category: str
     tags: list[str] = []
 
@@ -45,17 +46,10 @@ class Note(BaseModel, extra="forbid"):
     content: Annotated[str, Headings("# *", "*", "## What I learned")]
 
 
-PROJECTS = Collection(
-    Project,
-    "projects/**/*.yaml",
-    root=DATA,
-    key="id",
-    generate=slug("name"),  # leave the ID out, and `check --fix` adds it
-    sort="-started",
-)
-CERTIFICATIONS = Collection(Certification, "certifications.csv", root=DATA, key="id")
-SKILLS = Collection(Skill, "skills.yaml", root=DATA, key="id", must_be_referenced=True)
-LINKS = Collection(Link, "links/**/*.yaml", root=DATA, unique="url", sort="title")
+PROJECTS = Collection(Project, "projects/**/*.yaml", root=DATA, sort="-started")
+CERTIFICATIONS = Collection(Certification, "certifications.csv", root=DATA)
+SKILLS = Collection(Skill, "skills.yaml", root=DATA, must_be_referenced=True)
+LINKS = Collection(Link, "links/**/*.yaml", root=DATA, sort="title")
 NOTES = Collection(Note, "notes/*.md", root=DATA, body="content")
 
 store = Store(

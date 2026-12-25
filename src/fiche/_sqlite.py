@@ -75,9 +75,8 @@ def _create(
         parts.append(column + (" PRIMARY KEY" if field == collection.key else ""))
     if with_source:
         parts += ['"_file" TEXT', '"_position" TEXT']
-    if collection.unique_fields:
-        # Like `unique`, SQLite allows repeats where one of the values is empty.
-        parts.append(f"UNIQUE ({', '.join(map(_name, collection.unique_fields))})")
+    # Like `unique`, SQLite allows repeats where one of the values is empty.
+    parts += [f"UNIQUE ({', '.join(map(_name, fields))})" for fields in collection.unique]
     for field, (target, many) in _references(collection).items():
         if not many:
             parts.append(f"FOREIGN KEY ({_name(field)}) {_target(collections, target)}")

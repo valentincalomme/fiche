@@ -8,7 +8,7 @@ You have a list in Excel or Google Sheets, and want it in files that are checked
 
 ## See what doesn't fit
 
-Map the columns to your fields, and use `--dry-run` until it works. The demo's certifications have an ID that you write yourself, and the sheet has none. A store for the import can make them from the name:
+Map the columns to your fields, and use `--dry-run` until it works. The demo's certifications have an ID that you write yourself, and the sheet has none. A [collection can add rules](../guides/ids.md#rules-on-the-collection) to those of the model, so a store for the import makes the IDs from the name:
 
 ``` python title="cv_import.py"
 --8<-- "tests/usage/cookbook/spreadsheet/cv_import.py"

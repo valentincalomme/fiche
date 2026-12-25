@@ -7,7 +7,6 @@ store = Store(
         Certification,
         "certifications.csv",
         root=DATA,
-        key="id",
         generate=slug("name"),
         unique="name",
     )
