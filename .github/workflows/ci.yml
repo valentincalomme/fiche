@@ -27,7 +27,8 @@ jobs:
       - name: Valid data passes
         uses: ./
       - name: Break a record
-        run: sed -i 's/status: active/status: actve/' example/data/projects/personal.yaml
+        run: |
+          sed -i 's/status: active/status: actve/' example/data/projects/personal.yaml
       - name: Invalid data fails
         id: invalid
         uses: ./
