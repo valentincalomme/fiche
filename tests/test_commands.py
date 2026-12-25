@@ -312,3 +312,12 @@ def test_vscode_leaves_an_edited_entry_in_tombi_toml_alone(
     assert main(["vscode"]) == 1
     assert "was edited, remove it first" in capsys.readouterr().err
     assert tombi.read_text() == before
+
+
+def test_commit_after_removing_a_repeated_field(repo: Path) -> None:
+    (repo / "data" / "a.yaml").write_text("- {id: one, name: Uno, name: One}\n")
+    git(repo, "commit", "-qam", "twice")
+    assert main(["commit"]) == 1
+    (repo / "data" / "a.yaml").write_text("- {id: one, name: Uno}\n")
+    assert main(["commit"]) == 0
+    assert git(repo, "log", "-1", "--format=%s") == "Update one in projects (name)\n"

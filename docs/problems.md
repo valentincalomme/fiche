@@ -10,6 +10,7 @@ A line from `fiche check` names the file, the place in it, the field, and what i
 | `Extra inputs are not permitted` | The field has a typo, or the model doesn't have it yet |
 | `Input should be ...` | The value doesn't fit the model. In YAML, text that looks like a number needs quotes. |
 | `is already used in` | Two records have the same `key` or `unique` values |
+| `is written twice` | A record, or the header of a CSV file, has this field twice. Remove one of them. |
 | `missing (fixable)` | The ID can be made. Run `check --fix`. |
 | `missing, and can't be made without` | Fill in the fields that the ID is made from |
 | `is not in skills` | The link points to a record that doesn't exist. Correct it, or run [`fiche prune`](guides/rename-delete.md#clean-up-after-deleting-by-hand). |
