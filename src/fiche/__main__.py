@@ -138,7 +138,14 @@ def make_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = make_parser()
-    args = parser.parse_args(argv)
+    args, rest = parser.parse_known_args(argv)
+    # argparse doesn't accept positional arguments on both sides of an option, and before
+    # Python 3.12 an option can also end them before the first one.
+    more = {"add": "values", "sort": "names", "populate": "names", "delete": "keys"}
+    if rest and (args.command not in more or any(r.startswith("-") for r in rest)):
+        parser.error(f"unrecognized arguments: {' '.join(rest)}")
+    if rest:
+        getattr(args, more[args.command]).extend(rest)
 
     try:
         store_path = args.store or _configured_store()

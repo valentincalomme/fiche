@@ -268,3 +268,14 @@ def test_describe_an_edited_markdown_file(tmp_path: Path) -> None:
     assert describe(find_changes(store)) == (
         "Update T in notes (project)\n\nnotes:\n~ T\n    project: a -> b"
     )
+
+
+def test_values_on_both_sides_of_an_option(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["add", "projects", "id=three", "--no-input", "name=Three"]) == 0
+    assert main(["delete", "projects", "one", "--dry-run", "three"]) == 0
+    out = capsys.readouterr().out
+    assert "delete projects one" in out and "delete projects three" in out
+    with pytest.raises(SystemExit):
+        main(["add", "projects", "id=four", "--nope", "name=Four"])
+    with pytest.raises(SystemExit):
+        main(["check", "projects"])
