@@ -127,6 +127,28 @@ Both write to the collection's only file. If there are several, pass `--file`, o
 
 Nothing is written unless every new record is valid, including its links. A new record of a `must_be_referenced` collection is accepted, and `check` reports it until something refers to it.
 
+## Changing an ID and deleting records
+
+`fiche rename projects old-site new-site` changes the ID and every link to it. If the file is named after the record, it is renamed too. IDs mentioned inside texts stay as they are.
+
+`fiche delete projects old-site` also deals with the records that refer to it. Say how on the link:
+
+```python
+project: Annotated[str, Ref("projects", on_delete="cascade")]
+```
+
+| `on_delete` | What happens to a record that refers to a deleted one |
+| --- | --- |
+| `"restrict"` (default) | Nothing is deleted while it exists |
+| `"cascade"` | It is deleted too, even if only one item of its list refers to the deleted record |
+| `"clear"` | The field is removed, so it gets its default. In a list, only that item is removed. |
+
+If records were removed by hand, `fiche prune` does the same for the links that broke. It also deletes unused records of `must_be_referenced` collections.
+
+These commands list every record they affect and ask first. `--yes` skips the question and `--dry-run` only shows the changes. A comment directly above a deleted record goes with it.
+
+`describe` reports a new ID as a rename if nothing else in the record changed, so commit a rename before making other edits.
+
 ## Changing format or layout
 
 ```
@@ -186,6 +208,9 @@ fiche populate links        # write out every default
 fiche add projects          # add a record, asking for its fields
 fiche import links new.csv  # add the records of another file
 fiche convert links --to toml  # change the format or layout of the files
+fiche rename projects old new  # change an ID, and every link to it
+fiche delete projects old   # delete a record, and what depends on it
+fiche prune                 # clean up after records removed by hand
 fiche export site/data      # write projects.json, links.json, ... (--format jsonl)
 fiche sqlite build/data.db  # write a SQLite database (--with-source to add files)
 fiche vscode                # autocomplete and linting, run from the workspace root

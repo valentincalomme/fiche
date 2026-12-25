@@ -20,7 +20,7 @@ class Project(BaseModel, extra="forbid"):
     summary: str = Field(description="One sentence, shown on the projects page.")
     status: Literal["planned", "active", "finished"]
     started: date
-    skills: Annotated[list[str], Ref("skills")] = []
+    skills: Annotated[list[str], Ref("skills", on_delete="clear")] = []
 
 
 class Certification(BaseModel, extra="forbid"):

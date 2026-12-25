@@ -1,0 +1,345 @@
+"""Change or remove records that others refer to, and keep the links right."""
+
+from __future__ import annotations
+
+import copy
+import csv
+from collections.abc import Callable, Hashable, Iterator, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from fiche._changes import _label
+from fiche._collection import Collection, _Entry, by_file, file_name, freeze
+from fiche._files import edit, holds_list, other_entries, read_text
+from fiche._fix import Change
+from fiche._move import MoveError, _as_file_name, _compare, _home, _refuse, _sorted
+from fiche._store import Loc, Ref, Store, _refs_in
+
+Entries = dict[str, list[_Entry[Any]]]
+Place = tuple[str, int]  # a collection, and the position of a record in it
+GONE = object()
+
+
+@dataclass(frozen=True)
+class Effect:
+    """What happens to a record, and why."""
+
+    name: str  # of the collection
+    label: str
+    path: Path
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class Renaming:
+    changes: list[Change]
+    linked: list[Effect]
+
+
+@dataclass(frozen=True)
+class Deletion:
+    changes: list[Change]
+    deleted: list[Effect]
+    cleared: list[Effect]
+    left: list[Effect] = field(default_factory=list)  # broken links that only a person can solve
+    unused: list[str] = field(default_factory=list)
+
+
+def plan_rename(store: Store, name: str, old: str, new: str) -> Renaming:
+    """Plan to change a record's key, every link to it, and its file name if that is the key."""
+    collection = store.collections[name]
+    entries = _read_valid(store)
+    place = _find(store, entries, name, old)
+    entry = entries[name][place[1]]
+    assert collection.key is not None and entry.record is not None
+    written = file_name(collection.model, collection.key)
+
+    renamed = collection._entry({**entry.raw, written: new}, entry.source)
+    if renamed.record is None:
+        raise MoveError(f"{new!r} can't be used: {'; '.join(renamed.errors)}")
+    old_key, new_key = (getattr(r, collection.key) for r in (entry.record, renamed.record))
+    if freeze(old_key) == freeze(new_key):
+        raise MoveError(f"{old!r} is already called that")
+    if any(freeze(getattr(e.record, collection.key)) == freeze(new_key) for e in entries[name]):
+        raise MoveError(f"{name} already has a record {new!r}")
+    value = new_key
+    if type(value) not in (date, datetime):
+        value = renamed.record.model_dump(mode="json")[collection.key]
+
+    raws: dict[Place, Any] = {place: {**entry.raw, written: value}}
+    linked = []
+    for other in _places(entries):
+        fields = []
+        for loc, ref, key in _refs_in(_at(entries, other).record):
+            if ref.collection == name and freeze(key) == freeze(old_key):
+                raw = raws.setdefault(other, copy.deepcopy(_at(entries, other).raw))
+                _replace(raw, loc, key, value)
+                fields.append(loc)
+        if fields and other != place:
+            linked.append(_effect(store, entries, other, f"{_dotted(fields[0])} -> {new}"))
+
+    planned = _planned(store, entries, raws)
+    path, text = entry.source.path, planned[entry.source.path]
+    target = _renamed_file(collection, entry, renamed, old_key, new_key)
+    if target is not None:
+        if target.exists():
+            raise MoveError(f"{target} already exists")
+        planned |= {path: None, target: text}
+    _check(store, entries, raws, planned)
+    return Renaming(_changes(planned), linked)
+
+
+def plan_delete(store: Store, name: str, keys: Sequence[str]) -> Deletion:
+    """Plan to delete records, and to do what `on_delete` says with those that refer to them."""
+    entries = _read_valid(store)
+    doomed = {_find(store, entries, name, key): "" for key in keys}
+
+    def broken(ref: Ref, key: Hashable) -> bool:
+        return any(
+            place[0] == ref.collection and _key(store, entries, place) == key for place in doomed
+        )
+
+    changes = _follow(store, entries, doomed, broken)
+    if changes.left:
+        raise MoveError(
+            "nothing was deleted, because these records still refer to it:\n"
+            + "\n".join(f"  {e.name} {e.label} ({e.path}): {e.reason}" for e in changes.left)
+        )
+    return changes
+
+
+def plan_prune(store: Store) -> Deletion:
+    """Plan to clean up after records that were removed by hand.
+
+    Records with a broken link are treated as `on_delete` says. Unused records of a collection
+    with must_be_referenced are deleted.
+    """
+    entries = _read_valid(store, need_files=True)
+    doomed: dict[Place, str] = {}
+
+    def broken(ref: Ref, key: Hashable) -> bool:
+        return not any(
+            place not in doomed and _key(store, entries, place) == key
+            for place in _places(entries, ref.collection)
+        )
+
+    return _follow(store, entries, doomed, broken, unused=True)
+
+
+def _follow(
+    store: Store,
+    entries: Entries,
+    doomed: dict[Place, str],
+    broken: Callable[[Ref, Hashable], bool],
+    *,
+    unused: bool = False,
+) -> Deletion:
+    """Work out everything that follows from deleting the doomed records."""
+    links = {
+        p: [(loc, r, k, freeze(k)) for loc, r, k in _refs_in(_at(entries, p).record)]
+        for p in _places(entries)
+    }
+    size = -1
+    while size != len(doomed):  # one deletion can lead to another
+        size = len(doomed)
+        for place, refs in links.items():
+            for loc, ref, _, key in refs:
+                if place not in doomed and ref.on_delete == "cascade" and broken(ref, key):
+                    doomed[place] = f"{_dotted(loc)} refers to {_text(key)}"
+        if unused:
+            for place in _unused(store, entries, links, doomed):
+                doomed[place] = "not used by any record"
+
+    raws: dict[Place, Any] = dict.fromkeys(doomed)
+    cleared, left = [], []
+    for place, refs in links.items():
+        if place in doomed:
+            continue
+        lost = [(loc, ref, value) for loc, ref, value, key in refs if broken(ref, key)]
+        for loc, ref, value in lost:
+            effect = _effect(store, entries, place, f"{_dotted(loc)} refers to {_text(value)}")
+            if ref.on_delete == "restrict":
+                left.append(effect)
+                continue
+            raw = raws.setdefault(place, copy.deepcopy(_at(entries, place).raw))
+            _replace(raw, loc, value, GONE)
+            cleared.append(effect)
+
+    planned = _planned(store, entries, raws)
+    if not left or unused:
+        _check(store, entries, raws, planned)
+    after = {p: links[p] for p in links if p not in doomed}
+    before = set(_unused(store, entries, links, {}))
+    newly = [p for p in _unused(store, entries, after, doomed) if p not in before]
+    return Deletion(
+        _changes(planned),
+        [_effect(store, entries, p, reason) for p, reason in doomed.items()],
+        cleared,
+        left,
+        [f"{p[0]} {_effect(store, entries, p).label}" for p in newly],
+    )
+
+
+def _unused(
+    store: Store,
+    entries: Entries,
+    links: dict[Place, list[tuple[Loc, Ref, Any, Hashable]]],
+    doomed: dict[Place, str],
+) -> Iterator[Place]:
+    """The records that nothing refers to, in collections where that is a problem."""
+    used = {
+        (ref.collection, key)
+        for place, refs in links.items()
+        if place not in doomed
+        for _, ref, _, key in refs
+        # A record that refers to itself doesn't count as being used.
+        if (ref.collection, key) != (place[0], _key(store, entries, place))
+    }
+    for name, collection in store.collections.items():
+        if collection.must_be_referenced:
+            for place in _places(entries, name):
+                if place not in doomed and (name, _key(store, entries, place)) not in used:
+                    yield place
+
+
+def _read_valid(store: Store, *, need_files: bool = False) -> Entries:
+    entries, problems = store._read(unused=False)
+    # A link can't be judged while records are unknown. Broken links are fine.
+    empty = {c.root / c.pattern for c in store.collections.values() if not c._paths()}
+    unknown = [p for p in problems if not p.where and (need_files or p.path not in empty)]
+    for group in entries.values():
+        for entry in group:
+            if entry.record is None or entry.generated is not None:
+                unknown += [p for p in problems if (p.path, p.where) == entry.source.place]
+    _refuse(list(dict.fromkeys(unknown)), "fix these first")
+    return entries
+
+
+def _find(store: Store, entries: Entries, name: str, key: str) -> Place:
+    field = store.collections[name].key
+    if field is None:
+        raise MoveError(f"{name} has no key to find a record by")
+    found = [
+        p for p in _places(entries, name) if _text(getattr(_at(entries, p).record, field)) == key
+    ]
+    if len(found) != 1:
+        raise MoveError(f"{name} has {'several records' if found else 'no record'} {key!r}")
+    return found[0]
+
+
+def _places(entries: Entries, name: str | None = None) -> Iterator[Place]:
+    for collection in entries if name is None else [name]:
+        for number in range(len(entries[collection])):
+            yield collection, number
+
+
+def _at(entries: Entries, place: Place) -> Any:
+    return entries[place[0]][place[1]]
+
+
+def _key(store: Store, entries: Entries, place: Place) -> Hashable:
+    field = store.collections[place[0]].key
+    return None if field is None else freeze(getattr(_at(entries, place).record, field))
+
+
+def _effect(store: Store, entries: Entries, place: Place, reason: str = "") -> Effect:
+    entry = _at(entries, place)
+    label = _label(entry, store.collections[place[0]])
+    return Effect(place[0], label, entry.source.path, reason)
+
+
+def _dotted(loc: Loc) -> str:
+    return ".".join(map(str, loc))
+
+
+def _text(value: Any) -> str:
+    return str(getattr(value, "value", value))  # an enum as it is written
+
+
+def _replace(raw: Any, loc: Loc, old: Any, new: Any) -> None:
+    """Put another key where a raw record refers to `old`, or take it out.
+
+    If it isn't there as expected, nothing happens, and checking the result reveals that.
+    """
+    for part in loc[:-1]:
+        try:
+            raw = raw[part]
+        except (KeyError, IndexError, TypeError):
+            return
+    last = loc[-1]
+    if isinstance(raw, dict) and last in raw and _text(raw[last]) == _text(old):
+        if new is GONE:
+            del raw[last]
+        else:
+            raw[last] = new
+    elif isinstance(raw, list):
+        # A set has another order than the list it was read from.
+        found = [i for i, item in enumerate(raw) if _text(item) == _text(old)]
+        if found:
+            index = last if last in found else found[0]
+            raw[index : index + 1] = [] if new is GONE else [new]
+
+
+def _renamed_file(
+    collection: Collection[Any], entry: _Entry[Any], renamed: _Entry[Any], old: Any, new: Any
+) -> Path | None:
+    """Where the record's file should go, if it is named after the record."""
+    path = entry.source.path
+    if holds_list(path, read_text(path), collection.at):
+        return None
+    if "{" in (collection.new_records or "") and _home(collection, entry, None) == path:
+        target = _home(collection, renamed, None)
+        return target if target != path else None
+    if path.stem == _text(old):
+        return path.with_name(_as_file_name(str(collection.key), _text(new)) + path.suffix)
+    return None
+
+
+def _planned(store: Store, entries: Entries, raws: dict[Place, Any]) -> dict[Path, str | None]:
+    """The new text of every file, given the new raw records. None removes a record."""
+    planned: dict[Path, str | None] = {}
+    for name, collection in store.collections.items():
+        numbers = {id(entry): number for number, entry in enumerate(entries[name])}
+        for path, group in by_file(entries[name]).items():
+            places = [(name, numbers[id(entry)]) for entry in group]
+            if not any(place in raws for place in places):
+                continue
+            records = [raws.get(p, e.raw) for p, e in zip(places, group, strict=True)]
+            text = planned.get(path) or read_text(path)  # two collections can share a file
+            try:
+                if records == [None] and not holds_list(path, text, collection.at):
+                    if others := other_entries(path, text, collection.at):
+                        raise MoveError(f"{path} also holds {', '.join(others)}")
+                    planned[path] = None
+                    continue
+                text = edit(path, text, collection.at, collection.body, records)
+                planned[path] = _sorted(collection, path, text)
+            except (ValueError, csv.Error, yaml.YAMLError) as error:
+                raise MoveError(f"{path}: can't be changed automatically: {error}") from error
+    return planned
+
+
+def _check(
+    store: Store, entries: Entries, raws: dict[Place, Any], planned: dict[Path, str | None]
+) -> None:
+    """Make sure that only the intended records change, and that no problem is added."""
+    before = {(p.path, p.message) for p in store._read(unused=False)[1]}
+    after, problems = store._read(planned, unused=False)
+    _refuse([p for p in problems if (p.path, p.message) not in before], "nothing was changed")
+    for name, collection in store.collections.items():
+        expected = []
+        for number, entry in enumerate(entries[name]):
+            raw = raws.get((name, number), entry.raw)
+            if (name, number) not in raws:
+                expected.append(entry)
+            elif raw is not None:
+                expected.append(collection._entry(raw, entry.source))
+        _compare(expected, after[name])
+
+
+def _changes(planned: dict[Path, str | None]) -> list[Change]:
+    return [Change(p, read_text(p) if p.exists() else None, text) for p, text in planned.items()]

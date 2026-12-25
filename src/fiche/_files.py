@@ -139,6 +139,56 @@ def rewrite(
     return mark + (result.replace("\n", "\r\n") if windows else result)
 
 
+def edit(
+    path: Path, text: str, at: str | None, body: str | None, records: Sequence[Any | None]
+) -> str:
+    """Change values that are in a file, or remove records, and leave the rest as it is.
+
+    `records` has the new raw record for each one in the file, or None to remove it. Fields
+    can't be added. The caller must check the result by parsing it.
+    """
+    old = [raw for _, raw in parse(path, text, at, body)]
+    kept = [i for i, record in enumerate(records) if record is not None]
+    mark = "\ufeff" if text.startswith("\ufeff") else ""
+    windows = "\r\n" in text
+    result = _normal(text)
+    suffix = path.suffix.lower()
+    if suffix in (".csv", ".tsv"):
+        result = _edit_csv(result, records, old, _delimiter(suffix))
+    elif suffix == ".jsonl":
+        lines = [line for line in result.split("\n") if line.strip()]
+        result = "".join(
+            (lines[i] if records[i] == old[i] else json.dumps(records[i], ensure_ascii=False))
+            + "\n"
+            for i in kept
+        )
+    elif suffix in (".json", ".jsonc"):
+        if suffix == ".jsonc" and _without_comments(result) != result:
+            raise RewriteError("JSON with comments or trailing commas can only be read for now")
+        data = json.loads(result)
+        holder = data if at is None else data[at]
+        new = [records[i] for i in kept] if isinstance(holder, list) else records[0]
+        result = str(_json_style(result)(new if at is None else {**data, at: new}))
+    elif suffix == ".toml":
+        result = _edit_toml(result, at, records, old)
+        if len(kept) < len(records):
+            result = _move_toml(result, at, kept)
+    elif suffix in (".md", ".markdown"):
+        start, end, _ = _front_matter(result)
+        fields = [{k: v for k, v in r[0].items() if k != body} for r in (old, records) if r[0]]
+        result = result[:start] + _edit_yaml(result[start:end], None, *fields) + result[end:]
+    else:
+        result = _edit_yaml(
+            result,
+            at,
+            old,
+            [o if new is None else new for o, new in zip(old, records, strict=True)],
+        )
+        if len(kept) < len(records):
+            result = _move_yaml(result, at, kept)
+    return mark + (result.replace("\n", "\r\n") if windows else result)
+
+
 def dump(
     path: Path, records: Sequence[Mapping[str, Any]], at: str | None, body: str | None, many: bool
 ) -> str:
@@ -309,6 +359,18 @@ def _rewrite_csv(text: str, additions: Additions, order: Sequence[int], delimite
             own = _csv_line([values.get(name, "") for name in names], delimiter)
         result.append(own)
     return head + "".join(result[i] for i in order)
+
+
+def _edit_csv(text: str, records: Sequence[Any | None], old: Sequence[Any], delimiter: str) -> str:
+    header, top, rows = _csv_rows(text, delimiter)
+    result = _ended(top)
+    for (_, _, line), before, record in zip(rows, old, records, strict=True):
+        if record == before:
+            result += _ended(line)
+        elif record is not None:
+            cells = _cells(record)
+            result += _csv_line([cells.get(name, "") for name in header], delimiter)
+    return result
 
 
 def _append_csv(text: str, records: Sequence[Mapping[str, Any]], delimiter: str) -> str:
@@ -521,6 +583,113 @@ def _append_yaml(text: str, at: str | None, records: Sequence[Mapping[str, Any]]
     return _ended(text[:end]) + items + text[end:]
 
 
+def _edit_yaml(text: str, at: str | None, old: Any, new: Any) -> str:
+    if old == new:
+        return text
+    root, _ = _yaml_records(text, at)
+    if isinstance(old, list) and not isinstance(root, yaml.SequenceNode):
+        ((old,), (new,)) = (old, new)
+    # From the end, so that earlier positions stay right.
+    for start, end, replacement in sorted(_yaml_edits(text, root, old, new), reverse=True):
+        text = text[:start] + replacement + text[end:]
+    return text
+
+
+def _yaml_edits(text: str, node: Any, old: Any, new: Any) -> Iterator[tuple[int, int, str]]:
+    """The (start, end, text) replacements that turn one value into another."""
+    if old == new:
+        return
+    if isinstance(node, yaml.MappingNode) and isinstance(new, dict):
+        pairs = {key.value: (key, value) for key, value in node.value}
+        if len(pairs) != len(node.value) or not set(old) <= set(pairs) or not set(new) <= set(old):
+            raise RewriteError("a record uses << or a repeated field")
+        parts = [pairs[name] for name in old]
+        kept = [name in new for name in old]
+        if not all(kept):
+            yield from _yaml_removals(text, node, parts, kept)
+            if [old[n] for n in new] != list(new.values()):
+                raise RewriteError("can't change and remove fields of a record at once")
+            return
+        for name, (key, value) in pairs.items():
+            if value.start_mark.index < key.end_mark.index:
+                if old[name] != new[name]:
+                    raise RewriteError(f"{name} is an alias")
+            elif new[name] == [] and old[name] and not value.flow_style:
+                # The brackets may have to be on the line of the name.
+                end = _line_end(text, _last_line(text, value))
+                # A comment behind an item goes with it, as when the item is removed on its own.
+                if re.search(r"^\s*#", text[key.end_mark.index : end], re.MULTILINE):
+                    raise RewriteError(f"{name} has a comment that would be lost")
+                yield key.end_mark.index, end, ": []\n"
+            else:
+                yield from _yaml_edits(text, value, old[name], new[name])
+    elif isinstance(node, yaml.SequenceNode) and isinstance(new, list):
+        if len(new) == len(old):
+            for item, before, after in zip(node.value, old, new, strict=True):
+                yield from _yaml_edits(text, item, before, after)
+            return
+        left = list(new)
+        kept = [bool(left) and left[0] == item and left.pop(0) is not left for item in old]
+        if left:
+            raise RewriteError("can't change and remove items of a list at once")
+        yield from _yaml_removals(text, node, [(item, item) for item in node.value], kept)
+    elif isinstance(node, yaml.ScalarNode) and node.style not in ("|", ">"):
+        start, end = node.start_mark.index, node.end_mark.index
+        if text[start : start + 1] in ("&", "!"):
+            raise RewriteError("a value uses an anchor or tag")
+        yield start, end, _yaml_scalar(new, node.style)
+    else:
+        raise RewriteError("can't change this value")
+
+
+def _yaml_scalar(value: Any, style: str | None) -> str:
+    if isinstance(value, str) and style == '"':
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, str) and style == "'" and "\n" not in value:
+        return "'" + value.replace("'", "''") + "'"
+    # Written as in [a, b], which is right outside of brackets too.
+    text = yaml.dump([value], Dumper=_Dumper, default_flow_style=True, allow_unicode=True)
+    return text.strip()[1:-1]
+
+
+def _yaml_removals(
+    text: str, node: Any, parts: list[tuple[Any, Any]], kept: list[bool]
+) -> Iterator[tuple[int, int, str]]:
+    """Remove some fields of a mapping, or items of a list, given as (first, last) nodes."""
+    if any(last.end_mark.index < first.start_mark.index for first, last in parts):
+        raise RewriteError("a record uses an alias")
+    start, end = node.start_mark.index, node.end_mark.index
+    if node.flow_style:
+        if text[start] not in "[{" or "#" in text[start:end]:
+            raise RewriteError("a record uses an anchor, tag or # sign")
+        left = [
+            text[first.start_mark.index : last.end_mark.index]
+            for (first, last), keep in zip(parts, kept, strict=True)
+            if keep
+        ]
+        yield start, end, text[start] + ", ".join(left) + text[end - 1]
+        return
+    if not any(kept):
+        raise RewriteError("nothing would be left of a value")
+    for i, ((first, last), keep) in enumerate(zip(parts, kept, strict=True)):
+        if keep:
+            continue
+        begin = first.start_mark.index
+        line = begin - first.start_mark.column
+        stop = _line_end(text, _last_line(text, last))
+        before = text[line:begin].strip()
+        if before == "" or (isinstance(node, yaml.SequenceNode) and before == "-"):
+            yield line, stop, ""
+        else:  # the first field, after the dash of its record
+            following = next((p[0] for p, k in zip(parts[i:], kept[i:], strict=True) if k), None)
+            if following is None or following is not parts[min(i + 1, len(parts) - 1)][0]:
+                raise RewriteError("can't remove these fields")
+            following_start = following.start_mark.index
+            if text[stop:following_start].strip():
+                raise RewriteError("a comment would lose its place")
+            yield begin, following_start, ""
+
+
 def _last_line(text: str, node: Any) -> int:
     """The line on which a node's text ends, not counting comments or blank lines after it."""
     while isinstance(node, yaml.CollectionNode) and not node.flow_style and node.value:
@@ -555,7 +724,7 @@ def _move_yaml(text: str, at: str | None, order: Sequence[int]) -> str:
         text += "\n"  # the last record may end up elsewhere
     root, nodes = _yaml_records(text, at)
     if root.flow_style:
-        raise RewriteError("can't reorder a YAML list written inside [ ]")
+        raise RewriteError("can't reorder or remove records of a YAML list written inside [ ]")
     lines = text.split("\n")
     dash = root.start_mark.column
     starts = []
@@ -564,11 +733,16 @@ def _move_yaml(text: str, at: str | None, order: Sequence[int]) -> str:
         while not (lines[line][:dash].strip() == "" and lines[line][dash : dash + 1] == "-"):
             line -= 1
         starts.append(line)
-    return _move(lines, starts, _last_line(text, nodes[-1]) + 1, order)
+    empty = "" if order else ("[]" if at is None else " " * (dash + 2) + "[]")
+    return _move(lines, starts, _last_line(text, nodes[-1]) + 1, order, empty)
 
 
-def _move(lines: list[str], starts: list[int], end: int, order: Sequence[int]) -> str:
+def _move(
+    lines: list[str], starts: list[int], end: int, order: Sequence[int], empty: str = ""
+) -> str:
     """Reorder blocks of lines. A block owns the comment lines directly above it.
+
+    Blocks that are not in `order` are removed. If none is left, `empty` takes their place.
 
     The blank lines between blocks stay where they are.
     """
@@ -586,6 +760,8 @@ def _move(lines: list[str], starts: list[int], end: int, order: Sequence[int]) -
     moved: list[str] = lines[: tops[0]]
     for position, index in enumerate(order):
         moved += blocks[index][0] + blocks[position][1]
+    if empty:
+        moved.append(empty)
     return "\n".join(moved + lines[end:])
 
 
@@ -620,10 +796,56 @@ def _add_to_toml(text: str, at: str | None, additions: Additions) -> str:
     return "\n".join(lines)
 
 
+def _edit_toml(text: str, at: str | None, records: Sequence[Any | None], old: Sequence[Any]) -> str:
+    lines = text.split("\n")
+    if at is None:
+        starts = [-1]
+    elif isinstance(tomllib.loads(text)[at], dict):
+        starts = [i for i, line in enumerate(lines) if line.strip() == f"[{at}]"]
+    else:
+        starts = _toml_starts(lines, at, len(old))
+    for i, before, record in reversed(list(zip(range(len(old)), old, records, strict=True))):
+        if record is None:
+            continue
+        for name in [n for n in before if n not in record or record[n] != before[n]]:
+            field = re.compile(rf"""\s*(["']?){re.escape(name)}\1\s*=""")
+            stop = starts[i + 1] if i + 1 < len(starts) else len(lines)
+            found = [n for n in range(starts[i] + 1, stop) if field.match(lines[n])]
+            if not found:
+                raise RewriteError(f"can't find {name}, which may be in a table of its own")
+            start = found[0]
+            end, comment = _toml_value_end(lines, start, name)
+            new = []
+            if name in record:
+                left = lines[start][: field.match(lines[start]).end()]  # type: ignore[union-attr]
+                new = [f"{left} {_toml(record[name])}{comment}"]
+            lines[start:end] = new
+            starts = [s + len(new) - (end - start) if s > start else s for s in starts]
+    return "\n".join(lines)
+
+
+def _toml_value_end(lines: list[str], start: int, name: str) -> tuple[int, str]:
+    """The line after a field, and the comment behind its value."""
+    for end in range(start + 1, len(lines) + 1):
+        field = "\n".join(lines[start:end])
+        for sign in [*re.finditer(r"[ \t]*#|$", field)]:
+            comment = field[sign.start() :]
+            if "\n" in comment:
+                continue
+            try:
+                tomllib.loads(field[: sign.start()])
+            except tomllib.TOMLDecodeError:
+                continue
+            if has_comments(Path("a.toml"), field[: sign.start()]):
+                raise RewriteError(f"{name} has a comment that would be lost")
+            return end, comment
+    raise RewriteError(f"can't find the end of {name}")
+
+
 def _move_toml(text: str, at: str | None, order: Sequence[int]) -> str:
     assert at is not None  # a file without it is a single record
     lines = text.split("\n")
-    starts = _toml_starts(lines, at, len(order))
+    starts = _toml_starts(lines, at, len(tomllib.loads(text)[at]))
     end = len(lines)
     other = re.compile(rf"""\s*\[(?!\[?\s*["']?{re.escape(at)}["']?\s*[\].])[^\]]*\]""")
     for i in range(starts[-1] + 1, len(lines)):
@@ -632,7 +854,7 @@ def _move_toml(text: str, at: str | None, order: Sequence[int]) -> str:
             break
     while end > starts[-1] and not lines[end - 1].strip():
         end -= 1
-    return _move(lines, starts, end, order)
+    return _move(lines, starts, end, order, "" if order else f"{_toml_key(at)} = []")
 
 
 def _toml_key(name: str) -> str:

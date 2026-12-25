@@ -13,6 +13,7 @@ from fiche._changes import ChangesError, commit, describe, find_changes
 from fiche._collection import Collection, CollectionError, Problem
 from fiche._editor import EditorError, write_editor_files
 from fiche._fix import Change, FixError, plan, write
+from fiche._links import plan_delete, plan_prune, plan_rename
 from fiche._move import MoveError, plan_convert, plan_import
 from fiche._skill import SkillError, write_skill
 from fiche._sqlite import SqliteError
@@ -30,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
         ("add", "add a record, asking for its fields"),
         ("import", "add the records of another file"),
         ("convert", "change the format or layout of a collection's files"),
+        ("rename", "change a record's key, and every link to it"),
+        ("delete", "remove records, and what depends on them"),
+        ("prune", "clean up after records that were removed by hand"),
         ("export", "write each collection to a folder, for a site build to use"),
         ("sqlite", "write every collection to a SQLite database"),
         ("vscode", "set up autocomplete and linting in this folder"),
@@ -58,13 +62,20 @@ def main(argv: list[str] | None = None) -> int:
             )
         if name in ("sort", "populate"):
             command.add_argument("names", nargs="*", help="collections (default: all)")
-        if name in ("add", "import", "convert"):
+        if name in ("add", "import", "convert", "rename", "delete"):
             command.add_argument("name", help="collection")
         if name == "add":
             command.add_argument("values", nargs="*", metavar="field=value")
             command.add_argument(
                 "--no-input", action="store_true", help="never ask, fail if a field is missing"
             )
+        if name == "rename":
+            command.add_argument("old")
+            command.add_argument("new")
+        if name == "delete":
+            command.add_argument("keys", nargs="+", metavar="key")
+        if name in ("rename", "delete", "prune"):
+            command.add_argument("--yes", action="store_true", help="don't ask first")
         if name == "import":
             command.add_argument("source", type=Path, help="file to read, in any supported format")
             command.add_argument("--at", help="the top-level entry that holds the records")
@@ -94,7 +105,17 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument(
                 "--drop-comments", action="store_true", help="convert files that have comments"
             )
-        if name in ("check", "sort", "populate", "add", "import", "convert"):
+        if name in (
+            "check",
+            "sort",
+            "populate",
+            "add",
+            "import",
+            "convert",
+            "rename",
+            "delete",
+            "prune",
+        ):
             command.add_argument(
                 "--dry-run", action="store_true", help="show the changes without writing them"
             )
@@ -127,6 +148,10 @@ def main(argv: list[str] | None = None) -> int:
             _import(store, args)
         elif args.command == "convert":
             _convert(store, store_path, args)
+        elif args.command == "rename":
+            return _rename(store, args)
+        elif args.command in ("delete", "prune"):
+            return _delete(store, args)
         elif args.command in ("sort", "populate"):
             unknown = [n for n in args.names if n not in store.collections]
             if unknown:
@@ -190,6 +215,58 @@ def _add(store: Store, args: argparse.Namespace) -> int:
         print("\nnothing was added", file=sys.stderr)
         return 1
     _apply(addition.changes, args.dry_run)
+    return 0
+
+
+def _rename(store: Store, args: argparse.Namespace) -> int:
+    renaming = plan_rename(store, args.name, args.old, args.new)
+    for effect in renaming.linked:
+        print(f"{effect.name} {effect.label}: {effect.reason}")
+    if not renaming.linked:
+        print(f"no other record refers to {args.old}")
+    return _confirm(f"Rename {args.old} to {args.new}?", renaming.changes, args)
+
+
+def _delete(store: Store, args: argparse.Namespace) -> int:
+    if args.command == "delete":
+        deletion = plan_delete(store, args.name, args.keys)
+    else:
+        deletion = plan_prune(store)
+    for title, effects in (
+        ("delete", deletion.deleted),
+        ("change", deletion.cleared),
+        ("left alone, because on_delete is restrict:", deletion.left),
+    ):
+        for effect in effects:
+            reason = f": {effect.reason}" if effect.reason else ""
+            print(f"{title} {effect.name} {effect.label} ({_near(effect.path)}){reason}")
+    if not deletion.changes:
+        print("nothing to clean up")
+        return 1 if deletion.left else 0
+    count = len(deletion.deleted)
+    question = f"Delete {count} record{'' if count == 1 else 's'}"
+    if deletion.cleared:
+        question += f" and change {len(deletion.cleared)}"
+    result = _confirm(f"{question}?", deletion.changes, args)
+    if deletion.unused:
+        print(f"not used by any record after this: {', '.join(deletion.unused)}")
+        print("`fiche prune` would remove them")
+    return 1 if deletion.left else result
+
+
+def _confirm(question: str, changes: list[Change], args: argparse.Namespace) -> int:
+    if not args.dry_run and not args.yes:
+        if not sys.stdin.isatty():
+            print("nothing was changed, pass --yes to confirm", file=sys.stderr)
+            return 1
+        try:
+            answer = input(f"{question} (y/N) ")
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("nothing was changed")
+            return 1
+    _apply(changes, args.dry_run)
     return 0
 
 

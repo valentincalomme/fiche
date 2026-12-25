@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import (
     Annotated,
     Any,
+    Literal,
     TypeVar,
     Union,
     get_args,
@@ -27,6 +28,7 @@ from fiche._collection import (
     Records,
     Source,
     _Entry,
+    file_name,
     freeze,
 )
 
@@ -38,9 +40,18 @@ class Ref:
     """Marks a field as holding the key of a record in another collection.
 
     Use it as Annotated[str, Ref("projects")]. On a list or set, every item is a key.
+
+    on_delete says what `fiche delete` does with a record that refers to a deleted one:
+    "restrict" refuses to delete, "cascade" deletes this record too, and "clear" empties
+    the field, or takes the key out of the list.
     """
 
     collection: str
+    on_delete: Literal["restrict", "cascade", "clear"] = "restrict"
+
+    def __post_init__(self) -> None:
+        if self.on_delete not in ("restrict", "cascade", "clear"):
+            raise ValueError(f"on_delete can't be {self.on_delete!r}")
 
 
 class StoreData:
@@ -125,7 +136,7 @@ class Store:
             for entry in entries[name]:
                 if entry.record is None:
                     continue
-                for loc, ref, value in _refs_in(entry.record, ""):
+                for loc, ref, value in _refs_in(entry.record):
                     frozen = freeze(value)
                     # A record that refers to itself doesn't count as being used.
                     own_key = self.collections[name].key
@@ -137,7 +148,9 @@ class Store:
                     if not to_itself:
                         used[ref.collection].add(frozen)
                     if frozen not in keys[ref.collection] and ref.collection not in unread:
-                        message = f"{loc}: {str(value)!r} is not in {ref.collection}"
+                        message = (
+                            f"{'.'.join(map(str, loc))}: {str(value)!r} is not in {ref.collection}"
+                        )
                         problems.append(_problem(entry.source, message))
 
         # Don't call a record unused when some of the records that might use it are unknown.
@@ -176,31 +189,34 @@ def _declared_refs(annotation: Any, seen: set[Any]) -> Iterator[Ref]:
         yield from _declared_refs(argument, seen)
 
 
-def _refs_in(record: BaseModel, loc: str) -> Iterator[tuple[str, Ref, Any]]:
-    """Every reference a record makes, as (field, Ref, key)."""
+Loc = tuple[Any, ...]  # the names, positions and mapping keys that lead to a value
+
+
+def _refs_in(record: BaseModel, loc: Loc = ()) -> Iterator[tuple[Loc, Ref, Any]]:
+    """Every reference a record makes, as (where it is in the file, Ref, key)."""
     for name, field in type(record).model_fields.items():
         value = getattr(record, name)
-        here = f"{loc}{name}"
+        here = (*loc, file_name(type(record), name))
         for ref in field.metadata:
             if isinstance(ref, Ref):
                 yield from _targets(here, ref, value)
         yield from _walk(field.annotation, value, here)
 
 
-def _targets(loc: str, ref: Ref, value: Any) -> Iterator[tuple[str, Ref, Any]]:
+def _targets(loc: Loc, ref: Ref, value: Any) -> Iterator[tuple[Loc, Ref, Any]]:
     if isinstance(value, (list, tuple, set, frozenset)):
         for number, item in enumerate(value):
-            yield f"{loc}.{number}", ref, item
+            yield (*loc, number), ref, item
     elif value is not None:
         yield loc, ref, value
 
 
-def _walk(annotation: Any, value: Any, loc: str) -> Iterator[tuple[str, Ref, Any]]:
+def _walk(annotation: Any, value: Any, loc: Loc) -> Iterator[tuple[Loc, Ref, Any]]:
     """Follow a type and a value side by side, to find references inside either."""
     if value is None:
         return
     if isinstance(value, BaseModel):
-        yield from _refs_in(value, f"{loc}.")
+        yield from _refs_in(value, loc)
         return
     annotation = _unalias(annotation)
     origin, arguments = get_origin(annotation), get_args(annotation)
@@ -216,13 +232,13 @@ def _walk(annotation: Any, value: Any, loc: str) -> Iterator[tuple[str, Ref, Any
     elif isinstance(value, dict):
         key_type, value_type = arguments if len(arguments) == 2 else (Any, Any)
         for key, item in value.items():
-            yield from _walk(key_type, key, f"{loc}.{key}")
-            yield from _walk(value_type, item, f"{loc}.{key}")
+            yield from _walk(key_type, key, (*loc, key))
+            yield from _walk(value_type, item, (*loc, key))
     elif isinstance(value, (list, tuple, set, frozenset)):
         fixed = isinstance(value, tuple) and len(arguments) == len(value) and ... not in arguments
         for number, item in enumerate(value):
             kind = arguments[number if fixed else 0] if arguments else Any
-            yield from _walk(kind, item, f"{loc}.{number}")
+            yield from _walk(kind, item, (*loc, number))
 
 
 def _may_be(option: Any, value: Any) -> bool:

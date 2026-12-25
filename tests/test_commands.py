@@ -5,8 +5,9 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, Field
 
-from fiche import Collection
+from fiche import Collection, Store
 from fiche.__main__ import main
+from fiche._changes import describe, find_changes
 
 MODELS = """
 from pathlib import Path
@@ -241,3 +242,29 @@ def test_commit_after_convert(repo: Path, capsys: pytest.CaptureFixture[str]) ->
         "data/a.jsonl",
         "data/a.yaml",
     ]
+
+
+def test_describe_a_rename(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["rename", "projects", "one", "uno", "--yes"]) == 0
+    capsys.readouterr()
+    assert main(["describe"]) == 0
+    assert capsys.readouterr().out == (
+        "Rename one to uno in projects\n\nprojects:\none -> uno\n\n"
+    ).replace("\n\n\n", "\n").removesuffix("\n")
+
+
+def test_describe_an_edited_markdown_file(tmp_path: Path) -> None:
+    class Note(BaseModel):
+        title: str
+        project: str
+
+    note = tmp_path / "note.md"
+    note.write_text("---\ntitle: T\nproject: a\n---\nText\n")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "x")
+    note.write_text("---\ntitle: T\nproject: b\n---\nText\n")
+    store = Store(notes=Collection(Note, "*.md", root=tmp_path))
+    assert describe(find_changes(store)) == (
+        "Update T in notes (project)\n\nnotes:\n~ T\n    project: a -> b"
+    )

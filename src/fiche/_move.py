@@ -169,17 +169,20 @@ def _with_added(
                 text = append(path, read_text(path), collection.at, records)
             else:
                 text = dump(path, records, collection.at, collection.body, many=True)
-            raws = [raw for _, raw in parse(path, text, collection.at, collection.body)]
-            models = [collection._entry(raw, Source(path, "")).record for raw in raws]
-            order = list(range(len(models)))
-            if None not in models:
-                order = collection._order([m for m in models if m is not None])
-            if order != sorted(order):
-                text = rewrite(path, text, collection.at, [{} for _ in order], order)
-            planned[path] = text
+            planned[path] = _sorted(collection, path, text)
         except (ValueError, csv.Error, yaml.YAMLError) as error:
             raise MoveError(f"{path}: {error}") from error
     return planned
+
+
+def _sorted(collection: Collection[Any], path: Path, text: str) -> str:
+    """A file's text with its records in the order that the collection asks for, if any."""
+    raws = [raw for _, raw in parse(path, text, collection.at, collection.body)]
+    models = [collection._entry(raw, Source(path, "")).record for raw in raws]
+    order = collection._order([m for m in models if m is not None])
+    if None in models or order == sorted(order):
+        return text
+    return rewrite(path, text, collection.at, [{} for _ in order], order)
 
 
 def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> Path:
@@ -197,15 +200,19 @@ def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> 
     values = entry.record.model_dump(mode="json") if entry.record is not None else {}
 
     def fill(match: re.Match[str]) -> str:
-        value = str(values.get(match.group(1)) or "")
-        if not value or value.startswith(".") or re.search(r'[/\\:*?"<>|\n]', value):
-            raise MoveError(f"{match.group(1)}: {value!r} can't be used in a file name")
-        return value
+        return _as_file_name(match.group(1), values.get(match.group(1)))
 
     place = re.sub(r"\{(.*?)\}", fill, place)
     if not matches(collection.pattern, place):
         raise MoveError(f"{place} doesn't fit the pattern {collection.pattern!r}")
     return collection.root / place
+
+
+def _as_file_name(field: str, value: Any) -> str:
+    text = "" if value is None else str(value)
+    if not text or text.startswith(".") or re.search(r'[/\\:*?"<>|\n]', text):
+        raise MoveError(f"{field}: {text!r} can't be used in a file name")
+    return text
 
 
 def _from_root(collection: Collection[Any], place: str) -> str:

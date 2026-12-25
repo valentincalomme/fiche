@@ -39,10 +39,11 @@ class Changes:
     added: list[str]
     removed: list[str]
     changed: dict[str, list[FieldChange]]
+    renamed: list[tuple[str, str]]  # the old and the new key of a record
     files: list[Path]  # relative to the repository, whether or not records changed
 
     def __bool__(self) -> bool:
-        return bool(self.added or self.removed or self.changed)
+        return bool(self.added or self.removed or self.changed or self.renamed)
 
 
 def find_changes(store: Store, since: str = "HEAD") -> list[Changes]:
@@ -92,6 +93,7 @@ def describe(changes: list[Changes], note: str | None = None) -> str:
         parts.append(note)
     for c in real:
         lines = [f"{c.name}:"]
+        lines += [f"{old} -> {new}" for old, new in c.renamed]
         lines += [f"+ {label}" for label in c.added]
         lines += [f"- {label}" for label in c.removed]
         for label, fields in c.changed.items():
@@ -107,6 +109,8 @@ def _subject(real: list[Changes], everything: list[Changes]) -> str:
         return f"Tidy {names} files, same records" if names else "No data changes"
     if len(real) == 1:
         (c,) = real
+        if len(c.renamed) == 1 and not (c.added or c.removed or c.changed):
+            return f"Rename {c.renamed[0][0]} to {c.renamed[0][1]} in {c.name}"
         if len(c.added) + len(c.removed) + len(c.changed) == 1:
             if c.added:
                 return f"Add {c.added[0]} to {c.name}"
@@ -118,7 +122,12 @@ def _subject(real: list[Changes], everything: list[Changes]) -> str:
 
 
 def _counts(c: Changes) -> str:
-    counts = (("added", c.added), ("removed", c.removed), ("changed", c.changed))
+    counts = (
+        ("renamed", c.renamed),
+        ("added", c.added),
+        ("removed", c.removed),
+        ("changed", c.changed),
+    )
     return ", ".join(f"{len(items)} {verb}" for verb, items in counts if items)
 
 
@@ -145,13 +154,58 @@ def _compare(
     for identity, entry in new_by_id.items():
         if identity in old_by_id and (fields := _field_changes(old_by_id[identity], entry)):
             changed[_label(entry, new)] = fields
+    added = [e for i, e in new_by_id.items() if i not in old_by_id]
+    removed = [e for i, e in old_by_id.items() if i not in new_by_id]
+    for before_entry, entry in _same_page(removed, added, old, new):
+        changed[_label(entry, new)] = _field_changes(before_entry, entry)
+        removed.remove(before_entry)
+        added.remove(entry)
+    renamed = _renames(removed, added, new)
+    moved = {id(e) for pair in renamed for e in pair}
     return Changes(
         name=name,
-        added=[_label(e, new) for i, e in new_by_id.items() if i not in old_by_id],
-        removed=[_label(e, new) for i, e in old_by_id.items() if i not in new_by_id],
+        added=[_label(e, new) for e in added if id(e) not in moved],
+        removed=[_label(e, new) for e in removed if id(e) not in moved],
         changed=changed,
+        renamed=[(_label(a, new), _label(b, new)) for a, b in renamed],
         files=files,
     )
+
+
+def _same_page(
+    removed: list[_Entry[Any]], added: list[_Entry[Any]], old: Collection[Any], new: Collection[Any]
+) -> list[tuple[_Entry[Any], _Entry[Any]]]:
+    """Pairs of records without a key that come from the same Markdown file."""
+    if new.key is not None or new.unique_fields:
+        return []
+    pages = {
+        e.source.path.relative_to(old.root): e
+        for e in removed
+        if e.source.path.suffix.lower() in (".md", ".markdown")
+    }
+    found = ((pages.get(e.source.path.relative_to(new.root)), e) for e in added)
+    return [(before, after) for before, after in found if before is not None]
+
+
+def _renames(
+    removed: list[_Entry[Any]], added: list[_Entry[Any]], collection: Collection[Any]
+) -> list[tuple[_Entry[Any], _Entry[Any]]]:
+    """Pairs of records that are equal apart from their key, if there is no doubt."""
+
+    def content(entries: list[_Entry[Any]]) -> dict[Hashable, list[_Entry[Any]]]:
+        result: dict[Hashable, list[_Entry[Any]]] = {}
+        for entry in entries:
+            if entry.record is not None:
+                fields = entry.record.model_dump(exclude={str(collection.key)})
+                if fields:
+                    result.setdefault(freeze(fields), []).append(entry)
+        return result
+
+    if collection.key is None:
+        return []
+    before, after = content(removed), content(added)
+    pairs = [(before[c], after[c]) for c in before if c in after]
+    return [(old[0], new[0]) for old, new in pairs if len(old) == len(new) == 1]
 
 
 def _before_conversion(

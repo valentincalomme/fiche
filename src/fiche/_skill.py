@@ -43,8 +43,10 @@ whether they are valid. Don't decide that by reading them.
 - Don't change a model, a collection's settings or the check to make the data pass. If the
   rules look wrong, ask.
 - Don't invent a value for a required field. Ask for it.
-- Don't change the ID of an existing record, because other records may refer to it.
-- Before removing a record, search the other collections for its ID.
+- To change the ID of a record, run `{run} rename COLLECTION OLD NEW --yes`. It also changes
+  every link to the record.
+- To remove a record, run `{run} delete COLLECTION ID --dry-run`. If it shows that other
+  records would change or go too, ask first. Then run it with `--yes`.
 
 ## Collections
 
