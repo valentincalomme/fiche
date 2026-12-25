@@ -1,0 +1,118 @@
+# Rename and delete
+
+You can edit files by hand and let `check` find the links that broke. These commands do both in one step.
+
+## Change an ID
+
+``` console
+$ fiche rename projects recipe-site recipes --yes
+notes Keeping a CV in Git: project -> recipes
+changed data/projects/personal.yaml
+changed data/notes/keeping-a-cv-in-git.md
+$ git diff -U0
+diff --git a/data/notes/keeping-a-cv-in-git.md b/data/notes/keeping-a-cv-in-git.md
+index 356cabf..0b38bc1 100644
+--- a/data/notes/keeping-a-cv-in-git.md
++++ b/data/notes/keeping-a-cv-in-git.md
+@@ -4 +4 @@ published: 2026-11-08
+-project: recipe-site
++project: recipes
+diff --git a/data/projects/personal.yaml b/data/projects/personal.yaml
+index 741ec5a..d40d0d0 100644
+--- a/data/projects/personal.yaml
++++ b/data/projects/personal.yaml
+@@ -1 +1 @@
+-- id: recipe-site
++- id: recipes
+```
+
+- Every link to the record changes with it, in every collection.
+- If the record has a file of its own that is named after the ID, the file is renamed too.
+- IDs that you mention inside a text stay as they are.
+- If the new ID is taken, nothing changes.
+
+Commit a rename before you make other edits. [`fiche describe`](commits.md) can then report it as a rename. Otherwise it looks like one record that was removed and another that was added.
+
+## Say what a deletion does
+
+The link decides what happens to the record that holds it, through `on_delete`:
+
+``` python
+class Task(BaseModel):
+    title: str
+    project: Annotated[str, Ref("projects", on_delete="cascade")]
+```
+
+| `on_delete` | When the linked record is deleted |
+| --- | --- |
+| `"restrict"` (default) | The deletion is refused while this record exists |
+| `"cascade"` | This record is deleted too |
+| `"clear"` | The field is removed and gets its default. In a list, only that item goes. |
+
+!!! warning "Use `clear` for lists"
+
+    With `cascade` on a list, a project would be deleted as soon as one of its skills is.
+
+## Delete a record
+
+In the example, a note refers to the recipe site with the default, `restrict`:
+
+``` console
+$ git checkout -q .
+$ fiche delete projects recipe-site --yes
+nothing was deleted, because these records still refer to it:
+  notes Keeping a CV in Git (data/notes/keeping-a-cv-in-git.md): project refers to recipe-site
+```
+
+Projects refer to skills with `clear`, so a skill can go:
+
+``` console
+$ fiche delete skills markdown --yes
+delete skills markdown (data/skills.yaml)
+change projects recipe-site (data/projects/personal.yaml): skills.1 refers to markdown
+changed data/projects/personal.yaml
+changed data/skills.yaml
+$ git diff data/projects
+diff --git a/data/projects/personal.yaml b/data/projects/personal.yaml
+index 741ec5a..1f6e4b8 100644
+--- a/data/projects/personal.yaml
++++ b/data/projects/personal.yaml
+@@ -3,7 +3,7 @@
+   summary: Static site for family recipes, built with Zensical.
+   status: active
+   started: 2026-02-01
+-  skills: [python, markdown]
++  skills: [python]
+ - id: photo-sorter
+   name: Photo sorter
+   summary: Sorts holiday photos into folders by date and place.
+```
+
+Without `--yes`, the command shows the same list and asks before it changes anything. In a script it stops instead of asking. `--dry-run` shows the changes.
+
+A comment directly above a deleted record goes with it.
+
+## Clean up after deleting by hand
+
+If you remove a record in your editor, the links to it break. `fiche prune` then applies the `on_delete` rules:
+
+``` console
+$ git checkout -q .
+```
+
+``` yaml title="data/skills.yaml"
+--8<-- "tests/usage/guides/rename-delete/data/skills.yaml"
+```
+
+``` console
+$ fiche check
+data/projects/personal.yaml: record 1: skills.1: 'markdown' is not in skills
+$ fiche prune --yes
+change projects recipe-site (data/projects/personal.yaml): skills.1 refers to markdown
+changed data/projects/personal.yaml
+$ fiche check
+```
+
+It also deletes unused records of collections with [`must_be_referenced`](links.md#records-that-must-be-used). Links with `restrict` are left for you to solve, and listed.
+
+`prune` doesn't run while a file can't be read or a collection has no files, because then almost every link looks broken.

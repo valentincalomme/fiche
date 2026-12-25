@@ -1,0 +1,11 @@
+[project]
+name = "cv"
+version = "0"
+requires-python = ">=3.11"
+dependencies = ["fiche", "zensical"]
+
+[tool.uv.sources]
+fiche = { path = ".." }
+
+[tool.fiche]
+store = "cv.py"

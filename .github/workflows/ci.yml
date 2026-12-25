@@ -20,6 +20,15 @@ jobs:
       - run: uv run --locked mypy
       - run: uv run --locked ruff check
       - run: uv run --locked ruff format --check
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run --locked zensical build --clean --strict
+      - name: Build the demo
+        working-directory: example
+        run: uv run --locked --project .. python -m zensical build --clean --strict
   action:
     runs-on: ubuntu-latest
     steps:

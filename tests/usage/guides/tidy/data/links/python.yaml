@@ -1,0 +1,11 @@
+# Links about Python
+
+- title: uv
+  url: https://docs.astral.sh/uv/
+  category: python
+
+# The library behind the models
+- title: Pydantic
+  url: https://docs.pydantic.dev  # version 2
+  category: python
+  tags: [validation]

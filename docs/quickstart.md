@@ -1,0 +1,79 @@
+---
+example: false
+---
+
+# Quick start
+
+Three small pieces give you checked data: a model, a file, and one line that connects them. Everything else in fiche builds on them, and you can add it when you need it.
+
+``` text
+uv add git+https://github.com/valentincalomme/fiche
+```
+
+fiche isn't on PyPI yet. You need Python 3.11 or later, and access to the repository.
+
+## Describe a record
+
+``` python title="data.py"
+--8<-- "tests/usage/quickstart/data.py"
+```
+
+A model says what a record looks like. A collection says which files hold such records, and what may not repeat. `extra="forbid"` turns a misspelled field into an error.
+
+## Write some
+
+``` yaml title="links.yaml"
+--8<-- "tests/usage/quickstart/step1/links.yaml"
+```
+
+## Check it
+
+``` toml title="pyproject.toml"
+--8<-- "tests/usage/quickstart/pyproject.toml"
+```
+
+``` console
+$ fiche check
+links.yaml: record 2: url: Input should be a valid URL, relative URL without a base
+```
+
+The second link has no `https://`. Correct it, and the check is silent:
+
+``` yaml title="links.yaml"
+--8<-- "tests/usage/quickstart/step2/links.yaml"
+```
+
+``` console
+$ fiche check
+```
+
+## Use it
+
+In Python, the records are instances of your model:
+
+``` pycon
+>>> from data import store
+>>> links = store.load()["links"]
+>>> [link.title for link in links.where(lambda link: "static-site" in link.tags)]
+['Zensical']
+```
+
+Anything else can read JSON:
+
+``` console
+$ fiche export build
+build/links.json: 2 records
+```
+
+## When you need more
+
+That is all fiche asks for. The rest is there for when a question comes up:
+
+- **Can my editor help?** `fiche vscode` sets up suggestions and errors: [Suggestions in VS Code](guides/editor.md).
+- **Can one record refer to another?** Declare it, and broken links are reported: [Links between collections](guides/links.md).
+- **How do I show this on a page?** [A website from your data](cookbook/website.md).
+- **The file is a mess.** `check --fix` sorts it and keeps your comments: [Keep files tidy](guides/tidy.md).
+- **YAML was the wrong choice.** `fiche convert` changes the format: [Change format or layout](guides/convert.md).
+- **What changed last month?** `fiche commit` writes messages that say it: [Commit messages](guides/commits.md).
+- **How do I stop mistakes from getting in?** [Pre-commit and CI](ci.md).
+- **All of it in one project**: [the demo](demo.md).

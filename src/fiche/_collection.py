@@ -62,7 +62,8 @@ class CollectionError(ValueError):
     def __init__(self, problems: list[Problem]) -> None:
         self.problems = problems
         super().__init__(
-            f"{len(problems)} problem(s) found\n" + "\n".join(f"  {p}" for p in problems)
+            f"{len(problems)} problem{'' if len(problems) == 1 else 's'} found\n"
+            + "\n".join(f"  {p}" for p in problems)
         )
 
 

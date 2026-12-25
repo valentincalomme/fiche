@@ -1,0 +1,82 @@
+# Keep files tidy
+
+`fiche check` reports files that aren't written the way their collection asks. `fiche check --fix` corrects them. `load()` accepts untidy files, so a file in the wrong order never breaks your site.
+
+`check --fix` does three things and nothing else:
+
+1. It sorts the records in each file, if the collection has `sort`.
+2. It adds missing [IDs](ids.md), if the collection has `generate`.
+3. It writes defaults, if the collection asks for that.
+
+It never deletes a record or changes a value that you wrote.
+
+## Sorting
+
+``` python
+Collection(Link, "links/**/*.yaml", sort=["category", "title"])
+Collection(Project, "projects/**/*.yaml", sort="-started")
+```
+
+A minus sign puts the highest or latest first. Text is sorted without regard to upper and lower case. Records where the field is empty go last. Each file is sorted on its own, and records never move to another file.
+
+``` yaml title="data/links/python.yaml"
+--8<-- "tests/usage/guides/tidy/data/links/python.yaml"
+```
+
+``` console
+$ fiche check
+data/links/python.yaml: not sorted by title (fixable)
+$ fiche check --fix
+changed data/links/python.yaml
+$ cat data/links/python.yaml
+# Links about Python
+
+# The library behind the models
+- title: Pydantic
+  url: https://docs.pydantic.dev  # version 2
+  category: python
+  tags: [validation]
+
+- title: uv
+  url: https://docs.astral.sh/uv/
+  category: python
+```
+
+Comments move with their record. A comment directly above a record belongs to it. A comment about the whole file, such as the first line here, needs a blank line below it.
+
+`fiche sort links` only sorts, and only that collection.
+
+## Writing defaults
+
+If you later change a default in the model, old records that rely on it change their meaning. To prevent that, write the defaults into the files:
+
+``` python
+Collection(Link, "links/**/*.yaml", populate_defaults=True)
+```
+
+`check --fix` then adds every missing default. To do it once, without the setting, use `populate`:
+
+``` console
+$ fiche populate links --dry-run
+--- data/links/python.yaml
++++ data/links/python.yaml
+@@ -9,3 +9,4 @@
+ - title: uv
+   url: https://docs.astral.sh/uv/
+   category: python
++  tags: []
+```
+
+A default that differs each time, such as today's date, always has to be written down. Otherwise the record would change every time it's loaded.
+
+``` python
+class Entry(BaseModel):
+    text: str
+    added: date = Field(default_factory=date.today)
+```
+
+## How files are changed
+
+`fiche` edits the text of the file, and leaves the rest as it was, including your quotes and spacing. Before writing, it reads the new text back and compares the records. If anything else would change, it refuses and writes nothing.
+
+`--dry-run` shows the changes as a diff.

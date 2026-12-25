@@ -1,0 +1,2 @@
+[tool.fiche]
+store = "data.py"

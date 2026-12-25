@@ -1,0 +1,5 @@
+[project]
+site_name = "My CV"
+
+[project.markdown_extensions.zensical.extensions.macros]
+module_name = "site_data"

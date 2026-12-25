@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
 import sys
 import tomllib
 from dataclasses import replace
@@ -21,7 +22,7 @@ from fiche._store import Store
 from fiche._wizard import add, read_fields, show
 
 
-def main(argv: list[str] | None = None) -> int:
+def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fiche")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in (
@@ -132,6 +133,11 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--since", default="HEAD", help="Git revision (default: HEAD)")
         if name in ("describe", "commit"):
             command.add_argument("-m", "--note", help="why the data changed, added to the message")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = make_parser()
     args = parser.parse_args(argv)
 
     try:
@@ -172,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
             for name, records in store.load().items():
                 path = args.folder / f"{name}.{args.format}"
                 records.export(path, with_source=args.with_source)
-                print(f"{path}: {len(records)} records")
+                print(f"{path}: {_count(len(records))}")
         elif args.command == "sqlite":
             data = store.load()
             data.to_sqlite(args.database, with_source=args.with_source)
@@ -195,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
         SkillError,
         SqliteError,
     ) as error:
-        print(error, file=sys.stderr)
+        print(_from_here(str(error)), file=sys.stderr)
         return 1
     return 0
 
@@ -243,8 +249,7 @@ def _delete(store: Store, args: argparse.Namespace) -> int:
     if not deletion.changes:
         print("nothing to clean up")
         return 1 if deletion.left else 0
-    count = len(deletion.deleted)
-    question = f"Delete {count} record{'' if count == 1 else 's'}"
+    question = f"Delete {_count(len(deletion.deleted))}"
     if deletion.cleared:
         question += f" and change {len(deletion.cleared)}"
     result = _confirm(f"{question}?", deletion.changes, args)
@@ -288,7 +293,7 @@ def _import(store: Store, args: argparse.Namespace) -> None:
     )
     _apply(addition.changes, args.dry_run)
     skipped = f", {addition.skipped} skipped as duplicates" if addition.skipped else ""
-    print(f"{len(addition.added)} records {'to add' if args.dry_run else 'added'}{skipped}")
+    print(f"{_count(len(addition.added))} {'to add' if args.dry_run else 'added'}{skipped}")
     if addition.ignored:
         print(f"left out, not in the model: {', '.join(addition.ignored)}")
 
@@ -298,9 +303,13 @@ def _convert(store: Store, store_path: Path, args: argparse.Namespace) -> None:
         store, args.name, to=args.to, into=args.into, drop_comments=args.drop_comments
     )
     _apply(conversion.changes, args.dry_run)
-    print(f"{conversion.records} records {'to convert' if args.dry_run else 'converted'}")
+    print(f"{_count(conversion.records)} {'to convert' if args.dry_run else 'converted'}")
     if conversion.new_pattern is not None:
         print(f'now set the pattern of {args.name} to "{conversion.new_pattern}" in {store_path}')
+
+
+def _count(records: int) -> str:
+    return "1 record" if records == 1 else f"{records} records"
 
 
 def _near(path: Path) -> Path:
@@ -311,7 +320,12 @@ def _near(path: Path) -> Path:
 
 
 def _short(problem: Problem) -> str:
-    return str(replace(problem, path=_near(problem.path)))
+    return _from_here(str(replace(problem, path=_near(problem.path))))
+
+
+def _from_here(text: str) -> str:
+    """A message without this folder in front of its paths."""
+    return text.replace(f"{Path.cwd()}{os.sep}", "")
 
 
 def _github(problem: Problem) -> str:
@@ -324,13 +338,14 @@ def _github(problem: Problem) -> str:
     kind, _, number = problem.where.partition(" ")
     line = f",line={number}" if kind == "line" else ""
     message = f"{problem.where}: {problem.message}" if problem.where else problem.message
+    message = _from_here(message)
     return f"::error file={file}{line}::{escape(message)}"
 
 
 def _apply(changes: list[Change], dry_run: bool) -> None:
     for change in changes:
         done = "added" if change.old is None else "removed" if change.new is None else "changed"
-        print(change.diff() if dry_run else f"{done} {_near(change.path)}")
+        print(_from_here(change.diff()) if dry_run else f"{done} {_near(change.path)}")
     if not dry_run:
         write(changes)
 

@@ -1,0 +1,75 @@
+# Links between collections
+
+Mark a field with `Ref` to say that it holds the key of a record in another collection:
+
+``` python
+class Task(BaseModel):
+    title: str
+    project: Annotated[str, Ref("projects")]
+
+
+store = Store(
+    projects=PROJECTS,
+    skills=SKILLS,
+    tasks=Collection(Task, "tasks.yaml", root="data"),
+)
+```
+
+`"projects"` is the name that the collection has in the `Store`. The other collection needs a `key`.
+
+## What can hold a link
+
+| Field | Meaning |
+| --- | --- |
+| `Annotated[str, Ref("projects")]` | Exactly one |
+| `Annotated[str, Ref("projects")] | None = None` | At most one |
+| `Annotated[list[str], Ref("skills")] = []` | Any number. Each item is a key. |
+
+Links also work inside nested models, in the values of a dictionary, and from a collection to itself.
+
+## Broken links
+
+``` yaml title="data/projects/personal.yaml"
+--8<-- "tests/usage/guides/links/data/projects/personal.yaml"
+```
+
+``` console
+$ fiche check
+data/projects/personal.yaml: record 1: skills.1: 'cooking' is not in skills
+data/skills.yaml: record 2: id: 'markdown' is not used by any record
+```
+
+The first problem is the broken link. The second appears because nothing uses the skill `markdown` any more, and the example asks for that to be reported.
+
+## Records that must be used
+
+``` python
+SKILLS = Collection(Skill, "skills.yaml", root="data", key="id", must_be_referenced=True)
+```
+
+With `must_be_referenced`, every record needs at least one other record that refers to it. A record that only refers to itself doesn't count. These problems are held back while other records are invalid, since those might be the ones that use it.
+
+## Following a link
+
+A link is stored as a plain key. Look the record up in the other collection:
+
+``` console
+$ git checkout -q .
+```
+
+``` pycon
+>>> from cv import store
+>>> data = store.load()
+>>> project = data["projects"].get("recipe-site")
+>>> [data["skills"].get(s).name for s in project.skills]
+['Python', 'Markdown']
+```
+
+To find records in the other direction, use a condition:
+
+``` pycon
+>>> [p.name for p in data["projects"].where(lambda p: "python" in p.skills)]
+['Recipe site', 'Photo sorter']
+```
+
+What happens to a link when its target goes away is up to `on_delete`. See [Rename and delete](rename-delete.md).

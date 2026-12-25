@@ -307,7 +307,7 @@ def plan_convert(
     if not targets or set(targets) == set(old):
         raise MoveError(f"{name} is already stored that way")
 
-    moved = {p for p in old if to is None or p.with_suffix(suffix) in targets}
+    moved = [p for p in old if to is None or p.with_suffix(suffix) in targets]
     for path in moved:
         others = other_entries(path, old[path], collection.at)
         if others:

@@ -1,0 +1,6 @@
+- id: recipe-site
+  name: Recipe site
+  summary: Static site for family recipes, built with Zensical.
+  status: active
+  started: 2026-02-01
+  skills: [python, cooking]

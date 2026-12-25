@@ -1,0 +1,76 @@
+# Docs site: `just docs` or `just serve-docs`. The examples run in tests/test_docs.py.
+[project]
+site_name = "fiche"
+site_description = "Typed, validated records in plain files."
+docs_dir = "docs"
+repo_url = "https://github.com/valentincalomme/fiche"
+repo_name = "fiche"
+nav = [
+  { "Home" = "index.md" },
+  { "Quick start" = "quickstart.md" },
+  { "Tutorial" = "tutorial.md" },
+  { "Designing your data" = "design.md" },
+  { "Guides" = [
+    { "Models and files" = "guides/collections.md" },
+    { "IDs and duplicates" = "guides/ids.md" },
+    { "Links between collections" = "guides/links.md" },
+    { "Markdown files" = "guides/markdown.md" },
+    { "Keep files tidy" = "guides/tidy.md" },
+    { "Add and import" = "guides/add.md" },
+    { "Rename and delete" = "guides/rename-delete.md" },
+    { "Change format or layout" = "guides/convert.md" },
+    { "Commit messages" = "guides/commits.md" },
+    { "Use the data in Python" = "guides/python.md" },
+    { "Suggestions in VS Code" = "guides/editor.md" },
+  ] },
+  { "Cookbook" = [
+    "cookbook/index.md",
+    { "A website from your data" = "cookbook/website.md" },
+    { "A reading list" = "cookbook/reading-list.md" },
+    { "Long texts" = "cookbook/long-texts.md" },
+    { "Data from a spreadsheet" = "cookbook/spreadsheet.md" },
+    { "Things that expire" = "cookbook/expiry.md" },
+    { "A model that changes" = "cookbook/changing-model.md" },
+    { "Questions in SQL" = "cookbook/sql.md" },
+    { "Testing" = "cookbook/testing.md" },
+  ] },
+  { "The demo" = "demo.md" },
+  { "Commands" = "commands.md" },
+  { "Python reference" = "python-reference.md" },
+  { "File formats" = "formats.md" },
+  { "Problems and solutions" = "problems.md" },
+  { "Pre-commit and CI" = "ci.md" },
+  { "Coding agents" = "agents.md" },
+  { "How it works, and why" = "how-it-works.md" },
+  { "When to use something else" = "compare.md" },
+]
+
+[project.theme]
+features = [
+  "content.code.copy",
+  "navigation.sections",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true

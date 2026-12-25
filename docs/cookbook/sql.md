@@ -1,0 +1,48 @@
+# Questions in SQL
+
+How many projects use each skill? Which skills appear only in finished projects? You can answer that in Python, but joins and totals are shorter in SQL.
+
+## Make a database
+
+``` console
+$ fiche sqlite build/cv.db
+build/cv.db: projects (2), certifications (2), skills (2), links (3), notes (1)
+```
+
+Every collection becomes a table of a new [SQLite](https://sqlite.org) database. It only goes one way: the files stay the source, and the database is rebuilt each time. Changes made in it are lost, so keep it out of Git.
+
+``` pycon
+>>> import sqlite3
+>>> database = sqlite3.connect("build/cv.db")
+>>> query = """
+...     SELECT skills.name, count(*)
+...     FROM projects_skills
+...     JOIN skills ON skills.id = projects_skills.target
+...     GROUP BY skills.id ORDER BY 2 DESC
+... """
+>>> database.execute(query).fetchall()
+[('Python', 2), ('Markdown', 1)]
+>>> database.close()
+```
+
+## What the tables look like
+
+| In your model | In the database |
+| --- | --- |
+| `key` | Primary key |
+| `unique` | Unique constraint. `unique=True` has none, because SQLite treats empty values differently. |
+| `Ref` | Foreign key |
+| A list of `Ref` | JSON text, and also a table such as `projects_skills` with `record`, `position` and `target` |
+| Lists and nested models | JSON text, which SQLite's JSON functions can read |
+| Dates | Text such as `2026-02-01`, which sorts correctly |
+| `bool` | `1` or `0` |
+
+`--with-source` adds the columns `_file` and `_position`.
+
+From Python, use `store.load().to_sqlite("build/cv.db")`.
+
+## Pitfalls
+
+- **Changing the database.** The next run replaces it. Change the files instead.
+- **Committing it.** Git can't show what changed in it. Add it to `.gitignore`.
+- **Pointing the command at another database.** It refuses to replace a file that it didn't make itself.

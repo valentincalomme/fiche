@@ -1,0 +1,160 @@
+---
+example: false
+---
+
+# Commands
+
+Every command reads your collections from the Python file named in `pyproject.toml`:
+
+``` toml
+[tool.fiche]
+store = "cv.py"
+```
+
+`--store FILE.py` uses another file. All commands accept it.
+
+They exit with 0 if all is well, 1 if the data has problems or nothing could be done, and 2 if the command itself was wrong.
+
+`NAME` is a collection's name in the `Store`.
+
+## `fiche check`
+
+Validates every file, and prints each problem.
+
+| Option | Meaning |
+| --- | --- |
+| `--fix` | First sort records, add missing IDs and write defaults, where the collection asks for it |
+| `--dry-run` | With `--fix`, show the changes without writing them |
+| `--format` | `text` (default), or `github` to show problems on the files in a pull request |
+
+See [Keep files tidy](guides/tidy.md) and [Pre-commit and CI](ci.md).
+
+## `fiche sort`
+
+`fiche sort [NAME ...]` only sorts the records in each file. Without names, it does so for all collections.
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | Show the changes without writing them |
+
+## `fiche populate`
+
+`fiche populate [NAME ...]` writes out every default that isn't in the files yet, even if the collection doesn't ask for it.
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | Show the changes without writing them |
+
+## `fiche add`
+
+`fiche add NAME [FIELD=VALUE ...]` adds a record, and asks for the fields that you don't give.
+
+| Option | Meaning |
+| --- | --- |
+| `--file` | The file to add it to. By default, `new_records` or the collection's only file. |
+| `--no-input` | Never ask. A missing field is an error. |
+| `--dry-run` | Show the change without writing it |
+
+See [Add and import records](guides/add.md).
+
+## `fiche import`
+
+`fiche import NAME FILE` adds the records of another file, in any supported format.
+
+| Option | Meaning |
+| --- | --- |
+| `--at` | The top-level entry that holds the records |
+| `--map` | `THEIRS=OURS` renames a field, and `THEIRS=` leaves it out. Can be repeated. |
+| `--on-duplicate` | `error` (default) stops the import, and `skip` leaves out records that you already have |
+| `--file` | The file to add them to, as for `add` |
+| `--dry-run` | Show the changes without writing them |
+
+## `fiche convert`
+
+`fiche convert NAME` changes the format or layout of a collection's files. It needs `--to` or `--into`.
+
+| Option | Meaning |
+| --- | --- |
+| `--to` | A format such as `yaml`. Files keep their names. |
+| `--into` | One file for all records, or a path such as `projects/{id}.yaml` for one each |
+| `--drop-comments` | Also convert files that have comments, and lose those |
+| `--dry-run` | Show the changes without writing them |
+
+See [Change format or layout](guides/convert.md).
+
+## `fiche rename`
+
+`fiche rename NAME OLD NEW` changes a record's key, every link to it, and its file name if that is the key.
+
+| Option | Meaning |
+| --- | --- |
+| `--yes` | Don't ask first |
+| `--dry-run` | Show the changes without writing them |
+
+## `fiche delete`
+
+`fiche delete NAME KEY [KEY ...]` deletes records, and follows `on_delete` for those that refer to them.
+
+| Option | Meaning |
+| --- | --- |
+| `--yes` | Don't ask first |
+| `--dry-run` | Show the changes without writing them |
+
+See [Rename and delete](guides/rename-delete.md).
+
+## `fiche prune`
+
+Follows `on_delete` for links that broke because you removed a record by hand, and deletes unused records of `must_be_referenced` collections. Exits with 1 if some links are left for you.
+
+| Option | Meaning |
+| --- | --- |
+| `--yes` | Don't ask first |
+| `--dry-run` | Show the changes without writing them |
+
+## `fiche export`
+
+`fiche export FOLDER` writes each collection to `FOLDER/NAME.json`.
+
+| Option | Meaning |
+| --- | --- |
+| `--format` | `json` (default) or `jsonl` |
+| `--with-source` | Add a `_source` with the file and position of each record |
+
+See [A website from your data](cookbook/website.md).
+
+## `fiche sqlite`
+
+`fiche sqlite FILE` writes all collections to a SQLite database, and replaces an earlier one.
+
+| Option | Meaning |
+| --- | --- |
+| `--with-source` | Add the columns `_file` and `_position` |
+
+See [Questions in SQL](cookbook/sql.md).
+
+## `fiche vscode`
+
+Sets up suggestions and errors for VS Code in the current folder. See [Suggestions in VS Code](guides/editor.md).
+
+## `fiche skill`
+
+Writes instructions for AI agents to `.agents/skills` and `.claude/skills`. See [Coding agents](agents.md).
+
+## `fiche describe`
+
+Prints a commit message for the changes in your data.
+
+| Option | Meaning |
+| --- | --- |
+| `--since` | The commit or branch to compare with (default: `HEAD`) |
+| `--note` | A line on why the data changed. Also `-m`. |
+
+## `fiche commit`
+
+Commits all changes in the data files, and nothing else, with that message.
+
+| Option | Meaning |
+| --- | --- |
+| `--note` | A line on why the data changed. Also `-m`. |
+
+See [Commit messages](guides/commits.md).

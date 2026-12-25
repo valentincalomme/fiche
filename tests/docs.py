@@ -1,0 +1,146 @@
+"""Run the examples in the documentation, so that they can't go out of date.
+
+Each page runs in a folder of its own, with a copy of the example project unless its front
+matter says `example: false`. From top to bottom:
+
+- a block with title="path" writes that file. Its text comes from tests/usage, with the
+  include syntax that the site uses too.
+- a `console` block runs its `$` lines and compares what they print
+- a `pycon` block is a Python session, also compared
+- a `python` block without a title has to run without errors
+
+`uv run tests/docs.py` puts the real output into the console blocks. Check the diff after it.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import doctest
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).parent.parent
+PAGES = sorted((ROOT / "docs").rglob("*.md"))
+INCLUDE = re.compile(r'--8<-- "([^"]+)"\n')
+BLOCK = re.compile(r"^( *)``` ?(\w+)([^\n]*)\n(.*?)^\1```$", re.MULTILINE | re.DOTALL)
+# So that a snippet doesn't have to repeat its imports.
+PREAMBLE = """
+from datetime import date
+from typing import Annotated, Literal
+from pydantic import BaseModel, Field, HttpUrl
+from fiche import *
+"""
+GIT = {
+    f"GIT_{who}_{what}": value
+    for who in ("AUTHOR", "COMMITTER")
+    for what, value in (("NAME", "Example"), ("EMAIL", "example@example.com"))
+}
+
+
+def run_page(page: Path) -> str:
+    """The page's text, with what its commands really print. Raises if other code fails."""
+    text = page.read_text(encoding="utf-8")
+    front = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
+    settings: dict[str, Any] = yaml.safe_load(front.group(1)) if front else {}
+    with _project(example=settings.get("example", True)):
+        names: dict[str, Any] = {}
+        exec(PREAMBLE, names)
+        if settings.get("example", True):
+            exec("from cv import *", names)
+
+        def run(match: re.Match[str]) -> str:
+            indent, language, options, body = match.groups()
+            code = re.sub(rf"^{indent}", "", body, flags=re.MULTILINE)
+            title = re.search(r'title="([^"]+)"', options)
+            line = text[: match.start()].count("\n") + 1
+            if title:
+                path = Path(title.group(1))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                source = INCLUDE.fullmatch(code)
+                if source is None:
+                    raise ValueError(f"line {line}: {title.group(1)} should be in tests/usage")
+                shutil.copyfile(ROOT / source.group(1), path)
+            elif language == "console":
+                output = "".join(_run(c) for c in re.findall(r"^\$ .*(?:\\\n.*)*", code, re.M))
+                shown = re.sub(r"^(?=.)", indent, output, flags=re.MULTILINE)
+                return f"{indent}``` {language}{options}\n{shown}{indent}```"
+            elif language == "pycon":
+                _run_session(code, names, f"{page.name}:{line}")
+            elif language == "python":
+                exec(compile(code, f"{page.name}:{line}", "exec"), names)
+            return match.group()
+
+        return BLOCK.sub(run, text)
+
+
+@contextlib.contextmanager
+def _project(*, example: bool) -> Iterator[None]:
+    before, path, modules = Path.cwd(), list(sys.path), set(sys.modules)
+    sys.dont_write_bytecode = True
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            here = Path(folder).resolve() / "cv"
+            here.mkdir()
+            if example:
+                built = shutil.ignore_patterns("site", ".cache", ".venv", "__pycache__", "uv.lock")
+                shutil.copytree(ROOT / "example", here, dirs_exist_ok=True, ignore=built)
+            os.chdir(here)
+            sys.path.insert(0, str(here))
+            _run("$ git init -q -b main && git add -A && git commit -q --allow-empty -m Start")
+            yield
+        finally:
+            os.chdir(before)
+            sys.path[:] = path
+            for name in set(sys.modules) - modules:
+                if name in ("cv", "data", "reading", "reports"):
+                    del sys.modules[name]
+
+
+def _run(command: str) -> str:
+    """The command and its output, as a terminal shows them."""
+    scripts = Path(sys.executable).parent
+    done = subprocess.run(
+        command.removeprefix("$ "),
+        shell=True,
+        env={
+            **os.environ,
+            **GIT,
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",
+        },
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    output = re.sub(r"\bin \d+\.\d+s", "in 0.01s", done.stdout)  # how long it took
+    return f"{command}\n{output}{'' if not output or output.endswith(chr(10)) else chr(10)}"
+
+
+def _run_session(code: str, names: dict[str, Any], name: str) -> None:
+    test = doctest.DocTestParser().get_doctest(code, names, name, name, 0)
+    report: list[str] = []
+    runner = doctest.DocTestRunner(optionflags=doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE)
+    runner.run(test, out=report.append, clear_globs=False)
+    names.update(test.globs)
+    if runner.failures:
+        raise AssertionError("".join(report))
+
+
+if __name__ == "__main__":
+    for page in PAGES:
+        if not sys.argv[1:] or any(name in str(page) for name in sys.argv[1:]):
+            try:
+                page.write_text(run_page(page), encoding="utf-8")
+            except Exception as error:
+                print(f"{page.relative_to(ROOT)}: {type(error).__name__}: {error}")

@@ -1,0 +1,4 @@
+# The tools that this repository needs. mise is optional. Python comes from uv.
+[tools]
+uv = "latest"
+just = "latest"

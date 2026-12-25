@@ -1,0 +1,8 @@
+- id: recipe-site
+  name: Recipe site
+  status: active
+  started: 2026-02-01
+- id: photo-sorter
+  name: Photo sorter
+  status: finished
+  started: 2024-06-15

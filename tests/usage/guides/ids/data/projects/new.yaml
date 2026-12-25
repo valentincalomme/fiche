@@ -1,0 +1,4 @@
+- name: Garden log
+  summary: What grew where.
+  status: planned
+  started: 2026-11-20
