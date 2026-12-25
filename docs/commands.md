@@ -4,7 +4,7 @@ example: false
 
 # Commands
 
-Every command reads your collections from the Python file named in `pyproject.toml`:
+Every command reads your classes from the Python file named in `pyproject.toml`:
 
 ``` toml
 [tool.fiche]
@@ -15,7 +15,7 @@ store = "cv.py"
 
 They exit with 0 if all is well, 1 if the data has problems or nothing could be done, and 2 if the command itself was wrong.
 
-`NAME` is a collection's name in the `Store`.
+`NAME` is the `name` of a class, such as `projects`.
 
 ## `fiche check`
 

@@ -43,7 +43,7 @@ def test_commands_without_a_store(folder: Path, capsys: pytest.CaptureFixture[st
     assert "py" not in (folder / "projects/a.yaml").read_text()
     assert main(["convert", "skills", "--to", "yaml"]) == 0
     out = capsys.readouterr().out
-    assert 'now set files of Skill to "skills.yaml" in models.py' in out
+    assert 'now set files="skills.yaml" on Skill in models.py' in out
 
 
 def test_a_class_that_is_not_in_the_store(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:

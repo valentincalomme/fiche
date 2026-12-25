@@ -8,9 +8,9 @@ Exports and the SQLite database only go one way. They can be deleted and made ag
 
 ## One model for everything
 
-The same Pydantic model checks the files, sets up your editor, asks the questions in the wizard and gives Python its types. A rule is written once, in Python, and not in a separate schema language.
+The same class checks the files, sets up your editor, asks the questions in the wizard and gives Python its types. A rule is written once, in Python, and not in a separate schema language.
 
-What is true of a record is part of its model: its fields, its ID, what can't repeat and what it links to. A collection says where the records are and how their files are written.
+You name each class in a `Store`. fiche doesn't keep a hidden list of every class that Python happened to read, so you can see what is checked.
 
 ## Written values are yours
 

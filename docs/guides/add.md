@@ -63,8 +63,10 @@ index dd3cf95..251d146 100644
 If a collection has one file, new records go there. Otherwise, say where with `--file`, or choose a place for all new records:
 
 ``` python
-Collection(Link, "links/**/*.yaml", new_records="links/inbox.yaml")
-Collection(Project, "projects/*.yaml", new_records="projects/{id}.yaml")
+class Link(Record, files="links/**/*.yaml", new_records="links/inbox.yaml"): ...
+
+
+class Project(Record, files="projects/*.yaml", new_records="projects/{id}.yaml"): ...
 ```
 
 The second form gives each record a file of its own, named after its ID. You can use any field in the name.
@@ -99,7 +101,7 @@ changed data/links/python.yaml
 
 !!! warning "Importing the same file twice"
 
-    Duplicates are found by `key` and `unique`. An ID made with `slug()` never collides, because it gets a number. If records may come in twice, also set `unique`, for example on the URL.
+    Duplicates are found by `Key` and `Unique`. An ID made with `slug()` never collides, because it gets a number. If records may come in twice, also mark a field as `Unique()`, such as the URL.
 
 ## A new record that nothing uses yet
 

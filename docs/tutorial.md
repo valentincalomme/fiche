@@ -19,15 +19,16 @@ Run the commands below with `uv run` in front, or activate the environment first
 
 ## 2. Describe your data
 
-A model says what a record looks like. A collection says which files hold such records.
+A class says what a record looks like, and which files hold such records:
 
 ``` python title="cv.py"
 --8<-- "tests/usage/tutorial/step1/cv.py"
 ```
 
+- `Record` is a Pydantic model that knows its files. The commands call this collection of records `projects`.
 - `extra="forbid"` reports fields that the model doesn't have. Without it, Pydantic ignores a typo such as `strated`.
 - `Key()` makes `id` the field that identifies a project, so two projects can't have the same one.
-- The `Store` gives each collection a name. The commands use those names.
+- The `Store` lists the classes that belong together.
 
 Tell the commands where to find it:
 

@@ -30,13 +30,20 @@ links.md
 All of it is described in `cv.py`:
 
 ``` console
-$ sed -n '/^class/,/^)$/p' cv.py
-class Skill(BaseModel, extra="forbid"):
+$ sed -n '/^DATA/,/^store/p' cv.py
+DATA = Path(__file__).parent / "data"
+
+
+class Entry(Record, root=DATA, extra="forbid"):
+    """What the classes below have in common."""
+
+
+class Skill(Entry, name="skills", files="skills.yaml", must_be_referenced=True):
     id: Annotated[str, Key()]
     name: str
 
 
-class Project(BaseModel, extra="forbid"):
+class Project(Entry, name="projects", files="projects/**/*.yaml", sort="-started"):
     # Leave the ID out, and `fiche check --fix` adds it.
     id: Annotated[str, Key(slug("name"))]
     name: str
@@ -46,7 +53,7 @@ class Project(BaseModel, extra="forbid"):
     skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 
 
-class Certification(BaseModel, extra="forbid"):
+class Certification(Entry, name="certifications", files="certifications.csv"):
     id: Annotated[str, Key()]
     name: str
     issuer: str
@@ -54,33 +61,21 @@ class Certification(BaseModel, extra="forbid"):
     expires: date | None = None
 
 
-class Link(BaseModel, extra="forbid"):
+class Link(Entry, name="links", files="links/**/*.yaml", sort="title"):
     title: str
     url: Annotated[HttpUrl, Unique()]
     category: str
     tags: list[str] = []
 
 
-class Note(BaseModel, extra="forbid"):
+class Note(Entry, name="notes", files="notes/*.md", body="content"):
     title: str
     published: date
     project: Annotated[str, Ref(Project)] | None = None
     content: Annotated[str, Headings("# *", "*", "## What I learned")]
 
 
-PROJECTS = Collection(Project, "projects/**/*.yaml", root=DATA, sort="-started")
-CERTIFICATIONS = Collection(Certification, "certifications.csv", root=DATA)
-SKILLS = Collection(Skill, "skills.yaml", root=DATA, must_be_referenced=True)
-LINKS = Collection(Link, "links/**/*.yaml", root=DATA, sort="title")
-NOTES = Collection(Note, "notes/*.md", root=DATA, body="content")
-
-store = Store(
-    projects=PROJECTS,
-    certifications=CERTIFICATIONS,
-    skills=SKILLS,
-    links=LINKS,
-    notes=NOTES,
-)
+store = Store(Project, Certification, Skill, Link, Note)
 ```
 
 ## Run it

@@ -39,7 +39,7 @@ Do it in this order, or old records change their meaning without anyone noticing
 1. Run `fiche populate`, which writes the old default into the records that rely on it.
 2. Change the default in the model.
 
-If that happens more often, set [`populate_defaults`](../guides/tidy.md#writing-defaults) on the collection.
+If that happens more often, set [`populate_defaults`](../guides/tidy.md#writing-defaults) on the class.
 
 ## Rename a field
 

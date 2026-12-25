@@ -315,10 +315,10 @@ def _convert(store: Store, store_path: Path, args: argparse.Namespace) -> None:
     print(f"{_count(conversion.records)} {'to convert' if args.dry_run else 'converted'}")
     if conversion.new_pattern is not None:
         collection = store.collections[args.name]
-        what = f"the pattern of {args.name}"
+        what = f'the pattern of {args.name} to "{conversion.new_pattern}"'
         if collection.pattern_from_model:
-            what = f"files of {collection.model.__name__}"
-        print(f'now set {what} to "{conversion.new_pattern}" in {store_path}')
+            what = f'files="{conversion.new_pattern}" on {collection.model.__name__}'
+        print(f"now set {what} in {store_path}")
 
 
 def _count(records: int) -> str:

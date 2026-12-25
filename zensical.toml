@@ -12,7 +12,6 @@ nav = [
   { "Designing your data" = "design.md" },
   { "Guides" = [
     { "Models and files" = "guides/collections.md" },
-    { "Everything in one class" = "guides/record-classes.md" },
     { "IDs and duplicates" = "guides/ids.md" },
     { "Links between collections" = "guides/links.md" },
     { "Markdown files" = "guides/markdown.md" },
@@ -23,6 +22,7 @@ nav = [
     { "Commit messages" = "guides/commits.md" },
     { "Use the data in Python" = "guides/python.md" },
     { "Suggestions in VS Code" = "guides/editor.md" },
+    { "Plain Pydantic models" = "guides/plain-models.md" },
   ] },
   { "Cookbook" = [
     "cookbook/index.md",

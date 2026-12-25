@@ -21,9 +21,9 @@ A line from `fiche check` names the file, the place in it, the field, and what i
 
 | Message | Solution |
 | --- | --- |
-| `no files match` | The pattern or `root` is wrong, or the files have another extension |
+| `no files match` | `files` or `root` is wrong, or the files have another extension |
 | `no top-level entry` | The file lacks the entry that `at` names |
-| `unsupported file type` | The pattern also matches another kind of file. Make it narrower, such as `*.yaml`. |
+| `unsupported file type` | `files` also matches another kind of file. Make it narrower, such as `*.yaml`. |
 | `has more cells than the header` | Often a comma in a CSV value without quotes around it |
 
 ## From commands
@@ -31,7 +31,7 @@ A line from `fiche check` names the file, the place in it, the field, and what i
 | Message | Solution |
 | --- | --- |
 | `pass --store FILE.py, or add this to pyproject.toml` | Run the command from the folder with `pyproject.toml`, or add the setting |
-| `is not in the Store, so it would not be checked` | Add the collection to your `Store` |
+| `is not in the Store, so it would not be checked` | Add the class or collection to your `Store` |
 | `say which file new records go to` | Pass `--file`, or set `new_records` |
 | `fix the data first` | `describe` and `commit` only work on valid data |
 | `has comments, which would be lost` | Convert without them by adding `--drop-comments` |

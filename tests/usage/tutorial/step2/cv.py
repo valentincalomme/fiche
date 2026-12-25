@@ -1,17 +1,15 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel
-
-from fiche import Collection, Key, Ref, Store, slug
+from fiche import Key, Record, Ref, Store, slug
 
 
-class Skill(BaseModel, extra="forbid"):
+class Skill(Record, name="skills", files="data/skills.csv", extra="forbid"):
     id: Annotated[str, Key()]
     name: str
 
 
-class Project(BaseModel, extra="forbid"):
+class Project(Record, name="projects", files="data/projects.yaml", sort="-started", extra="forbid"):
     id: Annotated[str, Key(slug("name"))]
     name: str
     status: Literal["planned", "active", "finished"]
@@ -19,7 +17,4 @@ class Project(BaseModel, extra="forbid"):
     skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 
 
-store = Store(
-    projects=Collection(Project, "data/projects.yaml", sort="-started"),
-    skills=Collection(Skill, "data/skills.csv"),
-)
+store = Store(Project, Skill)
