@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
-from fiche import Collection, CollectionError
+from fiche import Collection, CollectionError, Store
+from fiche._move import MoveError, plan_import
 
 
 class Item(BaseModel, extra="forbid"):
@@ -132,3 +133,11 @@ def test_comment_marks_inside_json_strings(tmp_path: Path) -> None:
     write(tmp_path, x_jsonc='{"id": "http://a /* b */ \\",]"}')
     (item,) = Collection(Item, "*.jsonc", root=tmp_path).load()
     assert item.id == 'http://a /* b */ ",]'
+
+
+def test_text_that_is_not_utf8(tmp_path: Path) -> None:
+    (tmp_path / "a.csv").write_bytes("id,size\na,1\ncafé,2\n".encode("cp1252"))
+    (problem,) = Collection(Item, "*.csv", root=tmp_path).check()
+    assert problem.message == "line 3 is not UTF-8 text, save the file as UTF-8"
+    with pytest.raises(MoveError, match="line 3 is not UTF-8 text"):
+        plan_import(Store(items=Collection(Item, "b.csv", root=tmp_path)), "items", problem.path)

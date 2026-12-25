@@ -30,7 +30,12 @@ class RewriteError(ValueError):
 def read_text(path: Path) -> str:
     # Keeps line endings as they are. The mark that Excel adds to CSVs stays too, so that
     # rewriting preserves it, and parse() drops it.
-    return path.read_bytes().decode("utf-8")
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        line = data.count(b"\n", 0, error.start) + 1
+        raise ValueError(f"line {line} is not UTF-8 text, save the file as UTF-8") from None
 
 
 def parse(path: Path, text: str, at: str | None, body: str | None) -> Iterator[tuple[str, Any]]:
