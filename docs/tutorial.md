@@ -103,7 +103,7 @@ This also adds two conveniences. `Key(slug("name"))` makes an ID for projects th
 
 ``` console
 $ fiche add projects name="Garden log" status=planned started=2026-11-20 skills=python
-changed data/projects.yaml
+added garden-log to data/projects.yaml
 $ git diff data
 diff --git a/data/projects.yaml b/data/projects.yaml
 index 891b037..becbf5f 100644
@@ -127,7 +127,7 @@ A mistake is refused, and nothing is written:
 ``` console
 $ fiche add projects name="Bird log" status=planned started=2026-12-01 skills=pyhton
 nothing was added:
-  data/projects.yaml: record 1: skills.0: 'pyhton' is not in skills
+  data/projects.yaml: record 1: skills.0: 'pyhton' is not in skills, did you mean 'python'?
 ```
 
 ## 7. Commit with a message about the data

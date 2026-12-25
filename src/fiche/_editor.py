@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
@@ -138,17 +139,43 @@ def _merged_settings(
 def _tombi_config(path: Path, schemas: list[tuple[str, list[str]]]) -> str | None:
     """New contents for tombi.toml, or None if it needs no change."""
     current = path.read_text(encoding="utf-8") if path.exists() else ""
-    known = [(s.get("path"), s.get("include")) for s in tomllib.loads(current).get("schemas", [])]
-    missing = [(p, include) for p, include in schemas if (p, include) not in known]
-    if not missing:
+    missing = dict(schemas)
+
+    def update(match: re.Match[str]) -> str:
+        """An entry from an earlier run, with the current files, or nothing if it's not needed."""
+        name = json.loads(match["path"])
+        return match["start"] + _tombi_entry(name, missing.pop(name)) if name in missing else ""
+
+    kept = re.sub(
+        rf'(?P<start>\n?)\[\[schemas\]\]\npath = (?P<path>"{re.escape(SCHEMAS)}/[^\n]*")\n'
+        r"include = [^\n]*\n",
+        update,
+        current,
+    )
+    result = "\n".join([kept] * bool(kept) + [_tombi_entry(p, i) for p, i in missing.items()])
+    if result == current:
         return None
-    if any(p == q for p, _ in missing for q, _ in known):
-        raise EditorError(f"{path} already has an outdated entry under {SCHEMAS}, remove it first")
-    blocks = [
-        f"[[schemas]]\npath = {json.dumps(p)}\ninclude = {json.dumps(include)}\n"
-        for p, include in missing
-    ]
-    return "\n".join([current] * bool(current) + blocks)
+    # The entries may have been edited, so make sure that this only changes what it should.
+    wanted = tomllib.loads(current)
+    others = [s for s in wanted.pop("schemas", []) if not _is_own(s)]
+    found = tomllib.loads(result)
+    entries = found.pop("schemas", [])
+    own = [(s["path"], s.get("include")) for s in entries if _is_own(s)]
+    if (
+        found != wanted
+        or [s for s in entries if not _is_own(s)] != others
+        or (sorted(own) != sorted(schemas))
+    ):
+        raise EditorError(f"{path} has an entry under {SCHEMAS} that was edited, remove it first")
+    return result
+
+
+def _tombi_entry(path: str, include: list[str]) -> str:
+    return f"[[schemas]]\npath = {json.dumps(path)}\ninclude = {json.dumps(include)}\n"
+
+
+def _is_own(schema: dict[str, Any]) -> bool:
+    return str(schema.get("path", "")).startswith(f"{SCHEMAS}/")
 
 
 def _write_json(path: Path, data: Any) -> None:

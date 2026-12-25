@@ -147,6 +147,7 @@ Requires a text to have these headings. See [Markdown files](guides/markdown.md#
 | `where` | `"line 3"`, `"record 2"`, or `""` for the whole file |
 | `message` | What is wrong |
 | `fixable` | Whether `check --fix` can solve it |
+| `hint` | For a broken link, the closest ID as a question, or `""` |
 
 ## `CollectionError`
 

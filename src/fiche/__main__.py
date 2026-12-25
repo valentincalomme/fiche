@@ -7,12 +7,13 @@ import importlib.util
 import os
 import sys
 import tomllib
+import traceback
 from dataclasses import replace
 from pathlib import Path
 from typing import TypeGuard
 
 from fiche._changes import ChangesError, commit, describe, find_changes
-from fiche._collection import Collection, CollectionError, Problem
+from fiche._collection import Collection, CollectionError, Problem, file_name
 from fiche._editor import EditorError, write_editor_files
 from fiche._fix import Change, FixError, plan, write
 from fiche._links import plan_delete, plan_prune, plan_rename
@@ -229,7 +230,12 @@ def _add(store: Store, args: argparse.Namespace) -> int:
     except (EOFError, KeyboardInterrupt):
         print("\nnothing was added", file=sys.stderr)
         return 1
-    _apply(addition.changes, args.dry_run)
+    collection = store.collections[args.name]
+    if args.dry_run or collection.key is None:
+        _apply(addition.changes, args.dry_run)
+        return 0
+    write(addition.changes)
+    print(f"added {record[file_name(collection.model, collection.key)]} to {_near(path)}")
     return 0
 
 
@@ -351,6 +357,7 @@ def _github(problem: Problem) -> str:
     kind, _, number = problem.where.partition(" ")
     line = f",line={number}" if kind == "line" else ""
     message = f"{problem.where}: {problem.message}" if problem.where else problem.message
+    message += f", {problem.hint}" if problem.hint else ""
     message = _from_here(message)
     return f"::error file={file}{line}::{escape(message)}"
 
@@ -383,7 +390,10 @@ def _load_store(path: Path) -> Store:
     sys.path.insert(0, str(path.resolve().parent))
     sys.modules[path.stem] = module
     sys.dont_write_bytecode = True  # checking shouldn't add files next to the data
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as error:
+        raise ValueError(_load_error(path, error)) from error
 
     loose = {k: v for k, v in vars(module).items() if isinstance(v, Collection)}
     models = {k: v for k, v in vars(module).items() if _has_files(v)}
@@ -404,6 +414,28 @@ def _load_store(path: Path) -> Store:
         if model not in covered and model.__module__ == module.__name__:
             raise ValueError(f"{path}: {name} is not in the Store, so it would not be checked")
     return store
+
+
+def _load_error(path: Path, error: Exception) -> str:
+    """What went wrong in the user's own code, and where, without a traceback."""
+    file, line = path, None
+    folder = path.resolve().parent
+    for frame, number in traceback.walk_tb(error.__traceback__):
+        source = Path(frame.f_code.co_filename).resolve()
+        ours = source.is_relative_to(Path(__file__).resolve().parent)
+        if source.is_relative_to(folder) and "site-packages" not in source.parts and not ours:
+            file, line = source, number
+    text = str(error)
+    if isinstance(error, SyntaxError) and error.filename:
+        file, line, text = Path(error.filename), error.lineno, error.msg
+    elif not isinstance(error, (ImportError, NameError, TypeError, ValueError)):
+        text = f"{type(error).__name__}: {text}"
+    if isinstance(error, ModuleNotFoundError):
+        text += (
+            "\nInstall it in the same environment as fiche. "
+            "With uv, use `uv run fiche`, and not `uvx fiche`."
+        )
+    return f"{_near(file)}{f', line {line}' if line else ''}: {text}"
 
 
 def _has_files(value: object) -> TypeGuard[type[Record]]:

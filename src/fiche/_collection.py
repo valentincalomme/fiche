@@ -52,9 +52,11 @@ class Problem:
     where: str  # "line 3", "record 2", or "" for the whole file
     message: str
     fixable: bool = False  # by `check --fix`
+    hint: str = ""  # apart from the message, since it depends on the other records
 
     def __str__(self) -> str:
         text = ": ".join(p for p in (str(self.path), self.where, self.message) if p)
+        text += f", {self.hint}" if self.hint else ""
         return f"{text} (fixable)" if self.fixable else text
 
 
@@ -235,6 +237,7 @@ class Collection(Generic[M]):
         self.sort = (sort,) if isinstance(sort, str) else tuple(sort)
         _check_fields(model, [name.removeprefix("-") for name in self.sort])
         self.populate_defaults = bool(populate_defaults)
+        self._strict = True
 
     def load(self) -> Records[M]:
         """Read and validate every file. Raises CollectionError if anything is wrong."""
@@ -266,7 +269,7 @@ class Collection(Generic[M]):
                 text = planned.get(path)
                 if text is None:
                     text = read_text(path)
-                raw_records = list(parse(path, text, self.at, self.body))
+                raw_records = list(parse(path, text, self.at, self.body, strict=self._strict))
             except (ValueError, OSError, csv.Error, yaml.YAMLError) as error:
                 problems.append(Problem(path, "", str(error)))
                 continue

@@ -21,7 +21,7 @@ store = Store(Skill, Project)
 ```text
 $ fiche check
 data/projects/personal.yaml: record 1: status: Input should be 'planned', 'active' or 'finished'
-data/projects/personal.yaml: record 2: skills.0: 'pyhton' is not in skills
+data/projects/personal.yaml: record 2: skills.0: 'pyhton' is not in skills, did you mean 'python'?
 ```
 
 Status: early and not on PyPI. Python 3.11+, with Pydantic and PyYAML as the only dependencies.

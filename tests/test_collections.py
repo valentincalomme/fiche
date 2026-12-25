@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
-from fiche import Collection, CollectionError
+from fiche import Collection, CollectionError, Store
+from fiche._move import MoveError, plan_import
 
 
 class Item(BaseModel, extra="forbid"):
@@ -132,3 +133,48 @@ def test_comment_marks_inside_json_strings(tmp_path: Path) -> None:
     write(tmp_path, x_jsonc='{"id": "http://a /* b */ \\",]"}')
     (item,) = Collection(Item, "*.jsonc", root=tmp_path).load()
     assert item.id == 'http://a /* b */ ",]'
+
+
+def test_text_that_is_not_utf8(tmp_path: Path) -> None:
+    (tmp_path / "a.csv").write_bytes("id,size\na,1\ncafé,2\n".encode("cp1252"))
+    (problem,) = Collection(Item, "*.csv", root=tmp_path).check()
+    assert problem.message == "line 3 is not UTF-8 text, save the file as UTF-8"
+    with pytest.raises(MoveError, match="line 3 is not UTF-8 text"):
+        plan_import(Store(items=Collection(Item, "b.csv", root=tmp_path)), "items", problem.path)
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        ("a.yaml", "- id: a\n  size: 1\n  size: 2\n", "line 3: 'size' is written twice"),
+        ("a.md", "---\nid: a\nsize: 1\nsize: 2\n---\n", "line 4: 'size' is written twice"),
+        ("a.json", '[{"id": "a", "size": 1, "size": 2}]', "'size' is written twice"),
+        ("a.jsonc", '[{"id": "a", "size": 1, "size": 2,}]', "'size' is written twice"),
+        ("a.jsonl", '{"id": "a", "size": 1, "size": 2}\n', "line 1: 'size' is written twice"),
+        ("a.csv", "id,size,size\na,1,2\n", "'size' is written twice"),
+    ],
+)
+def test_a_field_that_is_written_twice(tmp_path: Path, name: str, text: str, message: str) -> None:
+    (tmp_path / name).write_text(text)
+    (problem,) = Collection(Item, "*", root=tmp_path).check()
+    assert problem.message == message
+
+
+def test_what_is_not_written_twice(tmp_path: Path) -> None:
+    write(
+        tmp_path,
+        a_yaml="- &a {id: a, size: 2}\n- &b {<<: *a, id: b}\n- {<<: *b, id: c, size: 3}\n",
+        b_csv="id,size,,\nd,4,,\n",  # empty columns, as spreadsheets leave them
+    )
+    records = Collection(Item, "*", root=tmp_path).load()
+    assert [(r.id, r.size) for r in records] == [("a", 2), ("b", 2), ("c", 3), ("d", 4)]
+
+
+def test_a_csv_file_with_semicolons(tmp_path: Path) -> None:
+    write(tmp_path, a_csv="id;size\na;1\nb;2\n")
+    (problem,) = Collection(Item, "*.csv", root=tmp_path).check()
+    assert problem.message == "the columns are separated by semicolons, save it with commas"
+    with pytest.raises(MoveError, match="separated by semicolons"):
+        plan_import(Store(items=Collection(Item, "b.csv", root=tmp_path)), "items", problem.path)
+    write(tmp_path, a_csv="id\na;1\n")
+    assert Collection(Item, "*.csv", root=tmp_path).check() == []

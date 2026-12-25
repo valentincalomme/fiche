@@ -123,7 +123,7 @@ def _ask(
             ]
             wrong = [p for p in parts if p not in choices]
             if wrong and reference is not None:
-                print(f"  {', '.join(wrong)} is not in {reference[0].collection}.")
+                print(f"  {', '.join(wrong)} is not in {points_to}.")
                 continue
             answer = ",".join(parts)
         value, error = _read(collection, field, answer)

@@ -61,6 +61,7 @@ def find_changes(store: Store, since: str = "HEAD") -> list[Changes]:
             _extract(top, since, old_top)
             relative = new.root.resolve().relative_to(top.resolve())
             old = new._with_root(old_top / relative)
+            old._strict = False  # or a commit that solves such a problem would be refused
             result.append(_compare(name, old, new, old_top, top.resolve()))
     return result
 

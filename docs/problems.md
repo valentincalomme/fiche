@@ -10,6 +10,7 @@ A line from `fiche check` names the file, the place in it, the field, and what i
 | `Extra inputs are not permitted` | The field has a typo, or the model doesn't have it yet |
 | `Input should be ...` | The value doesn't fit the model. In YAML, text that looks like a number needs quotes. |
 | `is already used in` | Two records have the same `key` or `unique` values |
+| `is written twice` | A record, or the header of a CSV file, has this field twice. Remove one of them. |
 | `missing (fixable)` | The ID can be made. Run `check --fix`. |
 | `missing, and can't be made without` | Fill in the fields that the ID is made from |
 | `is not in skills` | The link points to a record that doesn't exist. Correct it, or run [`fiche prune`](guides/rename-delete.md#clean-up-after-deleting-by-hand). |
@@ -24,6 +25,8 @@ A line from `fiche check` names the file, the place in it, the field, and what i
 | `no files match` | `files` or `root` is wrong, or the files have another extension |
 | `no top-level entry` | The file lacks the entry that `at` names |
 | `unsupported file type` | `files` also matches another kind of file. Make it narrower, such as `*.yaml`. |
+| `is not UTF-8 text` | Save the file again with UTF-8 as its encoding. In Excel, choose "CSV UTF-8". |
+| `separated by semicolons` | Excel does this in many regions. Replace them with commas, or choose another list separator in the settings of your computer and save again. |
 | `has more cells than the header` | Often a comma in a CSV value without quotes around it |
 
 ## From commands

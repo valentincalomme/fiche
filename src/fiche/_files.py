@@ -30,15 +30,30 @@ class RewriteError(ValueError):
 def read_text(path: Path) -> str:
     # Keeps line endings as they are. The mark that Excel adds to CSVs stays too, so that
     # rewriting preserves it, and parse() drops it.
-    return path.read_bytes().decode("utf-8")
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        line = data.count(b"\n", 0, error.start) + 1
+        raise ValueError(f"line {line} is not UTF-8 text, save the file as UTF-8") from None
 
 
-def parse(path: Path, text: str, at: str | None, body: str | None) -> Iterator[tuple[str, Any]]:
-    """Yield (position, raw record) pairs from a file's text."""
+def parse(
+    path: Path, text: str, at: str | None, body: str | None, *, strict: bool = True
+) -> Iterator[tuple[str, Any]]:
+    """Yield (position, raw record) pairs from a file's text.
+
+    Unless `strict`, accept a field that is written twice, and use its last value. Also accept
+    a CSV file that uses semicolons, which then has a single column.
+    """
     text = _normal(text)
     suffix = path.suffix.lower()
     if suffix in (".csv", ".tsv"):
         header, _, rows = _csv_rows(text, _delimiter(suffix))
+        if strict:
+            if suffix == ".csv" and len(header) == 1 and ";" in header[0]:
+                raise ValueError("the columns are separated by semicolons, save it with commas")
+            _refuse_repeated([name for name in header if name])
         for number, cells, _ in rows:
             if len(cells) > len(header):
                 raise ValueError(f"line {number} has more cells than the header")
@@ -49,7 +64,7 @@ def parse(path: Path, text: str, at: str | None, body: str | None) -> Iterator[t
         for number, line in enumerate(text.split("\n"), start=1):
             if line.strip():
                 try:
-                    yield f"line {number}", json.loads(line)
+                    yield f"line {number}", _load_json(line, strict)
                 except ValueError as error:
                     raise ValueError(f"line {number}: {error}") from error
         return
@@ -57,7 +72,8 @@ def parse(path: Path, text: str, at: str | None, body: str | None) -> Iterator[t
         if at is not None:
             raise ValueError("at= doesn't apply to Markdown files")
         start, end, content = _front_matter(text)
-        fields = yaml.safe_load(text[start:end])
+        # The empty lines make the line numbers in errors right.
+        fields = _load_yaml("\n" * text.count("\n", 0, start) + text[start:end], strict)
         if fields is None:
             fields = {}
         if not isinstance(fields, dict):
@@ -69,7 +85,7 @@ def parse(path: Path, text: str, at: str | None, body: str | None) -> Iterator[t
         yield "front matter", fields
         return
 
-    data = _load(suffix, text)
+    data = _load(suffix, text, strict)
     if at is not None:
         if not isinstance(data, dict) or at not in data:
             raise ValueError(f"no top-level entry {at!r}")
@@ -83,16 +99,52 @@ def parse(path: Path, text: str, at: str | None, body: str | None) -> Iterator[t
         raise ValueError(f"expected a list or a mapping, found {type(data).__name__}")
 
 
-def _load(suffix: str, text: str) -> Any:
+def _load(suffix: str, text: str, strict: bool = True) -> Any:
     if suffix == ".json":
-        return json.loads(text)
+        return _load_json(text, strict)
     if suffix == ".jsonc":
-        return json.loads(_without_comments(text))
+        return _load_json(_without_comments(text), strict)
     if suffix in (".yaml", ".yml"):
-        return yaml.safe_load(text)
+        return _load_yaml(text, strict)
     if suffix == ".toml":
         return tomllib.loads(text)
     raise ValueError(f"unsupported file type {suffix!r}, use one of {', '.join(SUFFIXES)}")
+
+
+def _refuse_repeated(names: Sequence[str]) -> None:
+    for name in names:
+        if names.count(name) > 1:
+            raise ValueError(f"{name!r} is written twice")
+
+
+def _load_json(text: str, strict: bool) -> Any:
+    def fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = dict(pairs)
+        if len(result) < len(pairs):
+            _refuse_repeated([name for name, _ in pairs])
+        return result
+
+    return json.loads(text, object_pairs_hook=fields if strict else None)
+
+
+class _StrictLoader(yaml.SafeLoader):
+    """Refuses a field that is written twice, where PyYAML uses the last one."""
+
+    def compose_mapping_node(self, anchor: Any) -> yaml.MappingNode:
+        node = super().compose_mapping_node(anchor)
+        seen = set()
+        for key, _ in node.value:
+            # A record may merge several others with "<<", and then replace their fields.
+            if isinstance(key, yaml.ScalarNode) and key.tag != "tag:yaml.org,2002:merge":
+                if (key.tag, key.value) in seen:
+                    line = key.start_mark.line + 1
+                    raise ValueError(f"line {line}: {key.value!r} is written twice")
+                seen.add((key.tag, key.value))
+        return node
+
+
+def _load_yaml(text: str, strict: bool) -> Any:
+    return yaml.load(text, Loader=_StrictLoader if strict else yaml.SafeLoader)
 
 
 def rewrite(
