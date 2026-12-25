@@ -7,11 +7,12 @@ from typing import Annotated, Any
 import pytest
 from pydantic import BaseModel
 
-from fiche import Collection, Ref, Store, content_hash
+from fiche import Collection, Key, Record, Ref, Store, content_hash
 from fiche.__main__ import main
 from fiche._files import SUFFIXES, append, dump, has_comments, matches, parse
 from fiche._fix import write
 from fiche._move import MoveError, plan_convert, plan_import
+from fiche._wizard import add
 
 
 class Item(BaseModel, extra="forbid"):
@@ -297,3 +298,18 @@ def test_add_markdown_in_an_editor(site: Path, monkeypatch: pytest.MonkeyPatch) 
 def test_new_records_must_fit_the_pattern(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="doesn't fit"):
         Collection(Item, "items/*.yaml", root=tmp_path, new_records="other/{id}.yaml")
+
+
+def test_the_wizard_names_the_collection_of_a_linked_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Skill(Record, name="skills", files="skills.yaml", root=tmp_path):
+        id: Annotated[str, Key()]
+
+    class Task(Record, name="tasks", files="tasks.yaml", root=tmp_path):
+        skill: Annotated[str, Ref(Skill)]
+
+    (tmp_path / "skills.yaml").write_text("- id: python\n")
+    answer(monkeypatch, "rust", "python")
+    add(Store(Skill, Task), "tasks", {}, None, ask=True)
+    assert "rust is not in skills." in capsys.readouterr().out
