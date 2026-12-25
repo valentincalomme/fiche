@@ -21,7 +21,7 @@ from fiche._files import _yaml_field, matches
 from fiche._headings import Headings
 from fiche._markers import unalias
 from fiche._move import Addition, MoveError, plan_add
-from fiche._store import Store, field_ref, unalias
+from fiche._store import Store, field_ref
 
 SHOWN = 20  # choices to list before it gets too long
 

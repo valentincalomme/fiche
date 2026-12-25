@@ -5,7 +5,7 @@ requires-python = ">=3.11"
 dependencies = ["fiche", "zensical"]
 
 [tool.uv.sources]
-fiche = { path = ".." }
+fiche = { path = "..", editable = true }
 
 [tool.fiche]
 store = "cv.py"

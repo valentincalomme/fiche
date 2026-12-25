@@ -35,14 +35,14 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fiche", directory = "../" },
+    { name = "fiche", editable = "../" },
     { name = "zensical" },
 ]
 
 [[package]]
 name = "fiche"
 version = "0.0.1"
-source = { directory = "../" }
+source = { editable = "../" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
