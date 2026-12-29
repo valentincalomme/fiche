@@ -1,0 +1,17 @@
+# Git hooks, run by prek. Turn them on with `prek install --prepare-hooks`.
+# They run the recipes in the justfile, and so does CI.
+repos:
+  - repo: local
+    hooks:
+      - id: lint
+        name: ruff
+        entry: just lint
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: typecheck
+        name: ty
+        entry: just typecheck
+        language: system
+        pass_filenames: false
+        always_run: true

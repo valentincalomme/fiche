@@ -862,14 +862,14 @@ def _edit_toml(text: str, at: str | None, records: Sequence[Any | None], old: Se
         for name in [n for n in before if n not in record or record[n] != before[n]]:
             field = re.compile(rf"""\s*(["']?){re.escape(name)}\1\s*=""")
             stop = starts[i + 1] if i + 1 < len(starts) else len(lines)
-            found = [n for n in range(starts[i] + 1, stop) if field.match(lines[n])]
+            found = [(n, m) for n in range(starts[i] + 1, stop) if (m := field.match(lines[n]))]
             if not found:
                 raise RewriteError(f"can't find {name}, which may be in a table of its own")
-            start = found[0]
+            start, match = found[0]
             end, comment = _toml_value_end(lines, start, name)
             new = []
             if name in record:
-                left = lines[start][: field.match(lines[start]).end()]  # type: ignore[union-attr]
+                left = lines[start][: match.end()]
                 new = [f"{left} {_toml(record[name])}{comment}"]
             lines[start:end] = new
             starts = [s + len(new) - (end - start) if s > start else s for s in starts]

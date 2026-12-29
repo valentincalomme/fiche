@@ -22,7 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -85,7 +85,7 @@ def run_page(page: Path) -> str:
 
 
 @contextlib.contextmanager
-def _project(*, example: bool) -> Iterator[None]:
+def _project(*, example: bool) -> Generator[None]:
     before, path, modules = Path.cwd(), list(sys.path), set(sys.modules)
     sys.dont_write_bytecode = True
     with tempfile.TemporaryDirectory() as folder:

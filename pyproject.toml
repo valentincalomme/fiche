@@ -13,7 +13,7 @@ fiche = "fiche.__main__:main"
 store = "example/cv.py"
 
 [dependency-groups]
-dev = ["mypy", "pytest", "ruff", "types-pyyaml"]
+dev = ["pytest", "ruff", "ty", "types-pyyaml"]
 docs = [
     "zensical>=0.1.8",
 ]
@@ -27,16 +27,18 @@ line-length = 100
 extend-exclude = ["*.md"]  # it would change the include lines in the docs
 
 [tool.ruff.lint]
-select = ["B", "E", "F", "I", "UP"]
+select = ["ANN", "B", "E", "F", "I", "UP"]
+ignore = ["ANN401"]  # values from data files can be anything until Pydantic has checked them
 
-[tool.mypy]
-strict = true
-files = ["src", "tests", "example"]
-exclude = ["^tests/usage/"]
+[tool.ruff.lint.per-file-ignores]
+"tests/usage/**" = ["ANN"]  # short examples that the docs show
 
-[[tool.mypy.overrides]]
-module = "site_data"
-disallow_untyped_decorators = false
+[tool.ty.src]
+include = ["src", "tests", "example"]
+exclude = ["tests/usage"]
+
+[tool.ty.environment]
+root = ["src", "tests", "example"]  # else `import docs` finds the folder docs/
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

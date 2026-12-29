@@ -252,4 +252,4 @@ def test_commands_ask_first(
 
 def test_on_delete_is_checked() -> None:
     with pytest.raises(ValueError, match="on_delete"):
-        Ref("projects", on_delete="casade")  # type: ignore[arg-type]
+        Ref("projects", on_delete="casade")  # ty: ignore[invalid-argument-type]
