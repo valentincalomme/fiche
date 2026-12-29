@@ -11,12 +11,17 @@ lint:
     uv run ruff check .
     uv run ruff format --check .
 
+# Let ruff fix what it can.
 fix:
     uv run ruff check --fix .
     uv run ruff format .
 
 typecheck:
-    uv run mypy
+    uv run ty check
+
+# Run the git hooks on every file.
+hooks:
+    prek run --all-files
 
 test *args:
     uv run pytest {{ args }}

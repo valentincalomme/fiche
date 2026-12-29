@@ -348,7 +348,7 @@ class Collection(Generic[M]):
             down = name != field
             values = [_sortable(getattr(r, field)) for r in records]
             order.sort(
-                key=lambda i, v=values, d=down: ((v[i] is None) != d, v[i] or ()),  # type: ignore[misc]
+                key=lambda i, v=values, d=down: ((v[i] is None) != d, v[i] or ()),
                 reverse=down,
             )
         return order
@@ -424,7 +424,7 @@ class _Entry(Generic[M]):
             return getattr(self.record, field)
         info = model.model_fields[field]
         value = self.raw.get(file_name(model, field)) if isinstance(self.raw, dict) else None
-        adapter: TypeAdapter[Any] = TypeAdapter(Annotated[info.annotation, info])  # type: ignore[arg-type]
+        adapter: TypeAdapter[Any] = TypeAdapter(Annotated[info.annotation, info])  # ty: ignore[invalid-type-form]
         try:
             return adapter.validate_python(value)
         except ValidationError:

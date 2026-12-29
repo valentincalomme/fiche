@@ -2,11 +2,12 @@
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems). `mise install` gets both. Python comes from uv.
+You need [uv](https://docs.astral.sh/uv/), [just](https://just.systems) and, for the git hooks, [prek](https://prek.j178.dev). `mise install` gets all three. Python comes from uv.
 
 ```sh
 uv sync
 just        # lint, types and tests
+prek install --prepare-hooks  # optional: run ruff and ty before every commit
 ```
 
 ## Commands
@@ -15,8 +16,9 @@ CI runs the same recipes, so a green `just ci` means a green CI run.
 
 | Recipe | What it does |
 | --- | --- |
-| `just` / `just check` | ruff, mypy and pytest |
+| `just` / `just check` | ruff, ty and pytest |
 | `just ci` | Everything that CI runs: also the docs site and the demo |
+| `just hooks` | The git hooks, on every file |
 | `just fix` | Let ruff fix what it can |
 | `just test -k links` | pytest, with any arguments |
 | `just sync` | Put the real output of every command into the docs |

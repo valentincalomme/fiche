@@ -79,14 +79,14 @@ def test_class_arguments(folder: Path) -> None:
     (folder / "jobs.yaml").write_text("- {name: B, skill: git}\n")
     data = store.load()
     job = data[Job][0]
-    assert job.name == "B"  # mypy knows that this is a Job
+    assert job.name == "B"  # ty knows that this is a Job
     assert data[Job] is data["job"]
     data.to_sqlite("data.db")
     database = sqlite3.connect("data.db")
     assert database.execute("SELECT skill FROM job").fetchall() == [("git",)]
     database.close()
     with pytest.raises(ValidationError):
-        Skill(id="a", other=1)  # type: ignore[call-arg]
+        Skill(id="a", other=1)  # ty: ignore[unknown-argument]
 
 
 def test_inheritance() -> None:
@@ -168,7 +168,7 @@ def test_mistakes() -> None:
 
 def test_a_type_that_is_not_defined_yet() -> None:
     class Early(BaseModel):
-        later: "Later"  # type: ignore[name-defined]  # noqa: F821
+        later: "Later"  # ty: ignore[unresolved-reference]  # noqa: F821
 
     with pytest.raises(TypeError, match="Early uses Later, which isn't defined yet"):
         Collection(Early, "*")

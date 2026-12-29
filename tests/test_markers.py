@@ -102,4 +102,4 @@ def test_one_key() -> None:
     with pytest.raises(TypeError, match="M has more than one Key: a, b"):
         Collection(create_model("M", a=Annotated[str, Key()], b=Annotated[str, Key()]), "*")
     with pytest.raises(TypeError, match="takes a generator"):
-        Key("name")  # type: ignore[arg-type]
+        Key("name")  # ty: ignore[invalid-argument-type]
