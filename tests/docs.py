@@ -147,9 +147,12 @@ def _run(command: str, day: int = 0) -> str:
             "GIT_AUTHOR_DATE": date,
             "GIT_COMMITTER_DATE": date,
             # Windows would have other line endings and another encoding
-            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_COUNT": "2",
             "GIT_CONFIG_KEY_0": "core.autocrlf",
             "GIT_CONFIG_VALUE_0": "false",
+            # A signature would give the commits other hashes
+            "GIT_CONFIG_KEY_1": "commit.gpgSign",
+            "GIT_CONFIG_VALUE_1": "false",
             "PYTHONUTF8": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
             "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",

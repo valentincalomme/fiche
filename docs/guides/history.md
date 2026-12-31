@@ -62,10 +62,10 @@ recipe-site -> family-recipes
 
 ``` console
 $ fiche log projects family-recipes
-2026-03-05  795b103  renamed from recipe-site
-2026-03-03  38c4c2f  name: Recipe site -> Recipes of the family
+2026-03-05  d40ba55  renamed from recipe-site
+2026-03-03  c9a097d  name: Recipe site -> Recipes of the family
                      status: planned -> active
-2026-03-02  ed09f3b  added
+2026-03-02  e3f570e  added
 ```
 
 The ID of a removed record works too. `git show` has the rest of a commit, such as who made it and why.
