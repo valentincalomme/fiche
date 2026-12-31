@@ -8,6 +8,8 @@ Everything on this page is for people who want to change fiche. You don't need i
 
 Found a bug, or missing something? [Open an issue](https://github.com/valentincalomme/fiche/issues). Do that before you build something new too, so that you don't build what doesn't fit.
 
+Could the bug help someone do harm? Then [report it privately](https://github.com/valentincalomme/fiche/security/policy) instead.
+
 ## Set up
 
 You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems). [mise](https://mise.jdx.dev/getting-started.html) installs both, with the versions from `.config/mise.toml`. Python comes from uv.
