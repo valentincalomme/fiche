@@ -86,6 +86,38 @@ def test_rules_become_constraints(tmp_path: Path, sql: str) -> None:
         query(tmp_path / "data.db", sql)
 
 
+class Page(BaseModel):
+    project: Annotated[str, Ref("projects")]
+    language: str
+    author: Annotated[str, Ref("skills")]
+
+
+class TestLookingUpWhatRefersToARecord:
+    """Without an index, SQLite reads the whole table to find them."""
+
+    @pytest.mark.parametrize(
+        "condition",
+        [
+            pytest.param("projects WHERE parent = 'y'", id="a reference"),
+            pytest.param("projects_skills WHERE target = 'a'", id="a list of references"),
+        ],
+    )
+    def test_uses_an_index(self, tmp_path: Path, condition: str) -> None:
+        make(tmp_path).load().to_sqlite(tmp_path / "data.db")
+        ((*_, plan),) = query(tmp_path / "data.db", f"EXPLAIN QUERY PLAN SELECT * FROM {condition}")
+        assert plan.startswith("SEARCH"), plan
+
+    def test_adds_no_index_where_sqlite_already_makes_one(self, tmp_path: Path) -> None:
+        store = make(tmp_path)
+        (tmp_path / "pages.csv").write_text("project,language,author\nx,en,a\n")
+        pages = Collection(
+            Page, "pages.csv", root=tmp_path, key="author", unique=("project", "language")
+        )
+        Store(**store.collections, pages=pages).load().to_sqlite(tmp_path / "data.db")
+        made = "SELECT name FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL"
+        assert query(tmp_path / "data.db", f"{made} AND tbl_name = 'pages'") == []
+
+
 def test_other_files_are_not_replaced(tmp_path: Path) -> None:
     data = make(tmp_path).load()
     (tmp_path / "mine.db").touch()

@@ -86,7 +86,12 @@ def _create(
             parts.append(f"FOREIGN KEY ({_name(field)}) {_target(collections, target)}")
     database.execute(f"CREATE TABLE {_name(name)} ({', '.join(parts)})")
 
+    # SQLite makes an index for each key and unique constraint, but not for foreign keys. One on
+    # several columns also helps to look up its first.
+    indexed = {collection.key, *(fields[0] for fields in collection.unique)}
     for field, (target, many) in _references(collections, collection).items():
+        if not many and field not in indexed:
+            _index(database, name, field)
         if many and collection.key is not None:
             database.execute(
                 f"CREATE TABLE {_name(f'{name}_{field}')} ("
@@ -95,6 +100,13 @@ def _create(
                 f'"target" NOT NULL {_target(collections, target)}, '
                 f'PRIMARY KEY ("record", "position"))'
             )
+            _index(database, f"{name}_{field}", "target")
+
+
+def _index(database: sqlite3.Connection, table: str, column: str) -> None:
+    # Indexes and tables share their names, and the dot keeps this one apart from any collection
+    name = _name(f"{table}.{column}")
+    database.execute(f"CREATE INDEX {name} ON {_name(table)} ({_name(column)})")
 
 
 def _fill(
