@@ -6,6 +6,7 @@
 [![Python versions](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fvalentincalomme%2Ffiche%2Fmain%2Fpyproject.toml)](https://github.com/valentincalomme/fiche/blob/main/pyproject.toml)
 [![Status](https://img.shields.io/pypi/status/fiche)](https://pypi.org/project/fiche/)
 [![Downloads per month](https://img.shields.io/pypi/dm/fiche)](https://pypistats.org/packages/fiche)
+[![Used by](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpackages.ecosyste.ms%2Fapi%2Fv1%2Fregistries%2Fpypi.org%2Fpackages%2Ffiche&query=%24.dependent_repos_count&suffix=%20repositories&label=used%20by&color=blue)](https://github.com/valentincalomme/fiche/network/dependents)
 [![License: MIT](https://img.shields.io/github/license/valentincalomme/fiche)](https://github.com/valentincalomme/fiche/blob/main/LICENSE)
 [![Slimify](https://img.shields.io/endpoint?url=https%3A%2F%2Fvalentincalomme.github.io%2Ffiche%2Fbadge.json)](https://github.com/valentincalomme/slimify)
 
