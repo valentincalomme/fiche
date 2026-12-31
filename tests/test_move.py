@@ -53,7 +53,7 @@ def test_convert_keeps_every_value(tmp_path: Path, start: str, end: str) -> None
     assert list(items(tmp_path, f"*{end}").load()) == expected
 
 
-@pytest.mark.parametrize("suffix", [s for s in SUFFIXES if s not in (".csv", ".tsv", ".jsonl")])
+@pytest.mark.parametrize("suffix", [s for s in SUFFIXES if s not in (*LISTS[4:], ".txt")])
 def test_convert_to_a_file_each_and_back(tmp_path: Path, suffix: str) -> None:
     text = dump(Path("all.yaml"), ITEMS, None, None, many=True)
     (tmp_path / "all.yaml").write_text(text, encoding="utf-8")

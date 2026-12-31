@@ -66,6 +66,26 @@ A file that holds a list gives one record per item. A file that holds a single m
 ['Pydantic', 'Ruff', 'Zensical', 'fiche', 'uv']
 ```
 
+## One value per line
+
+A list of links or e-mail addresses doesn't need field names. In a `.txt` file, each line is a record, and its text goes to the only field of the class:
+
+``` text title="data/bookmarks.txt"
+--8<-- "tests/usage/guides/collections/data/bookmarks.txt"
+```
+
+``` python
+class Bookmark(Record, name="bookmarks", files="data/bookmarks.txt", sort="url"):
+    url: Annotated[HttpUrl, Unique()]
+```
+
+``` pycon
+>>> [str(bookmark.url) for bookmark in Store(Bookmark).load()[Bookmark]]
+['https://docs.pydantic.dev/', 'https://zensical.org/']
+```
+
+If you want to add a title or a date later, [convert](convert.md) the file to YAML or CSV first, and then give the class its new field.
+
 ## Records under a heading in the file
 
 If the records sit below a top-level entry, name it with `at`:

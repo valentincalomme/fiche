@@ -114,6 +114,8 @@ def _rules(collection: Collection[Any]) -> str:
         rules.append(f"records are under `{collection.at}`")
     if collection.body is not None:
         rules.append(f"the text below the front matter is `{collection.body}`")
+    if collection.pattern.lower().endswith(".txt"):
+        rules.append("each line is one value, without a field name")
     if collection.must_be_referenced:
         rules.append("another record must refer to each one")
     return "; ".join(rules)

@@ -10,6 +10,7 @@ All formats are plain text, so Git shows changes line by line. The extension dec
 | JSON with comments | `.jsonc` | As in JSON | Yes | `null` | Yes |
 | JSON Lines | `.jsonl` | One per line | Yes | `null` | No |
 | CSV, TSV | `.csv`, `.tsv` | One per row, below a header | No | Same as leaving it out | No |
+| Text | `.txt` | One per line | No | Not possible | No |
 | Markdown | `.md`, `.markdown` | One per file, from its YAML front matter | Yes | `null` | Yes |
 
 [Designing your data](../guides/design.md#formats) helps you choose.
@@ -28,6 +29,12 @@ YAML guesses types. An unquoted `no` becomes false, and `1.10` becomes the numbe
 - Every value is text, and your model turns it into a number, date or other type.
 - An empty cell counts as a field that was left out, so it gets its default.
 - A list or nested model doesn't fit in a cell. Use another format for those.
+
+### Text
+
+- Each line is one value, for a class with exactly one field. The field can have any type that fits on a line.
+- Empty lines and spaces around a value are ignored. There are no comments: a line that starts with `#` is a value too.
+- To [import](../guides/add.md#many-records-from-another-file) a text file into a class with more fields, say which one the lines are for, such as `--map value=url`.
 
 ### JSON with comments
 

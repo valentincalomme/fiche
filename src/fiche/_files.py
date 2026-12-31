@@ -25,6 +25,7 @@ SUFFIXES = (
     ".jsonl",
     ".csv",
     ".tsv",
+    ".txt",
     ".md",
     ".markdown",
 )
@@ -52,6 +53,9 @@ def parse(
 ) -> Iterator[tuple[str, Any]]:
     """Yield (position, raw record) pairs from a file's text.
 
+    `body` is the field for the text below the front matter of a Markdown file, or for the
+    lines of a text file.
+
     Unless `strict`, accept a field that is written twice, and use its last value. Also accept
     a CSV file that uses semicolons, which then has a single column.
     """
@@ -76,6 +80,12 @@ def parse(
                     yield f"line {number}", _load_json(line, strict)
                 except ValueError as error:
                     raise ValueError(f"line {number}: {error}") from error
+        return
+    if suffix == ".txt":
+        assert body is not None
+        for number, line in enumerate(text.split("\n"), start=1):
+            if line.strip():
+                yield f"line {number}", {body: line.strip()}
         return
     if suffix in (".md", ".markdown"):
         if at is not None:
@@ -183,6 +193,10 @@ def rewrite(
             for line, new in zip(lines, additions, strict=True)
         ]
         result = "".join(lines[i] + "\n" for i in order)
+    elif suffix == ".txt":
+        # A line is a whole record, so there is never anything to add to one
+        lines = [line for line in result.split("\n") if line.strip()]
+        result = "".join(lines[i] + "\n" for i in order)
     elif suffix in (".json", ".jsonc"):
         if suffix == ".jsonc" and _without_comments(result) != result:
             raise RewriteError("JSON with comments or trailing commas can only be read for now")
@@ -227,6 +241,8 @@ def edit(
             + "\n"
             for i in kept
         )
+    elif suffix == ".txt":
+        result = _edit_lines(result, records, old)
     elif suffix in (".json", ".jsonc"):
         if suffix == ".jsonc" and _without_comments(result) != result:
             raise RewriteError("JSON with comments or trailing commas can only be read for now")
@@ -259,7 +275,7 @@ def dump(
 ) -> str:
     """The text of a new file. Unless `many`, it holds a single record and not a list."""
     suffix = path.suffix.lower()
-    if suffix in (".csv", ".tsv", ".jsonl"):
+    if suffix in (".csv", ".tsv", ".jsonl", ".txt"):
         return append(path, "", at, records)
     if suffix in (".md", ".markdown"):
         if many:
@@ -296,6 +312,8 @@ def append(path: Path, text: str, at: str | None, records: Sequence[Mapping[str,
     elif suffix == ".jsonl":
         lines = "".join(json.dumps(_plain(r), ensure_ascii=False) + "\n" for r in records)
         result = _ended(result) + lines
+    elif suffix == ".txt":
+        result = _ended(result) + "".join(_line(r) for r in records)
     elif suffix in (".json", ".jsonc"):
         if suffix == ".jsonc" and _without_comments(result) != result:
             raise RewriteError("JSON with comments or trailing commas can only be read for now")
@@ -321,7 +339,7 @@ def append(path: Path, text: str, at: str | None, records: Sequence[Mapping[str,
 
 def holds_list(path: Path, text: str, at: str | None) -> bool:
     suffix = path.suffix.lower()
-    if suffix in (".csv", ".tsv", ".jsonl"):
+    if suffix in (".csv", ".tsv", ".jsonl", ".txt"):
         return True
     data = _load(suffix, _normal(text))
     return isinstance(data if at is None else data[at], list)
@@ -330,7 +348,7 @@ def holds_list(path: Path, text: str, at: str | None) -> bool:
 def other_entries(path: Path, text: str, at: str | None) -> list[str]:
     """What a file holds next to the entry with its records."""
     suffix = path.suffix.lower()
-    if at is None or suffix in (".csv", ".tsv", ".jsonl"):
+    if at is None or suffix in (".csv", ".tsv", ".jsonl", ".txt"):
         return []
     return [str(name) for name in _load(suffix, _normal(text)) if name != at]
 
@@ -463,6 +481,30 @@ def _cell(name: str, value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return "" if value is None else str(_plain(value))
+
+
+# Text
+
+
+def _edit_lines(text: str, records: Sequence[Any | None], old: Sequence[Any]) -> str:
+    pairs = iter(zip(old, records, strict=True))
+    result = ""
+    for line in _ended(text).split("\n")[:-1]:
+        before, record = next(pairs) if line.strip() else (None, None)
+        if record == before:
+            result += line + "\n"
+        elif record is not None:
+            result += _line(record)
+    return result
+
+
+def _line(record: Mapping[str, Any]) -> str:
+    for name, value in record.items():
+        text = "" if isinstance(value, (list, dict)) else _cell(name, value)
+        if not text or text != text.strip() or len(text.splitlines()) > 1:
+            raise RewriteError(f"{name}: {value!r} doesn't fit on a line of a text file")
+        return text + "\n"
+    raise RewriteError("a record without a value doesn't fit in a text file")
 
 
 # JSON

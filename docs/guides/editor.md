@@ -16,7 +16,7 @@ Run it from the folder that you open in VS Code. Your editor then suggests field
 | JSON | Nothing |
 | YAML | The [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) by Red Hat |
 | TOML | The [Tombi extension](https://marketplace.visualstudio.com/items?itemName=tombi-toml.tombi) |
-| CSV, TSV, JSONL, Markdown | Not supported |
+| CSV, TSV, JSONL, text, Markdown | Not supported |
 
 ## What it writes
 

@@ -320,7 +320,7 @@ def _planned(store: Store, entries: Entries, raws: Mapping[Place, Any]) -> dict[
                         raise MoveError(f"{path.as_posix()} also holds {', '.join(others)}")
                     planned[path] = None
                     continue
-                text = edit(path, text, collection.at, collection.body, records)
+                text = edit(path, text, collection.at, collection._text_field(path), records)
                 planned[path] = _sorted(collection, path, text)
             except (ValueError, csv.Error, yaml.YAMLError) as error:
                 raise MoveError(
