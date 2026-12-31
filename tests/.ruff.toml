@@ -1,0 +1,40 @@
+# Added to the settings for all code
+extend = "../.config/ruff.toml"
+
+[lint]
+ignore = [
+    # Nothing here gets input from others, and pytest needs assert
+    "S",
+
+    # Some private functions are tested directly
+    "import-private-name",
+    "private-member-access",
+
+    # Classes group the tests about one subject, so most tests don't use `self`
+    "unused-self",
+
+    # In an assert, the expected value says more than a name for it, or than `not`
+    "compare-to-empty-string",
+    "magic-value-comparison",
+
+    # These fixtures protect tests that don't know they need it
+    "pytest-fixture-autouse",
+
+    # pytest fills these in by name, so nobody has to remember their order
+    "too-many-parameters",
+    "too-many-positional-parameters",
+
+    # The name of a test says what it checks
+    "undocumented-public-class",
+    "undocumented-public-function",
+    "undocumented-public-method",
+    "undocumented-public-module",
+
+    # Fixtures and stand-ins have parameters that a test doesn't always need
+    "unused-function-parameter",
+    "unused-lambda-parameter",
+]
+
+[lint.per-file-ignores]
+# Also a script, which goes on with the next page after any error and prints it
+"docs.py" = ["catch-exception-or-base-exception", "print"]

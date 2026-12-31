@@ -4,6 +4,7 @@ from typing import Annotated, Any
 
 import pytest
 from pydantic import BaseModel, HttpUrl, create_model
+from typing_extensions import TypeAliasType
 
 from fiche import Collection, Key, Ref, Store, Unique, content_hash, slug
 
@@ -24,7 +25,8 @@ def test_key_from_the_model(tmp_path: Path) -> None:
     skills = Collection(Skill, "*.yaml", root=tmp_path)
     assert (skills.key, skills.generate) == ("id", slug("name"))
     (problem,) = skills.check()
-    assert problem.fixable and problem.message == "id: missing"
+    assert problem.fixable
+    assert problem.message == "id: missing"
     (tmp_path / "a.yaml").write_text("- {id: git, name: Python}\n- {id: git, name: Git}\n")
     assert "id: 'git' is already used" in str(skills.check()[0])
 
@@ -52,7 +54,8 @@ def test_links_and_sqlite_use_the_model(tmp_path: Path) -> None:
     database = sqlite3.connect(tmp_path / "data.db")
     (sql,) = database.execute("SELECT sql FROM sqlite_master WHERE name = 'links'").fetchone()
     database.close()
-    assert 'UNIQUE ("title")' in sql and 'UNIQUE ("url")' in sql
+    assert 'UNIQUE ("title")' in sql
+    assert 'UNIQUE ("url")' in sql
     assert 'REFERENCES "skills" ("id")' in sql
 
 
@@ -102,4 +105,21 @@ def test_one_key() -> None:
     with pytest.raises(TypeError, match="M has more than one Key: a, b"):
         Collection(create_model("M", a=Annotated[str, Key()], b=Annotated[str, Key()]), "*")
     with pytest.raises(TypeError, match="takes a generator"):
-        Key("name")  # ty: ignore[invalid-argument-type]
+        # The mistake is the point
+        # ty: ignore[invalid-argument-type]
+        Key("name")
+
+
+def test_generators_need_a_key_and_a_field() -> None:
+    with pytest.raises(TypeError, match="generate needs a key"):
+        Collection(create_model("M", a=str), "*", generate=slug("a"))
+    with pytest.raises(TypeError, match="name at least one field"):
+        slug()
+
+
+def test_a_named_type_can_hold_a_marker() -> None:
+    """The same as `type Id = Annotated[str, Key()]`, which Python 3.11 can't read."""
+    # `type` can't be used here, and only that makes ty happy
+    # ty: ignore[invalid-type-alias-type]
+    name: Any = TypeAliasType("Id", Annotated[str, Key()])
+    assert Collection(create_model("M", id=(name, ...)), "*").key == "id"

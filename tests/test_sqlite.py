@@ -1,6 +1,7 @@
 import sqlite3
 from contextlib import closing
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -94,3 +95,49 @@ def test_other_files_are_not_replaced(tmp_path: Path) -> None:
         with pytest.raises(SqliteError):
             data.to_sqlite(tmp_path / name)
         assert (tmp_path / name).read_bytes() == before
+
+
+class Tree(BaseModel):
+    name: str | int
+    parts: list["Tree"] = []
+
+
+def test_a_model_that_contains_itself(tmp_path: Path) -> None:
+    (tmp_path / "a.yaml").write_text("- {name: oak, parts: [{name: 1}]}\n")
+    store = Store(trees=Collection(Tree, "a.yaml", root=tmp_path))
+    store.load().to_sqlite(tmp_path / "a.db")
+    ((name, parts),) = query(tmp_path / "a.db", "SELECT * FROM trees")
+    assert name == "oak"
+    assert '"name": 1' in parts
+
+
+class Size(BaseModel):
+    size: Decimal
+
+
+class Shoe(BaseModel):
+    size: Annotated[Decimal, Ref("sizes")]
+
+
+class TestDataThatDoesNotFit:
+    def test_a_number_that_is_too_large(self, tmp_path: Path) -> None:
+        (tmp_path / "skills.yaml").write_text(
+            "- id: x\n  started: 2026-01-02\n  size: 1" + "0" * 30
+        )
+        store = Store(
+            projects=Collection(Project, "skills.yaml", root=tmp_path, key="id"),
+            skills=Collection(Skill, "skills.yaml", root=tmp_path, key="id"),
+        )
+        with pytest.raises(SqliteError, match="can't write the database"):
+            store.load().to_sqlite(tmp_path / "a.db")
+        assert not (tmp_path / "a.db").exists()
+
+    def test_equal_keys_that_are_written_in_two_ways(self, tmp_path: Path) -> None:
+        (tmp_path / "sizes.yaml").write_text('- size: "40.0"\n')
+        (tmp_path / "shoes.yaml").write_text('- size: "40"\n')
+        store = Store(
+            sizes=Collection(Size, "sizes.yaml", root=tmp_path, key="size"),
+            shoes=Collection(Shoe, "shoes.yaml", root=tmp_path),
+        )
+        with pytest.raises(SqliteError, match="shoes refers to a missing row in sizes"):
+            store.load().to_sqlite(tmp_path / "a.db")

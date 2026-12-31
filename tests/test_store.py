@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 from pydantic import BaseModel, HttpUrl
@@ -163,3 +163,27 @@ def test_a_new_suggestion_is_not_a_new_problem(tmp_path: Path) -> None:
     )
     new = ({"id": "python"}, Source(Path("new"), ""))
     assert plan_add(store, "skills", [new], typed=True).changes
+
+
+def test_a_collection_of_another_store_is_not_in_the_data(tmp_path: Path) -> None:
+    data = make(tmp_path, projects="[{id: a}]").load()
+    with pytest.raises(KeyError, match="not in the store"):
+        data[Collection(Project, "projects.yaml", root=tmp_path)]
+
+
+class Part(BaseModel):
+    skill: Annotated[str | None, Ref("skills")] = None
+    parts: list["Part"] = []
+    more: Any = None
+
+
+def test_links_in_a_model_that_contains_itself(tmp_path: Path) -> None:
+    (tmp_path / "skills.yaml").write_text("- id: a\n")
+    (tmp_path / "parts.yaml").write_text(
+        "- skill: a\n  more: {skill: x}\n  parts:\n    - skill:\n    - skill: b\n"
+    )
+    store = Store(
+        skills=Collection(Skill, "skills.yaml", root=tmp_path, key="id"),
+        parts=Collection(Part, "parts.yaml", root=tmp_path),
+    )
+    assert messages(store) == ["parts.yaml, record 1, parts.1.skill: 'b' is not in skills"]

@@ -22,11 +22,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 ROOT = Path(__file__).parent.parent
 PAGES = sorted((ROOT / "docs").rglob("*.md"))
@@ -70,7 +72,9 @@ def run_page(page: Path) -> str:
                     raise ValueError(f"line {line}: {title.group(1)} should be in tests/usage")
                 shutil.copyfile(ROOT / source.group(1), path)
             elif language == "console":
-                output = "".join(_run(c) for c in re.findall(r"^\$ .*(?:\\\n.*)*", code, re.M))
+                output = "".join(
+                    _run(c) for c in re.findall(r"^\$ .*(?:\\\n.*)*", code, re.MULTILINE)
+                )
                 shown = re.sub(r"^(?=.)", indent, output, flags=re.MULTILINE)
                 return f"{indent}``` {language}{options}\n{shown}{indent}```"
             elif language == "pycon":

@@ -1,0 +1,20 @@
+# Added to the settings of tests/. The documentation shows these files, so they are short.
+extend = "../.ruff.toml"
+
+[lint]
+extend-ignore = [
+    # Each folder is a small project of its own, and not a package
+    "implicit-namespace-package",
+
+    # The page around it says what it is for
+    "missing-return-annotation-for-public-function",
+    "unannotated-parameter",
+
+    # Pydantic copies the default for each record
+    "mutable-class-default",
+
+    # Good enough for a list of dates on one computer
+    "call-date-today",
+
+    "print",
+]

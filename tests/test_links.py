@@ -1,10 +1,11 @@
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator
 
-from fiche import Collection, Ref, Store
+from fiche import Collection, Key, Record, Ref, Store
 from fiche.__main__ import main
 from fiche._files import dump, edit, parse
 from fiche._fix import write
@@ -252,4 +253,98 @@ def test_commands_ask_first(
 
 def test_on_delete_is_checked() -> None:
     with pytest.raises(ValueError, match="on_delete"):
-        Ref("projects", on_delete="casade")  # ty: ignore[invalid-argument-type]
+        # The mistake is the point
+        # ty: ignore[invalid-argument-type]
+        Ref("projects", on_delete="casade")
+
+
+class TestFilesNamedAfterARecord:
+    def test_a_pattern_for_new_records_names_the_file(self, tmp_path: Path) -> None:
+        class Page(
+            Record,
+            name="pages",
+            files="**/*.toml",
+            root=tmp_path,
+            new_records="{folder}/page-{id}.toml",
+        ):
+            id: Annotated[str, Key()]
+            folder: str
+
+        (tmp_path / "x").mkdir()
+        (tmp_path / "x" / "page-a.toml").write_text('id = "a"\nfolder = "x"\n')
+        write(plan_rename(Store(Page), "pages", "a", "b").changes)
+        assert (tmp_path / "x" / "page-b.toml").read_text() == 'id = "b"\nfolder = "x"\n'
+        assert not (tmp_path / "x" / "page-a.toml").exists()
+
+    def test_another_name_stays(self, store: Store, tmp_path: Path) -> None:
+        (tmp_path / "people" / "third.toml").write_text('id = "cid"\n')
+        write(plan_rename(store, "people", "cid", "cy").changes)
+        assert (tmp_path / "people" / "third.toml").read_text() == 'id = "cy"\n'
+
+    def test_a_name_that_is_taken_is_refused(self, store: Store, tmp_path: Path) -> None:
+        (tmp_path / "people" / "cid.toml").write_text('id = "dee"\n')
+        with pytest.raises(MoveError, match=r"cid\.toml already exists"):
+            plan_rename(store, "people", "bob", "cid")
+
+
+class TestDataThatIsTooHardToChange:
+    @pytest.mark.parametrize(
+        ("kind", "raw"),
+        [
+            pytest.param(list[str], "a b", id="a list written as one text"),
+            pytest.param(dict[str, list[str]], "a b", id="a table written as one text"),
+            pytest.param(list[str], "[A, B]", id="items written in another way"),
+        ],
+    )
+    def test_nothing_happens_if_a_link_is_not_written_as_expected(
+        self, tmp_path: Path, kind: Any, raw: str
+    ) -> None:
+        def read(value: Any) -> Any:
+            words = value.split() if isinstance(value, str) else [v.lower() for v in value]
+            return words if kind == list[str] else {"all": words}
+
+        linked: Any = (
+            Annotated[list[str], Ref("tags")]
+            if kind == list[str]
+            else dict[str, Annotated[list[str], Ref("tags")]]
+        )
+
+        class Tag(Record, name="tags", files="tags.yaml", root=tmp_path):
+            id: Annotated[str, Key()]
+
+        class Item(Record, name="items", files="items.yaml", root=tmp_path):
+            tags: Annotated[linked, BeforeValidator(read)]
+
+        (tmp_path / "tags.yaml").write_text("- id: a\n- id: b\n")
+        (tmp_path / "items.yaml").write_text(f"- tags: {raw}\n")
+        with pytest.raises(MoveError, match="nothing was changed"):
+            plan_rename(Store(Tag, Item), "tags", "a", "c")
+
+    def test_a_file_with_something_else_is_not_removed(self, tmp_path: Path) -> None:
+        (tmp_path / "me.yaml").write_text("version: 1\nperson:\n  id: ann\n")
+        people = Collection(Person, "me.yaml", root=tmp_path, key="id", at="person")
+        with pytest.raises(MoveError, match="also holds version"):
+            plan_delete(Store(people=people), "people", ["ann"])
+
+    def test_a_format_that_can_not_be_edited_is_named(self, tmp_path: Path) -> None:
+        (tmp_path / "people.jsonc").write_text('[{"id": "ann"}] // all\n')
+        people = Collection(Person, "people.jsonc", root=tmp_path, key="id")
+        with pytest.raises(MoveError, match="can't be changed automatically: JSON with comments"):
+            plan_delete(Store(people=people), "people", ["ann"])
+
+
+def test_a_date_as_a_key_stays_a_date(tmp_path: Path) -> None:
+    class Day(BaseModel):
+        day: date
+
+    (tmp_path / "days.yaml").write_text("- day: 2026-01-02\n")
+    days = Collection(Day, "days.yaml", root=tmp_path, key="day")
+    write(plan_rename(Store(days=days), "days", "2026-01-02", "2026-01-03").changes)
+    assert (tmp_path / "days.yaml").read_text() == "- day: 2026-01-03\n"
+
+
+def test_records_without_a_key_can_not_be_found(tmp_path: Path) -> None:
+    (tmp_path / "people.yaml").write_text("- id: ann\n")
+    store = Store(people=Collection(Person, "people.yaml", root=tmp_path))
+    with pytest.raises(MoveError, match="people has no key"):
+        plan_delete(store, "people", ["ann"])
