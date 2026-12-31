@@ -36,6 +36,7 @@ class Source:
 
     path: Path
     position: str  # "line 3" or "record 2"
+    line: int | None = None  # where the record starts, if the format makes that known
 
     @property
     def place(self) -> tuple[Path, str]:
@@ -54,11 +55,24 @@ class Problem:
     message: str
     fixable: bool = False  # by `check --fix`
     hint: str = ""  # apart from the message, since it depends on the other records
+    line: int | None = None  # None for the whole file, or if the format doesn't make it known
+
+    @property
+    def _place(self) -> str:
+        """The place in the file in words, with its line: "record 2 (line 7)"."""
+        if self.line is None or self.where == f"line {self.line}":
+            return self.where
+        return f"{self.where} (line {self.line})"
 
     def __str__(self) -> str:
-        text = ": ".join(p for p in (self.path.as_posix(), self.where, self.message) if p)
+        text = ": ".join(p for p in (self.path.as_posix(), self._place, self.message) if p)
         text += f", {self.hint}" if self.hint else ""
         return f"{text} (fixable)" if self.fixable else text
+
+
+def problem_at(source: Source, message: str, *, fixable: bool = False) -> Problem:
+    """A problem with the record from this source."""
+    return Problem(source.path, source.position, message, fixable, line=source.line)
 
 
 class CollectionError(ValueError):
@@ -252,11 +266,11 @@ class Collection(Generic[M]):
                 if text is None:
                     text = read_text(path)
                 body = self._text_field(path)
-                raw_records = list(parse(path, text, self.at, body, strict=self._strict))
+                found = list(parse(path, text, self.at, body, strict=self._strict))
             except (ValueError, OSError, csv.Error, yaml.YAMLError) as error:
                 problems.append(Problem(path, "", str(error)))
                 continue
-            entries += [self._entry(raw, Source(path, where)) for where, raw in raw_records]
+            entries += [self._entry(f.raw, Source(path, f.position, f.line)) for f in found]
 
         if self.generate is not None and self.key is not None:
             taken = {freeze(e.value(self.model, self.key)) for e in entries}
@@ -265,7 +279,7 @@ class Collection(Generic[M]):
         for entry in entries:
             source = entry.source
             problems.extend(
-                Problem(*source.place, message, fixable=bool(entry.generated))
+                problem_at(source, message, fixable=bool(entry.generated))
                 for message in entry.errors
             )
             if entry.record is None:
@@ -273,7 +287,7 @@ class Collection(Generic[M]):
             for what, identity in self._identities(entry.record):
                 first = seen.setdefault((what, identity), source)
                 if first is not source:
-                    problems.append(Problem(*source.place, f"{what} is already used in {first}"))
+                    problems.append(problem_at(source, f"{what} is already used in {first}"))
 
         problems.sort(key=lambda p: p.path)  # one file's problems together
         return entries, problems
@@ -321,7 +335,7 @@ class Collection(Generic[M]):
                 missing = self._missing_defaults(entry, everything=self.populate_defaults)
                 if missing:
                     message = f"{', '.join(missing)}: default not written out"
-                    problems.append(Problem(*entry.source.place, message, True))
+                    problems.append(problem_at(entry.source, message, fixable=True))
         return problems
 
     def _order(self, records: Sequence[M]) -> list[int]:

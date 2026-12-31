@@ -10,7 +10,7 @@ import tomllib
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -33,6 +33,14 @@ SUFFIXES = (
 Additions = Sequence[Mapping[str, Any]]
 
 
+class Found(NamedTuple):
+    """A raw record in a file, and where it starts."""
+
+    position: str  # "line 3" or "record 2"
+    line: int | None  # only for formats whose parser tells it
+    raw: Any
+
+
 class RewriteError(ValueError):
     """The file can't be rewritten safely, so it is left alone."""
 
@@ -50,8 +58,8 @@ def read_text(path: Path) -> str:
 
 def parse(
     path: Path, text: str, at: str | None, body: str | None, *, strict: bool = True
-) -> Iterator[tuple[str, Any]]:
-    """Yield (position, raw record) pairs from a file's text.
+) -> Iterator[Found]:
+    """Yield every raw record in a file's text, with its place.
 
     `body` is the field for the text below the front matter of a Markdown file, or for the
     lines of a text file.
@@ -71,13 +79,14 @@ def parse(
             if len(cells) > len(header):
                 raise ValueError(f"line {number} has more cells than the header")
             # CSV can't tell empty from missing, so model defaults apply to both.
-            yield f"line {number}", {k: v for k, v in zip(header, cells, strict=False) if v}
+            fields = {k: v for k, v in zip(header, cells, strict=False) if v}
+            yield Found(f"line {number}", number, fields)
         return
     if suffix == ".jsonl":
         for number, line in enumerate(text.split("\n"), start=1):
             if line.strip():
                 try:
-                    yield f"line {number}", _load_json(line, strict)
+                    yield Found(f"line {number}", number, _load_json(line, strict))
                 except ValueError as error:
                     raise ValueError(f"line {number}: {error}") from error
         return
@@ -85,14 +94,14 @@ def parse(
         assert body is not None
         for number, line in enumerate(text.split("\n"), start=1):
             if line.strip():
-                yield f"line {number}", {body: line.strip()}
+                yield Found(f"line {number}", number, {body: line.strip()})
         return
     if suffix in (".md", ".markdown"):
         if at is not None:
             raise ValueError("at= doesn't apply to Markdown files")
         start, end, content = _front_matter(text)
         # The empty lines make the line numbers in errors right.
-        fields = _load_yaml("\n" * text.count("\n", 0, start) + text[start:end], strict)
+        fields, _ = _load_yaml("\n" * text.count("\n", 0, start) + text[start:end], strict)
         if fields is None:
             fields = {}
         if not isinstance(fields, dict):
@@ -101,19 +110,24 @@ def parse(
             if body in fields:
                 raise ValueError(f"{body!r} is in the front matter, but holds the text below it")
             fields[body] = content
-        yield "front matter", fields
+        yield Found("front matter", None, fields)
         return
 
-    data = _load(suffix, text, strict)
+    root = None
+    if suffix in (".yaml", ".yml"):
+        data, root = _load_yaml(text, strict)
+    else:
+        data = _load(suffix, text, strict)
     if at is not None:
         if not isinstance(data, dict) or at not in data:
             raise ValueError(f"no top-level entry {at!r}")
         data = data[at]
+    lines = [node.start_mark.line + 1 for node in _record_nodes(root, at)[1]] if root else None
     if isinstance(data, list):
         for number, item in enumerate(data, start=1):
-            yield f"record {number}", item
+            yield Found(f"record {number}", lines[number - 1] if lines else None, item)
     elif isinstance(data, dict):
-        yield "record 1", data
+        yield Found("record 1", lines[0] if lines else None, data)
     else:
         # Every problem with a file is a ValueError
         # ruff: ignore[type-check-without-type-error]
@@ -126,7 +140,7 @@ def _load(suffix: str, text: str, strict: bool = True) -> Any:
     if suffix == ".jsonc":
         return _load_json(_without_comments(text), strict)
     if suffix in (".yaml", ".yml"):
-        return _load_yaml(text, strict)
+        return _load_yaml(text, strict)[0]
     if suffix == ".toml":
         return tomllib.loads(text)
     raise ValueError(f"unsupported file type {suffix!r}, use one of {', '.join(SUFFIXES)}")
@@ -164,10 +178,15 @@ class _StrictLoader(yaml.SafeLoader):
         return node
 
 
-def _load_yaml(text: str, strict: bool) -> Any:
-    # Both loaders are safe ones
-    # ruff: ignore[unsafe-yaml-load]
-    return yaml.load(text, Loader=_StrictLoader if strict else yaml.SafeLoader)
+def _load_yaml(text: str, strict: bool) -> tuple[Any, yaml.Node | None]:
+    """The data, and the node it was made from, which knows the lines."""
+    # These are the steps of yaml.load(), which would need a second pass to find the lines.
+    loader = (_StrictLoader if strict else yaml.SafeLoader)(text)
+    try:
+        root = loader.get_single_node()
+        return (None if root is None else loader.construct_document(root)), root
+    finally:
+        loader.dispose()
 
 
 def rewrite(
@@ -226,7 +245,7 @@ def edit(
     `records` has the new raw record for each one in the file, or None to remove it. Fields
     can't be added. The caller must check the result by parsing it.
     """
-    old = [raw for _, raw in parse(path, text, at, body)]
+    old = [found.raw for found in parse(path, text, at, body)]
     kept = [i for i, record in enumerate(records) if record is not None]
     mark = "\ufeff" if text.startswith("\ufeff") else ""
     windows = "\r\n" in text
@@ -574,9 +593,13 @@ def _front_matter(text: str) -> tuple[int, int, str]:
 
 def _yaml_records(text: str, at: str | None) -> tuple[Any, list[Any]]:
     """The node that holds the records, and a node for each."""
-    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    return _record_nodes(yaml.compose(text, Loader=yaml.SafeLoader), at)
+
+
+def _record_nodes(root: Any, at: str | None) -> tuple[Any, list[Any]]:
     if at is not None and isinstance(root, yaml.MappingNode):
-        root = next(value for key, value in root.value if key.value == at)
+        # From the end, because fields that are merged in with "<<" are put before the own ones
+        root = next(value for key, value in reversed(root.value) if key.value == at)
     return root, root.value if isinstance(root, yaml.SequenceNode) else [root]
 
 

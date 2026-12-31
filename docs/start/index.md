@@ -36,7 +36,7 @@ The class says what a record looks like. A `Record` is a [Pydantic](https://docs
 
 ``` console
 $ fiche check
-links.yaml: record 2: url: Input should be a valid URL, relative URL without a base
+links.yaml: record 2 (line 4): url: Input should be a valid URL, relative URL without a base
 ```
 
 The second link has no `https://`. Correct it, and the check is silent:

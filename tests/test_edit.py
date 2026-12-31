@@ -14,7 +14,7 @@ def changed(name: str, text: str, *records: Any, at: str | None = None) -> str:
     """The text after changing its records to these, which is checked by reading it again."""
     path = Path(name)
     result = edit(path, text, at, None, records)
-    assert [raw for _, raw in parse(path, result, at, None)] == [r for r in records if r]
+    assert [raw for *_, raw in parse(path, result, at, None)] == [r for r in records if r]
     return result
 
 
@@ -44,7 +44,44 @@ class TestReading:
             list(parse(Path(name), text, at, "body"))
 
     def test_empty_lines_in_csv_are_skipped(self) -> None:
-        assert list(parse(Path("a.csv"), "id\n\n1\n", None, None)) == [("line 3", {"id": "1"})]
+        assert list(parse(Path("a.csv"), "id\n\n1\n", None, None)) == [("line 3", 3, {"id": "1"})]
+
+
+class TestLines:
+    """In a long file, "record 40" would mean counting."""
+
+    @pytest.mark.parametrize(
+        ("text", "at", "lines"),
+        [
+            pytest.param("# Mine\n\n- a: 1\n  b: 2\n\n# Two\n- a: 3\n", None, [3, 7], id="list"),
+            pytest.param("x: 1\nitems:\n  - a: 1\n  - a: 2\n", "items", [3, 4], id="list in at"),
+            pytest.param("# Mine\na: 1\n", None, [2], id="one record"),
+            pytest.param("items:\n  a: 1\n", "items", [2], id="one record in at"),
+            pytest.param("[{a: 1}, {a: 2},\n {a: 3}]\n", None, [1, 1, 2], id="in brackets"),
+            pytest.param("\ufeff- a: 1\r\n- a: 2\r\n", None, [1, 2], id="Windows line endings"),
+            pytest.param("- &x\n  a: 1\n- <<: *x\n  b: 2\n", None, [1, 3], id="merged"),
+            pytest.param("- &x {a: 1}\n- *x\n", None, [1, 1], id="an alias has its anchor's line"),
+            pytest.param(
+                "base: &x\n  items:\n    - a: 1\n<<: *x\n", "items", [3], id="at is merged in"
+            ),
+            pytest.param(
+                "base: &x\n  items: []\n<<: *x\nitems:\n  - a: 1\n",
+                "items",
+                [5],
+                id="at replaces what is merged in",
+            ),
+        ],
+    )
+    def test_yaml_records_know_where_they_start(
+        self, text: str, at: str | None, lines: list[int]
+    ) -> None:
+        assert [found.line for found in parse(Path("a.yaml"), text, at, None)] == lines
+
+    @pytest.mark.parametrize(
+        ("name", "text"), [("a.json", "\n[{}]"), ("a.toml", "a = 1"), ("a.md", "---\na: 1\n---\n")]
+    )
+    def test_formats_that_do_not_tell_have_none(self, name: str, text: str) -> None:
+        assert [found.line for found in parse(Path(name), text, None, None)] == [None]
 
 
 class TestAddingFields:

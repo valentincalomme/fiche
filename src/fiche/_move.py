@@ -13,7 +13,16 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from fiche._collection import Collection, Problem, Source, _Entry, by_file, file_name, freeze
+from fiche._collection import (
+    Collection,
+    Problem,
+    Source,
+    _Entry,
+    by_file,
+    file_name,
+    freeze,
+    problem_at,
+)
 from fiche._files import (
     SUFFIXES,
     append,
@@ -82,14 +91,14 @@ def plan_import(
     known = {file_name(model, f) for f in model.model_fields}
     ignored: dict[str, None] = {}
     raws = []
-    for where, theirs in found:
+    for where, line, theirs in found:
         ours = theirs
         if isinstance(theirs, dict):
             ours = {names.get(k, k): v for k, v in theirs.items() if names.get(k, k)}
             if model.model_config.get("extra", "ignore") == "ignore":
                 ignored |= dict.fromkeys(k for k in ours if k not in known)
                 ours = {k: v for k, v in ours.items() if k in known}
-        raws.append((ours, Source(path, where)))
+        raws.append((ours, Source(path, where, line)))
     typed = path.suffix.lower() not in (".csv", ".tsv", ".txt")
     addition = plan_add(store, name, raws, typed=typed, skip_duplicates=skip_duplicates, file=file)
     return replace(addition, ignored=tuple(ignored))
@@ -120,7 +129,7 @@ def plan_add(
         entries = [
             collection._with_key(e, collection.generate, collection.key, taken) for e in entries
         ]
-    problems = [Problem(*e.source.place, m) for e in entries if e.record is None for m in e.errors]
+    problems = [problem_at(e.source, m) for e in entries if e.record is None for m in e.errors]
 
     seen: dict[Hashable, Source] = {}
     for entry in existing:
@@ -140,7 +149,7 @@ def plan_add(
             skipped += 1
         else:
             message = f"{first[0]} is already used in {seen[first]}"
-            problems.append(Problem(*entry.source.place, message))
+            problems.append(problem_at(entry.source, message))
     _refuse(problems, "nothing was added")
 
     added = []
@@ -186,7 +195,7 @@ def _with_added(
 
 def _sorted(collection: Collection[Any], path: Path, text: str) -> str:
     """A file's text with its records in the order that the collection asks for, if any."""
-    raws = [raw for _, raw in parse(path, text, collection.at, collection._text_field(path))]
+    raws = [found.raw for found in parse(path, text, collection.at, collection._text_field(path))]
     models = [collection._entry(raw, Source(path, "")).record for raw in raws]
     order = collection._order([m for m in models if m is not None])
     if None in models or order == sorted(order):

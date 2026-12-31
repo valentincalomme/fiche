@@ -51,12 +51,12 @@ fiche has no command for this. Replace the name in your files with your editor, 
 
 ``` console
 $ fiche check --store links.py
-data/links/python.yaml: record 1: topic: Field required
-data/links/python.yaml: record 1: category: Extra inputs are not permitted
-data/links/python.yaml: record 2: topic: Field required
-data/links/python.yaml: record 2: category: Extra inputs are not permitted
-data/links/web.yaml: record 1: topic: Field required
-data/links/web.yaml: record 1: category: Extra inputs are not permitted
+data/links/python.yaml: record 1 (line 1): topic: Field required
+data/links/python.yaml: record 1 (line 1): category: Extra inputs are not permitted
+data/links/python.yaml: record 2 (line 6): topic: Field required
+data/links/python.yaml: record 2 (line 6): category: Extra inputs are not permitted
+data/links/web.yaml: record 1 (line 1): topic: Field required
+data/links/web.yaml: record 1 (line 1): category: Extra inputs are not permitted
 $ perl -pi -e 's/^( *)category:/$1topic:/' data/links/*.yaml
 $ fiche check --store links.py
 ```
@@ -77,7 +77,7 @@ Replacing `str` with a `Literal` finds every spelling that you didn't intend:
 
 ``` console
 $ fiche check --store links.py
-data/links/web.yaml: record 1: topic: Input should be 'python' or 'websites'
+data/links/web.yaml: record 1 (line 1): topic: Input should be 'python' or 'websites'
 ```
 
 ## Pitfalls

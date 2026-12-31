@@ -107,7 +107,7 @@ $ git checkout -q .
 
 ``` console
 $ fiche check
-data/projects/personal.yaml: record 1: skills.1: 'markdown' is not in skills
+data/projects/personal.yaml: record 1 (line 1): skills.1: 'markdown' is not in skills
 $ fiche prune --yes
 change projects recipe-site (data/projects/personal.yaml): skills.1 refers to markdown
 changed data/projects/personal.yaml

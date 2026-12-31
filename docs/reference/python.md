@@ -85,7 +85,7 @@ A `list` of your model's instances.
 
 ## `Source`
 
-Where a record was read from: `path`, and `position` such as `"line 3"` or `"record 2"`.
+Where a record was read from: `path`, and `position` such as `"line 3"` or `"record 2"`. `line` is the number of the line where the record starts, or `None` in JSON, TOML and Markdown files.
 
 ## `Key`
 
@@ -157,6 +157,7 @@ Requires a text to have these headings. See [Markdown files](../guides/markdown.
 | --- | --- |
 | `path` | The file |
 | `where` | `"line 3"`, `"record 2"`, or `""` for the whole file |
+| `line` | The number of the line where the record starts. `None` for the whole file, and in JSON, TOML and Markdown files. |
 | `message` | What is wrong |
 | `fixable` | Whether `check --fix` can solve it |
 | `hint` | For a broken link, the closest ID as a question, or `""` |

@@ -26,7 +26,7 @@ Values are compared across every file of the class:
 
 ``` console
 $ fiche check
-data/links/python.yaml: record 1: url: 'https://docs.pydantic.dev/' is already used in data/links/more.yaml, record 1
+data/links/python.yaml: record 1 (line 1): url: 'https://docs.pydantic.dev/' is already used in data/links/more.yaml, record 1
 $ rm data/links/more.yaml
 ```
 
@@ -50,7 +50,7 @@ A missing ID is a problem until it's written down. `check --fix` does that:
 
 ``` console
 $ fiche check
-data/projects/new.yaml: record 1: id: missing (fixable)
+data/projects/new.yaml: record 1 (line 1): id: missing (fixable)
 $ fiche check --fix
 changed data/projects/new.yaml
 $ head -n 2 data/projects/new.yaml

@@ -48,8 +48,8 @@ There are two mistakes in this file. Ask `fiche` to find them:
 
 ``` console
 $ fiche check
-data/projects.yaml: record 1: status: Input should be 'planned', 'active' or 'finished'
-data/projects.yaml: record 2: status: Field required
+data/projects.yaml: record 1 (line 1): status: Input should be 'planned', 'active' or 'finished'
+data/projects.yaml: record 2 (line 5): status: Field required
 ```
 
 Every problem is listed at once, with its place. Correct both:
@@ -127,7 +127,7 @@ A mistake is refused, and nothing is written:
 ``` console
 $ fiche add projects name="Bird log" status=planned started=2026-12-01 skills=pyhton
 nothing was added:
-  data/projects.yaml: record 1: skills.0: 'pyhton' is not in skills, did you mean 'python'?
+  data/projects.yaml: record 1 (line 1): skills.0: 'pyhton' is not in skills, did you mean 'python'?
 ```
 
 ## 7. Commit with a message about the data
@@ -194,9 +194,9 @@ $ perl -pi -e 's/finished/done/' data/projects.yaml
 $ python -m zensical build --clean > build.log 2>&1 || echo "The build failed"
 The build failed
 $ grep "record 3" build.log
-  data/projects.yaml: record 3: status: Input should be 'planned', 'active' or 'finished'
+  data/projects.yaml: record 3 (line 10): status: Input should be 'planned', 'active' or 'finished'
 $ fiche check
-data/projects.yaml: record 3: status: Input should be 'planned', 'active' or 'finished'
+data/projects.yaml: record 3 (line 10): status: Input should be 'planned', 'active' or 'finished'
 $ git checkout -q data/projects.yaml
 ```
 
