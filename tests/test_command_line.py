@@ -75,6 +75,7 @@ class TestWrongCalls:
         [
             (["add", "people"], "no collection called people, only skills, projects"),
             (["check", "--dry-run"], "--dry-run goes with --fix"),
+            (["check", "skils.yaml"], "no file called skils.yaml"),
             (["check", "--store", "nothing.py"], "nothing.py is not a Python file"),
         ],
     )
@@ -103,6 +104,51 @@ class TestWrongCalls:
         with pytest.raises(SystemExit):
             main(["check"])
         assert message in capsys.readouterr().err
+
+
+class TestCheckOneFile:
+    """What an editor runs when you save a file."""
+
+    @pytest.fixture(autouse=True)
+    def untidy(self, site: Path) -> None:
+        """Three files that need a change: one to sort, and two without an ID."""
+        for name in ("c", "d"):
+            text = f"- name: {name.upper()}\n  skills: [git]\n"
+            (site / "projects" / f"{name}.yaml").write_text(text)
+
+    def test_leaves_other_files_as_they_are(
+        self, site: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        others = {p: p.read_text() for p in (site / "skills.yaml", site / "projects" / "d.yaml")}
+        assert main(["check", "--fix", "projects/c.yaml"]) == 0
+        assert capsys.readouterr().out == "changed projects/c.yaml\n1 file, 1 record, no problems\n"
+        assert (site / "projects" / "c.yaml").read_text().startswith("- id: c\n")
+        assert {p: p.read_text() for p in others} == others
+
+    def test_a_new_id_differs_from_those_in_other_files(self, site: Path) -> None:
+        (site / "projects" / "c.yaml").write_text("- name: A\n  skills: [git]\n")
+        assert main(["check", "--fix", str(site / "projects" / "c.yaml")]) == 0
+        assert (site / "projects" / "c.yaml").read_text().startswith("- id: a-2\n")
+
+    def test_reports_only_that_file(self, site: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        (site / "projects" / "a.yaml").write_text("- id: a\n  name: A\n  skills: [rust]\n")
+        (site / "projects" / "b.yaml").write_text("- [\n")
+        assert main(["check", "projects/a.yaml"]) == 1
+        problem, summary = capsys.readouterr().out.splitlines()
+        assert problem == "projects/a.yaml: record 1 (line 1): skills.0: 'rust' is not in skills"
+        assert summary == "1 problem found"
+
+    @pytest.mark.usefixtures("site")
+    def test_skips_a_file_without_records(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert main(["check", "--fix", "models.py"]) == 0
+        assert capsys.readouterr().out == "0 files, 0 records, no problems\n"
+
+    @pytest.mark.usefixtures("site")
+    def test_takes_files_on_both_sides_of_an_option(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["check", "projects/a.yaml", "--format", "text", "projects/b.yaml"]) == 0
+        assert capsys.readouterr().out == "2 files, 2 records, no problems\n"
 
 
 class TestSort:

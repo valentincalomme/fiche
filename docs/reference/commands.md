@@ -19,7 +19,9 @@ They exit with 0 if all is well, 1 if the data has problems or nothing could be 
 
 ## `fiche check`
 
-Validates every file. It prints each problem and how many there are, or how much it checked if there are none.
+`fiche check [FILE ...]` validates every file. It prints each problem and how many there are, or how much it checked if there are none.
+
+With file names, it only changes and reports those. It still reads all the others, to find links and repeated IDs. A file that belongs to no collection is skipped.
 
 | Option | Meaning |
 | --- | --- |

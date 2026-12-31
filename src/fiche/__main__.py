@@ -59,6 +59,13 @@ def make_parser() -> argparse.ArgumentParser:
         )
         if name == "check":
             command.add_argument(
+                "files",
+                nargs="*",
+                type=Path,
+                metavar="file",
+                help="only change and report these files (default: all)",
+            )
+            command.add_argument(
                 "--fix",
                 action="store_true",
                 help="sort, add missing IDs and write defaults where the collection asks for it",
@@ -154,11 +161,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     args, rest = parser.parse_known_args(argv)
     # argparse doesn't accept positional arguments on both sides of an option, and before
     # Python 3.12 an option can also end them before the first one.
-    more = {"add": "values", "sort": "names", "populate": "names", "delete": "keys"}
+    more = {
+        "check": "files",
+        "add": "values",
+        "sort": "names",
+        "populate": "names",
+        "delete": "keys",
+    }
     if rest and (args.command not in more or any(r.startswith("-") for r in rest)):
         parser.error(f"unrecognized arguments: {' '.join(rest)}")
     if rest:
-        getattr(args, more[args.command]).extend(rest)
+        getattr(args, more[args.command]).extend(map(Path, rest) if "files" in args else rest)
 
     try:
         store_path, chosen_store = _split(args.store or _configured_store())
@@ -192,16 +205,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "check":
             if args.dry_run and not args.fix:
                 parser.error("--dry-run goes with --fix")
+            missing = [p.as_posix() for p in args.files if not p.is_file()]
+            if missing:
+                parser.error(f"no file called {', '.join(missing)}")
+            files = _with_records(stores.values(), args.files) if args.files else None
             if args.fix:
                 for each in stores.values():
-                    _apply(plan(each.collections, {"keys", "sort", "defaults"}), args.dry_run)
-            checked = [each._check() for each in stores.values()]
+                    fixes = plan(each.collections, {"keys", "sort", "defaults"}, files)
+                    _apply(fixes, args.dry_run)
+            checked = [each._check(files) for each in stores.values()]
             problems = [p for found, _ in checked for p in found]
             for problem in problems:
                 print(_github(problem) if args.format == "github" else _short(problem))
             if args.format == "text":
-                collections = sum(len(each.collections) for each in stores.values())
-                print(_summary(collections, sum(n for _, n in checked), len(problems)))
+                if files is None:
+                    what = _count(sum(len(s.collections) for s in stores.values()), "collection")
+                else:
+                    what = _count(len(files), "file")
+                print(_summary(what, sum(n for _, n in checked), len(problems)))
             return 1 if problems else 0
         elif args.command == "export":
             # Loads everything first, so that invalid data writes nothing.
@@ -361,10 +382,16 @@ def _count(number: int, what: str = "record") -> str:
     return f"{number} {what}{'' if number == 1 else 's'}"
 
 
-def _summary(collections: int, records: int, problems: int) -> str:
+def _with_records(stores: Iterable[Store], files: Iterable[Path]) -> set[Path]:
+    """The files that belong to a collection, resolved. An editor can pass any file it saves."""
+    known = {p.resolve() for s in stores for c in s.collections.values() for p in c._paths()}
+    return {path.resolve() for path in files} & known
+
+
+def _summary(what: str, records: int, problems: int) -> str:
     if problems:
         return f"{_count(problems, 'problem')} found"
-    return f"{_count(collections, 'collection')}, {_count(records)}, no problems"
+    return f"{what}, {_count(records)}, no problems"
 
 
 def _near(path: Path) -> str:
