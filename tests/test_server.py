@@ -321,6 +321,11 @@ class TestRefusing:
     ) -> None:
         assert browser.send("POST", path, body)[0] == status
 
+    def test_a_refused_request_still_gets_its_answer(self, browser: Browser) -> None:
+        """If the server doesn't read all of it, the connection breaks before the answer."""
+        status, answer = browser.send("POST", "/set", "x" * 5_000_000, Origin="null")
+        assert (status, answer["message"]) == (403, "this comes from another website")
+
     def test_a_request_that_is_too_large_is_not_read(self, browser: Browser) -> None:
         status, _ = browser.send("POST", "/set", "", **{"Content-Length": str(10**9)})
         assert status == 400

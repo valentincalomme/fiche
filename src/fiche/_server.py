@@ -101,19 +101,22 @@ class _Handler(BaseHTTPRequestHandler):
             self._answer(lambda: show_collection(self._site.store, name))
 
     def do_POST(self) -> None:
-        self._answer(self._save)
+        length = self.headers["Content-Length"] or ""
+        # Also read what is refused, or the connection breaks before the browser has the reason
+        fits = length.isdecimal() and int(length) <= LARGEST
+        body = self.rfile.read(int(length)) if fits else None
+        self._answer(lambda: self._save(body))
 
-    def _save(self) -> dict[str, Any]:
+    def _save(self, body: bytes | None) -> dict[str, Any]:
         # Only a browser sends this, and a page can't change it
         if self.headers["Origin"] is None:
             raise RequestError(HTTPStatus.FORBIDDEN, "only the page itself can save")
         if self.path != "/set":
             raise RequestError(HTTPStatus.NOT_FOUND, "there is nothing here")
-        length = self.headers["Content-Length"] or ""
-        if not length.isdecimal() or int(length) > LARGEST:
+        if body is None:
             raise RequestError(HTTPStatus.BAD_REQUEST, "this request is too large")
         try:
-            asked = json.loads(self.rfile.read(int(length)))
+            asked = json.loads(body)
             name, key = str(asked["collection"]), str(asked["key"])
             values, before = dict(asked["values"]), dict(asked["before"])
         except (KeyError, TypeError, ValueError) as error:
