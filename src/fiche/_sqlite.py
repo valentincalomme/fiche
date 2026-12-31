@@ -8,14 +8,14 @@ from __future__ import annotations
 import json
 import sqlite3
 import tempfile
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fiche._store import field_ref, target_name
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Generator, Iterable, Mapping, Sequence
 
     from fiche._collection import Collection, Records
 
@@ -33,6 +33,11 @@ def write_database(
     path: Path,
     with_source: bool,
 ) -> None:
+    if str(path) == ":memory:":  # which sqlite3.connect() accepts, but would be a file here
+        raise SqliteError(
+            "a database in memory only works from Python: "
+            'store.load().to_sqlite(sqlite3.connect(":memory:"))'
+        )
     if path.exists() and not _is_ours(path):
         raise SqliteError(
             f"{path.as_posix()} exists and was not made by this command, so it was left alone"
@@ -40,20 +45,58 @@ def write_database(
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
         new = Path(folder) / "new.db"
-        try:
-            with closing(sqlite3.connect(new)) as database:
-                database.execute(f"PRAGMA application_id = {APPLICATION_ID}")
-                for name, collection in collections.items():
-                    _create(database, collections, name, collection, with_source)
-                for name, collection in collections.items():
-                    _fill(database, collections, name, collection, records[name], with_source)
-                database.commit()
-                broken = database.execute("PRAGMA foreign_key_check").fetchone()
-        except (sqlite3.Error, OverflowError) as error:
-            raise SqliteError(f"can't write the database: {error}") from error
-        if broken:
-            raise SqliteError(f"table {broken[0]} refers to a missing row in {broken[2]}")
-        Path(new).replace(path)
+        with closing(sqlite3.connect(new)) as database:
+            database.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+            add_tables(collections, records, database, with_source)
+        new.replace(path)
+
+
+def add_tables(
+    collections: Mapping[str, Collection[Any]],
+    records: Mapping[str, Records[Any]],
+    database: sqlite3.Connection,
+    with_source: bool,
+) -> None:
+    """Add all tables to an open database, or none of them if something is wrong."""
+    try:
+        with _all_or_nothing(database):
+            for name, collection in collections.items():
+                _create(database, collections, name, collection, with_source)
+            for name, collection in collections.items():
+                _fill(database, collections, name, collection, records[name], with_source)
+            for name in collections:
+                # Only these tables, because others may have had broken references before
+                broken = _first_row(database, f"PRAGMA foreign_key_check({_name(name)})")
+                if broken:
+                    raise SqliteError(f"table {broken[0]} refers to a missing row in {broken[2]}")
+    except (sqlite3.Error, OverflowError) as error:
+        raise SqliteError(f"can't write the database: {error}") from error
+
+
+@contextmanager
+def _all_or_nothing(database: sqlite3.Connection) -> Generator[None]:
+    # Unlike a transaction, a savepoint also works inside of one that the caller started. That one
+    # stays open. Without one, RELEASE commits.
+    database.execute("SAVEPOINT fiche")
+    # A record can be written before the one it refers to
+    (deferred,) = _first_row(database, "PRAGMA defer_foreign_keys")
+    database.execute("PRAGMA defer_foreign_keys = ON")
+    try:
+        yield
+    except BaseException:
+        if database.in_transaction:  # SQLite already ended it if the disk is full, for example
+            database.execute("ROLLBACK TO fiche")
+        raise
+    finally:
+        if database.in_transaction:
+            database.execute(f"PRAGMA defer_foreign_keys = {deferred}")
+            database.execute("RELEASE fiche")
+
+
+def _first_row(database: sqlite3.Connection, sql: str) -> Any:
+    cursor = database.cursor()
+    cursor.row_factory = None  # the caller's connection may return rows as something else
+    return cursor.execute(sql).fetchone()
 
 
 def _is_ours(path: Path) -> bool:

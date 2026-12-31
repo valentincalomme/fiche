@@ -70,7 +70,7 @@ What `Store.load()` returns.
 | `data["projects"]` | The `Records` of a collection, by name |
 | `data[Project]` | The same by class, with the right type for your type checker. A `Collection` works too. |
 | `items()` | Pairs of a name and its `Records` |
-| `to_sqlite(path, with_source=False)` | Writes a [SQLite database](../cookbook/sql.md) |
+| `to_sqlite(database, with_source=False)` | Writes a [SQLite database](../cookbook/sql.md) to a path, or adds the tables to an open connection |
 
 ## `Records`
 
