@@ -60,6 +60,55 @@ Other rules are not carried over, because SQLite can't check them in the same wa
 
 That adds the tables to what the database already has. If one of them exists, you get an error and nothing changes. [A database for your tests](test-database.md) shows how to use this.
 
+## What it looked like on a date
+
+Git has every earlier version of your files, so the database can have them too. Say that a project was removed:
+
+``` console
+$ fiche delete projects photo-sorter --yes
+delete projects photo-sorter (data/projects/personal.yaml)
+changed data/projects/personal.yaml
+$ fiche commit
+Remove photo-sorter from projects
+
+projects:
+- photo-sorter
+$ fiche sqlite build/cv.db --with-history
+build/cv.db: skills (2), projects (1), certifications (2), links (3), notes (1)
+```
+
+Each collection with a [key](../guides/ids.md) now has a second table, such as `projects_history`. This gives the projects as they were on March 3:
+
+``` pycon
+>>> database = sqlite3.connect("build/cv.db")
+>>> query = """
+...     SELECT key, data ->> 'status'
+...     FROM projects_history
+...     WHERE valid_from <= :date AND (valid_to > :date OR valid_to IS NULL)
+...     ORDER BY key
+... """
+>>> database.execute(query, {"date": "2026-03-03"}).fetchall()
+[('photo-sorter', 'finished'), ('recipe-site', 'active')]
+>>> database.execute(query, {"date": "2026-03-31"}).fetchall()
+[('recipe-site', 'active')]
+>>> database.close()
+```
+
+| Column | Holds |
+| --- | --- |
+| `key` | The ID of the record |
+| `valid_from` | When a commit made this version, such as `2026-03-02 12:00:00`, in UTC |
+| `valid_to` | When the next version or the removal came. Empty for the current one. |
+| `commit_id` | The commit that made this version |
+| `data` | The fields that were written, as JSON |
+
+- A date without a time means the start of that day.
+- `data` is JSON because a model changes over time. An old version can have other fields than the table has columns.
+- A record that got a new ID ends under the old one, and starts under the new one.
+- The other tables come from your files, and these from your commits. A change that you didn't commit yet is only in the first.
+
+[History of a record](../guides/history.md) has the rules for what counts as a change, and where the history stops.
+
 ## Pitfalls
 
 - **Changing the database.** The next run replaces it. Change the files instead.

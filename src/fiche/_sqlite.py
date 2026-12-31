@@ -9,13 +9,16 @@ import json
 import sqlite3
 import tempfile
 from contextlib import closing, contextmanager
+from datetime import UTC
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from fiche._history import read_history, versions
 from fiche._store import field_ref, target_name
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Mapping, Sequence
+    from datetime import datetime
 
     from fiche._collection import Collection, Records
 
@@ -32,7 +35,8 @@ def write_database(
     records: Mapping[str, Records[Any]],
     path: Path,
     with_source: bool,
-) -> None:
+    with_history: bool,
+) -> list[str]:
     if str(path) == ":memory:":  # which sqlite3.connect() accepts, but would be a file here
         raise SqliteError(
             "a database in memory only works from Python: "
@@ -47,8 +51,9 @@ def write_database(
         new = Path(folder) / "new.db"
         with closing(sqlite3.connect(new)) as database:
             database.execute(f"PRAGMA application_id = {APPLICATION_ID}")
-            add_tables(collections, records, database, with_source)
+            notes = add_tables(collections, records, database, with_source, with_history)
         new.replace(path)
+    return notes
 
 
 def add_tables(
@@ -56,14 +61,22 @@ def add_tables(
     records: Mapping[str, Records[Any]],
     database: sqlite3.Connection,
     with_source: bool,
-) -> None:
-    """Add all tables to an open database, or none of them if something is wrong."""
+    with_history: bool,
+) -> list[str]:
+    """Add all tables to an open database, or none of them if something is wrong.
+
+    Returns what the user should know about the history.
+    """
+    notes: list[str] = []
     try:
         with _all_or_nothing(database):
             for name, collection in collections.items():
                 _create(database, collections, name, collection, with_source)
             for name, collection in collections.items():
                 _fill(database, collections, name, collection, records[name], with_source)
+            for name, collection in collections.items():
+                if with_history and collection.key is not None:
+                    notes += _add_history(database, name, collection)
             for name in collections:
                 # Only these tables, because others may have had broken references before
                 broken = _first_row(database, f"PRAGMA foreign_key_check({_name(name)})")
@@ -71,6 +84,7 @@ def add_tables(
                     raise SqliteError(f"table {broken[0]} refers to a missing row in {broken[2]}")
     except (sqlite3.Error, OverflowError) as error:
         raise SqliteError(f"can't write the database: {error}") from error
+    return notes
 
 
 @contextmanager
@@ -172,6 +186,28 @@ def _fill(
             for field in lists:
                 for position, target in enumerate(row[field] or []):
                     _insert(database, f"{name}_{field}", [row[collection.key], position, target])
+
+
+def _add_history(database: sqlite3.Connection, name: str, collection: Collection[Any]) -> list[str]:
+    """Add a table with every version of the records, and return notes on what isn't in it."""
+    table = f"{name}_history"
+    # "commit" can't be the name of a column without quotes
+    database.execute(
+        f"CREATE TABLE {_name(table)} ("
+        "key TEXT NOT NULL, valid_from TEXT NOT NULL, valid_to TEXT, "
+        "commit_id TEXT NOT NULL, data TEXT NOT NULL)"
+    )
+    _index(database, table, "key")
+    history = read_history(collection, name)
+    for v in versions(collection, history):
+        end = None if v.end is None else _time(v.end)
+        _insert(database, table, [v.key, _time(v.start), end, v.commit, v.data])
+    return history.notes()
+
+
+def _time(value: datetime) -> str:
+    # The format and time zone of SQLite's own datetime(), so that comparing them as text works
+    return f"{value.astimezone(UTC):%Y-%m-%d %H:%M:%S}"
 
 
 def _insert(database: sqlite3.Connection, table: str, values: Sequence[Any]) -> None:

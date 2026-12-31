@@ -1,12 +1,15 @@
-"""The history of a record, as `fiche log` reads it from Git."""
+"""The history of records in Git, as `fiche log` and `fiche sqlite --with-history` show it."""
 
 from __future__ import annotations
 
+import json
 import os
+import sqlite3
 import subprocess
+from contextlib import closing
 from dataclasses import dataclass, field
 from itertools import count
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -18,6 +21,7 @@ if TYPE_CHECKING:
 
 MODELS = """
 from typing import Annotated
+from pydantic import SecretStr
 from fiche import Key, Record, Store, slug
 
 store = Store("data")
@@ -27,6 +31,7 @@ class Project(Record):
     id: Annotated[str, Key(slug("name"))]
     name: str
     size: int = 0
+    token: SecretStr | None = None
 
 @store.collection("notes.txt")
 class Note(Record):
@@ -224,3 +229,81 @@ class TestWithoutAnAnswer:
         repo.git("clone", "-q", "--depth=1", repo.path.as_uri(), "copy")
         monkeypatch.chdir(repo.path / "copy")
         assert "git fetch --unshallow" in printed.error("one")
+
+
+ON_A_DATE = """
+    SELECT key, data FROM projects_history
+    WHERE valid_from <= :date AND (valid_to > :date OR valid_to IS NULL) ORDER BY key
+"""
+
+
+def export(*, date: str) -> dict[str, dict[str, Any]]:
+    """Make the database, and return the projects as they were on a date."""
+    assert main(["sqlite", "data.db", "--with-history"]) == 0
+    with closing(sqlite3.connect("data.db")) as database:
+        return {key: json.loads(data) for key, data in database.execute(ON_A_DATE, {"date": date})}
+
+
+class TestTimeTravelInTheDatabase:
+    @pytest.fixture(autouse=True)
+    def _notes(self, repo: Repo) -> None:
+        repo.write("data/notes.txt", "Hello\n")  # a collection without a key has no history
+
+    @pytest.mark.parametrize(
+        ("date", "names"),
+        [
+            pytest.param("2026-01-01", {}, id="before the first commit"),
+            pytest.param("2026-01-02", {"one": "One", "two": "Two"}, id="after it was added"),
+            pytest.param("2026-01-03", {"one": "Uno", "two": "Two"}, id="after a change"),
+            pytest.param("2026-01-04", {"two": "Two"}, id="after it was removed"),
+        ],
+    )
+    def test_shows_the_records_of_a_date(
+        self, repo: Repo, date: str, names: dict[str, str]
+    ) -> None:
+        repo.save("- {id: one, name: One}\n- {id: two, name: Two}\n")
+        repo.save("- {id: one, name: Uno}\n- {id: two, name: Two}\n")
+        repo.save("- {id: two, name: Two}\n")
+        assert {key: data["name"] for key, data in export(date=date).items()} == names
+
+    def test_a_version_names_its_commit(self, repo: Repo) -> None:
+        repo.save("- {id: one, name: One}\n")
+        commit = repo.git("rev-parse", "HEAD").strip()
+        repo.save('- {id: "one", name: "One"}\n- {id: two, name: Two}\n')
+        export(date="2026-01-03")
+        with closing(sqlite3.connect("data.db")) as database:
+            sql = "SELECT * FROM projects_history WHERE key = 'one'"
+            assert database.execute(sql).fetchall() == [
+                ("one", "2026-01-01 12:00:00", None, commit, '{"id": "one", "name": "One"}')
+            ]
+
+    def test_another_way_to_write_a_value_makes_no_new_version(self, repo: Repo) -> None:
+        repo.save("- {id: one, name: One, size: 5}\n")
+        repo.save('- {id: one, name: One, size: "5"}\n')
+        export(date="2026-01-03")
+        with closing(sqlite3.connect("data.db")) as database:
+            assert database.execute("SELECT count(*) FROM projects_history").fetchone() == (1,)
+
+    def test_an_old_record_keeps_the_fields_that_it_had(self, repo: Repo) -> None:
+        repo.save('- {id: one, title: One, size: "5", token: hush}\n')
+        repo.save("- {id: one, name: One, token: 12345}\n")
+        repo.save("- {id: one, name: One, token: hush}\n")
+        assert export(date="2026-01-02") == {
+            "one": {"id": "one", "title": "One", "size": 5, "token": "**********"}
+        }
+        assert export(date="2026-01-03")["one"]["token"] == "**********"
+        assert export(date="2026-01-04")["one"]["token"] == "**********"
+
+    def test_a_clock_that_was_behind_leaves_no_gap(self, repo: Repo) -> None:
+        repo.days = iter([5, 3, 9])
+        repo.save("- {id: one, name: One}\n")
+        repo.save("- {id: one, name: Uno}\n")
+        repo.save("- {id: one, name: Eins}\n")
+        assert export(date="2026-01-04") == {}
+        assert export(date="2026-01-06")["one"]["name"] == "Uno"
+
+    def test_says_what_it_left_out(self, repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+        repo.save("- {id: one")
+        repo.save("- {id: one, name: One}\n")
+        assert list(export(date="2026-01-03")) == ["one"]
+        assert "can't be read: data/projects/a.yaml in" in capsys.readouterr().err

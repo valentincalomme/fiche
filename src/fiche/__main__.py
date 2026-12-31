@@ -7,6 +7,7 @@ import importlib.util
 import sys
 import tomllib
 import traceback
+import warnings
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -156,6 +157,11 @@ def make_parser() -> argparse.ArgumentParser:
             command.add_argument("--format", choices=["json", "jsonl"], default="json")
         if name == "sqlite":
             command.add_argument("database", type=Path, help="file to write, rebuilt each time")
+            command.add_argument(
+                "--with-history",
+                action="store_true",
+                help="add tables with every version of each record, from Git",
+            )
         if name in ("export", "sqlite"):
             command.add_argument(
                 "--with-source", action="store_true", help="add each record's file and position"
@@ -253,7 +259,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             _mention_hidden(data)
         elif args.command == "sqlite":
             data = store.load()
-            data.to_sqlite(args.database, with_source=args.with_source)
+            with warnings.catch_warnings(record=True) as notes:
+                warnings.simplefilter("always")
+                data.to_sqlite(
+                    args.database, with_source=args.with_source, with_history=args.with_history
+                )
+            for note in notes:
+                print(note.message, file=sys.stderr)
             tables = ", ".join(f"{n} ({len(r)})" for n, r in data.items())
             print(f"{args.database.as_posix()}: {tables}")
             _mention_hidden(data)

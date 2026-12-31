@@ -7,9 +7,10 @@ files since the last one.
 from __future__ import annotations
 
 import csv
+import json
 import secrets
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -60,6 +61,24 @@ class History:
     commits: list[Commit]  # the oldest first
     unread: list[str]  # versions of files, with what is wrong with them
 
+    def notes(self) -> list[str]:
+        if not self.unread:
+            return []
+        first, *others = self.unread
+        more = f" (and {len(others)} more like it)" if others else ""
+        return [f"left out a version of a file that can't be read: {first}{more}"]
+
+
+@dataclass
+class Version:
+    """A record as it was from one commit until another."""
+
+    key: str
+    start: datetime
+    end: datetime | None  # None if it's the current one
+    commit: str
+    data: str  # JSON
+
 
 @dataclass(frozen=True)
 class Log:
@@ -98,13 +117,59 @@ def log(collection: Collection[Any], name: str, key: str) -> Log:
         start = f"{commit.date:%Y-%m-%d}  {commit.short}  "
         # A default that was written out, for example, is not a change of the record
         lines += [(" " * len(start) if n else start) + text for n, text in enumerate(what)]
-    if history.unread:
-        first, *others = history.unread
-        more = f" (and {len(others)} more like it)" if others else ""
-        notes.append(f"left out a version of a file that can't be read: {first}{more}")
+    notes += history.notes()
     if not lines:
         raise ChangesError("\n".join([f"no commit has a record {key!r} in {name}", *notes]))
     return Log(lines, notes)
+
+
+def versions(collection: Collection[Any], history: History) -> list[Version]:
+    """Every version of every record, in the order in which they were made."""
+    result: list[Version] = []
+    current: dict[str, Version] = {}
+    date = datetime.min.replace(tzinfo=UTC)
+    for commit in history.commits:
+        # The clock of another computer can be behind. A version must not end before it starts,
+        # or no version would be there for the time between.
+        date = max(date, commit.date)
+        data = {k: _as_json(collection, e) for k, e in _entries(collection, commit.after).items()}
+        for key in {**commit.before, **commit.after}:
+            old = current.get(key)
+            if old is not None:
+                if old.data == data.get(key):  # only written in another way
+                    continue
+                old.end = date
+                del current[key]
+            if key in data:
+                current[key] = Version(key, date, None, commit.id, data[key])
+                result.append(current[key])
+    return result
+
+
+def _as_json(collection: Collection[Any], entry: _Entry[Any]) -> str:
+    """The fields that were written, with the names and values that the other tables have."""
+    if entry.record is not None:
+        data = entry.record.model_dump(mode="json", exclude_unset=True)
+    else:
+        # The model was different then, but most of its fields were probably the same
+        fields = {file_name(collection.model, f): f for f in collection.model.model_fields}
+        data = {
+            fields.get(name, name): _field_as_json(collection, fields[name], value)
+            if name in fields
+            else value
+            for name, value in entry.raw.items()
+        }
+    return json.dumps(data, ensure_ascii=False, sort_keys=True, default=str)
+
+
+def _field_as_json(collection: Collection[Any], field: str, value: Any) -> Any:
+    adapter = field_adapter(collection.model, field)
+    try:
+        return adapter.dump_python(adapter.validate_python(value), mode="json", exclude_unset=True)
+    except ValidationError:
+        # Pydantic hides secrets, so an old one that isn't valid any more has to stay hidden too
+        secret = '"format": "password"' in json.dumps(adapter.json_schema())
+        return "**********" if secret else value
 
 
 def read_history(collection: Collection[Any], name: str) -> History:
