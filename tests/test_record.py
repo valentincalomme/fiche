@@ -86,7 +86,9 @@ def test_class_arguments(folder: Path) -> None:
     assert database.execute("SELECT skill FROM job").fetchall() == [("git",)]
     database.close()
     with pytest.raises(ValidationError):
-        Skill(id="a", other=1)  # ty: ignore[unknown-argument]
+        # The mistake is the point
+        # ty: ignore[unknown-argument]
+        Skill(id="a", other=1)
 
 
 def test_inheritance() -> None:
@@ -168,7 +170,11 @@ def test_mistakes() -> None:
 
 def test_a_type_that_is_not_defined_yet() -> None:
     class Early(BaseModel):
-        later: "Later"  # ty: ignore[unresolved-reference]  # noqa: F821
+        # That it doesn't exist is the point
+        # ty: ignore[unresolved-reference]
+        # For Ruff too
+        # ruff: ignore[undefined-name]
+        later: "Later"
 
     with pytest.raises(TypeError, match="Early uses Later, which isn't defined yet"):
         Collection(Early, "*")

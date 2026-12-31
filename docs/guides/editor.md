@@ -28,6 +28,6 @@ Commit these files if other people edit the data too. Run the command again afte
 
 ## What it can't see
 
-An editor only knows the schema. It can't find duplicates, broken links, missing headings, or anything that a Python validator checks. [`fiche check`](../ci.md) finds those.
+An editor only knows the schema. It can't find duplicates, broken links, missing headings, or anything that a Python validator checks. [`fiche check`](ci.md) finds those.
 
 Other editors that use the same language servers can use the schemas too, but `fiche` only writes the settings for VS Code. The schemas were tested with the YAML and JSON language servers and with Tombi, but not inside VS Code itself.

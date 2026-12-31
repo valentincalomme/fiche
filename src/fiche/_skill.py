@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import inspect
 import os
-from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from fiche._collection import Collection
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from fiche._collection import Collection
 
 NAME = "edit-data-files"
 MARK = "<!-- Written by `fiche skill`. Run it again instead of editing this file. -->"
@@ -57,6 +59,9 @@ They are defined in `{store}`.
 {rows}
 """
 
+# Letters for the names of the files. The whole description can have 1024.
+LONGEST = 800
+
 
 class SkillError(Exception):
     pass
@@ -66,11 +71,10 @@ def write_skill(collections: Mapping[str, Collection[Any]], store: Path, here: P
     """Write the skill to each folder where agents look for one."""
     run = "uv run fiche" if (here / "uv.lock").exists() else "fiche"
     patterns = {name: _pattern(c, here) for name, c in collections.items()}
-    # The format allows a description of 1024 characters.
     files = ", ".join(f"{name} ({pattern})" for name, pattern in patterns.items())
     text = TEMPLATE.format(
         name=NAME,
-        files=files if len(files) < 800 else "a file that fiche manages",
+        files=files if len(files) < LONGEST else "a file that fiche manages",
         mark=MARK,
         run=run,
         store=_relative(store, here),
@@ -82,7 +86,9 @@ def write_skill(collections: Mapping[str, Collection[Any]], store: Path, here: P
     paths = [here / folder / NAME / "SKILL.md" for folder in FOLDERS]
     for path in paths:
         if path.exists() and MARK not in path.read_text(encoding="utf-8"):
-            raise SkillError(f"{path} was not written by this command, so it was left alone")
+            raise SkillError(
+                f"{path.as_posix()} was not written by this command, so it was left alone"
+            )
     for path in paths:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -99,8 +105,9 @@ def _rules(collection: Collection[Any]) -> str:
     if collection.key is not None:
         generated = ", generated if left out" if collection.generate is not None else ""
         rules.append(f"`{collection.key}` is the ID{generated}")
-    for fields in collection.unique:
-        rules.append(f"no repeated {' + '.join(f'`{f}`' for f in fields)}")
+    rules.extend(
+        f"no repeated {' + '.join(f'`{f}`' for f in fields)}" for fields in collection.unique
+    )
     if collection.unique_record:
         rules.append("no repeated records")
     if collection.at is not None:

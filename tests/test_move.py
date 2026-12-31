@@ -7,6 +7,7 @@ from typing import Annotated, Any
 import pytest
 from pydantic import BaseModel
 
+from answers import answer
 from fiche import Collection, Key, Record, Ref, Store, content_hash
 from fiche.__main__ import main
 from fiche._files import SUFFIXES, append, dump, has_comments, matches, parse
@@ -39,7 +40,8 @@ def items(root: Path, pattern: str, **settings: Any) -> Collection[Item]:
 
 @pytest.mark.parametrize(("start", "end"), list(itertools.permutations(LISTS, 2)))
 def test_convert_keeps_every_value(tmp_path: Path, start: str, end: str) -> None:
-    (tmp_path / f"x{start}").write_text(dump(Path(f"x{start}"), ITEMS, "items", None, many=True))
+    text = dump(Path(f"x{start}"), ITEMS, "items", None, many=True)
+    (tmp_path / f"x{start}").write_text(text, encoding="utf-8")
     before = items(tmp_path, f"*{start}")
     expected = [Item(**i) for i in ITEMS]
     assert list(before.load()) == expected
@@ -53,7 +55,8 @@ def test_convert_keeps_every_value(tmp_path: Path, start: str, end: str) -> None
 
 @pytest.mark.parametrize("suffix", [s for s in SUFFIXES if s not in (".csv", ".tsv", ".jsonl")])
 def test_convert_to_a_file_each_and_back(tmp_path: Path, suffix: str) -> None:
-    (tmp_path / "all.yaml").write_text(dump(Path("all.yaml"), ITEMS, None, None, many=True))
+    text = dump(Path("all.yaml"), ITEMS, None, None, many=True)
+    (tmp_path / "all.yaml").write_text(text, encoding="utf-8")
     whole = Collection(Item, "all.yaml", root=tmp_path, key="id")
     conversion = plan_convert(Store(items=whole), "items", into=f"each/{{id}}{suffix}")
     write(conversion.changes)
@@ -221,19 +224,6 @@ def site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def answer(monkeypatch: pytest.MonkeyPatch, *answers: str) -> list[str]:
-    left = list(answers)
-
-    def fake(prompt: str = "") -> str:
-        if not left:
-            raise EOFError
-        return left.pop(0)
-
-    monkeypatch.setattr("builtins.input", fake)
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
-    return left
-
-
 def test_add_from_arguments(site: Path) -> None:
     assert main(["add", "projects", "name=My site", "status=active", "skills=git, python"]) == 0
     assert (site / "projects" / "my-site.yaml").read_text() == (
@@ -322,3 +312,70 @@ def test_add_shows_the_id(site: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert capsys.readouterr().out == "added rust to skills.yaml\n"
     assert main(["add", "notes", "title=Hi", "text=# Hi\n\n## Result", "--file", "notes/a.md"]) == 0
     assert capsys.readouterr().out == "added notes/a.md\n"
+
+
+class TestRefusedConversions:
+    @pytest.mark.parametrize(
+        ("files", "target", "message"),
+        [
+            pytest.param(["a.yaml"], {"to": "xml"}, "unknown format 'xml'", id="unknown format"),
+            pytest.param(["a.yaml", "a.yml"], {"to": "json"}, "several files", id="same name"),
+            pytest.param(
+                ["a.yaml", "b.yaml"], {"into": "{size}.yaml"}, "would go to", id="same file"
+            ),
+            pytest.param(["a.yaml"], {"to": "yaml"}, "already stored that way", id="nothing to do"),
+        ],
+    )
+    def test_name_the_reason(
+        self, tmp_path: Path, files: list[str], target: Any, message: str
+    ) -> None:
+        for number, name in enumerate(files):
+            (tmp_path / name).write_text(f"id: x{number}\nname: X\n")
+        store = Store(items=Collection(Item, "*.y*ml", root=tmp_path, key="id"))
+        with pytest.raises(MoveError, match=message):
+            plan_convert(store, "items", **target)
+
+    def test_a_value_that_the_format_can_not_hold(self, tmp_path: Path) -> None:
+        class Note(BaseModel):
+            text: str | None = None
+
+        # In CSV, an empty text and no text look the same.
+        (tmp_path / "a.yaml").write_text('- text: ""\n')
+        store = Store(notes=Collection(Note, "*.yaml", root=tmp_path))
+        with pytest.raises(MoveError, match="would not hold the same data"):
+            plan_convert(store, "notes", to="csv")
+
+
+class TestRefusedImports:
+    def run(self, folder: Path, records: str, **settings: Any) -> None:
+        (folder / "new.json").write_text(records)
+        file = settings.pop("file", None)
+        store = Store(items=Collection(Item, root=folder, key="id", **settings))
+        plan_import(store, "items", folder / "new.json", file=file)
+
+    def test_something_that_is_not_a_record(self, tmp_path: Path) -> None:
+        with pytest.raises(MoveError, match="valid dictionary"):
+            self.run(tmp_path, "[1]", pattern="a.yaml")
+
+    def test_two_records_for_one_file(self, tmp_path: Path) -> None:
+        records = '[{"id": "a", "name": "A"}, {"id": "b", "name": "B"}]'
+        with pytest.raises(MoveError, match="more than one record"):
+            self.run(tmp_path, records, pattern="*.yaml", new_records="{size}.yaml")
+
+    def test_no_file_to_choose(self, tmp_path: Path) -> None:
+        with pytest.raises(MoveError, match="say which file new records go to"):
+            self.run(tmp_path, '[{"id": "a", "name": "A"}]', pattern="*.yaml")
+
+    def test_a_file_outside_the_pattern(self, tmp_path: Path) -> None:
+        with pytest.raises(MoveError, match="doesn't fit the pattern"):
+            self.run(tmp_path, '[{"id": "a", "name": "A"}]', pattern="*.yaml", file="a.json")
+
+    def test_a_list_in_csv(self, tmp_path: Path) -> None:
+        (tmp_path / "new.json").write_text('[{"tags": ["a"]}]')
+
+        class Tagged(BaseModel):
+            tags: list[str]
+
+        store = Store(items=Collection(Tagged, "a.csv", root=tmp_path))
+        with pytest.raises(MoveError, match="can't hold a list"):
+            plan_import(store, "items", tmp_path / "new.json")

@@ -1,0 +1,68 @@
+---
+example: false
+---
+
+# Design decisions
+
+These choices shape fiche. Read the one that touches your change before you start. Each has a status:
+
+- **Decided** by the maintainer. Changing it needs their agreement first.
+- **Working choice**, made while building. A better idea is welcome.
+
+[How it works, and why](../guides/how-it-works.md) explains the same ideas to users.
+
+## What it is
+
+### The files are the source
+
+*Decided.* Everything else, such as JSON and the SQLite database, is made from the files and can be deleted. Git keeps the history, and fiche doesn't store a second copy of it. The price is that every command reads every file, so fiche is not for very large collections.
+
+### Only formats that Git can show line by line
+
+*Decided.* A pull request has to show what changed. This leaves out Excel files and databases as a source. fiche can import a spreadsheet that was saved as CSV.
+
+### Few dependencies
+
+*Decided.* As much as possible is pure Python. Pydantic is worth its compiled core, because the model is the whole idea. PyYAML is the other one. The price is that the code that edits files is our own.
+
+## How data is described
+
+### `Record` is the main way
+
+*Decided.* A class says what a record looks like and where its files are. A plain Pydantic model with a `Collection` works too, for models that you can't change. The price is two ways to say the same thing, so the documentation uses `Record` everywhere but on [one page](../guides/plain-models.md).
+
+### You list the classes in a `Store`
+
+*Working choice.* fiche could find every `Record` by itself, but then an import would decide what gets checked. A class with files that isn't in the store is an error, so that nobody forgets one.
+
+## How files are changed
+
+### A written ID never changes by itself
+
+*Decided.* This is also true for an ID that was made from the content. Otherwise, fixing a typo would break every link to the record. `fiche rename` changes an ID everywhere at once.
+
+### `check --fix` only sorts and adds
+
+*Decided.* It sorts records, fills in missing IDs and writes defaults. It never deletes or changes a value that someone wrote. Commands that do are separate, and ask first.
+
+### Text is edited, and not written again
+
+*Working choice.* Libraries that keep comments put them above the wrong record after sorting, when we tried two of them. So fiche moves blocks of text, reads the result back, and writes nothing if the records differ from what was meant. The price is that some files are refused, such as YAML with anchors in the place that has to change.
+
+## How we work
+
+### Existing tools with settings
+
+*Decided* for prek, ty and just, and for uv and Zensical. A tool that others maintain is better than a script of our own.
+
+### Every example runs
+
+*Decided.* The documentation shows files from `tests/usage`, and the tests run its commands and compare the output. The price is that a small change in a message can change many pages, which `just sync` does.
+
+### Merging a release publishes it
+
+*Working choice*, taken from [slimify](https://github.com/valentincalomme/slimify). Everything goes through a pull request, and there is no other button to press.
+
+### The wheel is slimmed
+
+*Decided.* `just build` runs [slimify](https://github.com/valentincalomme/slimify), so that people don't download what only we need. It's also a way to try out slimify on a real package. `.config/slimify.toml` says what goes: the comments, and the docstrings of private code. Public docstrings stay, because editors show them. The price is that the installed code differs from the repository, so `just build` compares what both wheels offer, and fails if anything is missing.

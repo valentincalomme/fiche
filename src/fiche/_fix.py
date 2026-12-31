@@ -7,19 +7,20 @@ from __future__ import annotations
 
 import csv
 import difflib
-import os
 import shutil
 import tempfile
-from collections.abc import Collection as Container
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from fiche._collection import Collection, _Entry, by_file, file_name
 from fiche._files import First, parse, read_text, rewrite
+
+if TYPE_CHECKING:
+    from collections.abc import Collection as Container
+    from collections.abc import Mapping, Sequence
 
 
 class FixError(Exception):
@@ -36,8 +37,8 @@ class Change:
         lines = difflib.unified_diff(
             (self.old or "").splitlines(),
             (self.new or "").splitlines(),
-            "/dev/null" if self.old is None else str(self.path),
-            "/dev/null" if self.new is None else str(self.path),
+            "/dev/null" if self.old is None else self.path.as_posix(),
+            "/dev/null" if self.new is None else self.path.as_posix(),
             lineterm="",
         )
         return "\n".join(lines)
@@ -67,12 +68,14 @@ def plan(collections: Mapping[str, Collection[Any]], what: Container[str]) -> li
                 new[path] = rewrite(path, text, collection.at, additions, order)
                 result = list(parse(path, new[path], collection.at, collection.body))
             except (ValueError, csv.Error, yaml.YAMLError) as error:
-                raise FixError(f"{path}: can't be fixed automatically: {error}") from error
+                raise FixError(
+                    f"{path.as_posix()}: can't be fixed automatically: {error}"
+                ) from error
             _verify(collection, path, [entries[i] for i in order], [raw for _, raw in result])
     return [Change(path, old[path], text) for path, text in new.items()]
 
 
-def write(changes: list[Change]) -> None:
+def write(changes: Sequence[Change]) -> None:
     # Remove files last, so that a failure never loses records.
     for change in sorted(changes, key=lambda c: c.new is None):
         path = change.path.resolve()  # keep symbolic links
@@ -88,7 +91,7 @@ def write(changes: list[Change]) -> None:
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
             file.write(change.new.encode())
         shutil.copymode(path, file.name)
-        os.replace(file.name, path)
+        Path(file.name).replace(path)
 
 
 def _additions(collection: Collection[Any], entry: _Entry[Any], what: Container[str]) -> First:
@@ -105,7 +108,7 @@ def _additions(collection: Collection[Any], entry: _Entry[Any], what: Container[
 
 
 def _verify(
-    collection: Collection[Any], path: Path, expected: list[_Entry[Any]], result: list[Any]
+    collection: Collection[Any], path: Path, expected: Sequence[_Entry[Any]], result: Sequence[Any]
 ) -> None:
     """Make sure that the new text holds exactly the records it should."""
     same = len(expected) == len(result)
@@ -119,4 +122,4 @@ def _verify(
         )
         same = same and kept and collection._entry(raw, entry.source).record == entry.record
     if not same:
-        raise FixError(f"{path}: can't be fixed automatically without changing its data")
+        raise FixError(f"{path.as_posix()}: can't be fixed automatically without changing its data")

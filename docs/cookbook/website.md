@@ -73,7 +73,7 @@ $ grep "Recipe site" site/index.html
 <li><strong>Recipe site</strong>: Static site for family recipes, built with Zensical. (since 2026)</li>
 ```
 
-An invalid record stops the build with the list of problems. [The demo](../demo.md) has more pages like this one, with a table and grouped links.
+An invalid record stops the build with the list of problems. [The demo](../start/demo.md) has more pages like this one, with a table and grouped links.
 
 ## Build it in GitHub Actions
 

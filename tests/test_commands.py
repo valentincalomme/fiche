@@ -274,7 +274,8 @@ def test_values_on_both_sides_of_an_option(repo: Path, capsys: pytest.CaptureFix
     assert main(["add", "projects", "id=three", "--no-input", "name=Three"]) == 0
     assert main(["delete", "projects", "one", "--dry-run", "three"]) == 0
     out = capsys.readouterr().out
-    assert "delete projects one" in out and "delete projects three" in out
+    assert "delete projects one" in out
+    assert "delete projects three" in out
     with pytest.raises(SystemExit):
         main(["add", "projects", "id=four", "--nope", "name=Four"])
     with pytest.raises(SystemExit):

@@ -1,8 +1,8 @@
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from fiche import Collection, Headings
 from fiche._headings import find_headings
@@ -78,3 +78,8 @@ def test_in_a_collection(tmp_path: Path) -> None:
     (problem,) = Collection(Page, "*.md", root=tmp_path, body="content").check()
     assert problem.message == "content: found '## Gaol' where '## Goal' should be"
     assert Page.model_json_schema()["properties"]["content"]["type"] == "string"
+
+
+def test_a_text_that_may_be_missing() -> None:
+    kind: Any = Annotated[str | None, Headings("# Why")]
+    assert TypeAdapter(kind).validate_python(None) is None

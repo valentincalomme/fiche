@@ -11,7 +11,7 @@ Every command reads your classes from the Python file named in `pyproject.toml`:
 store = "cv.py"
 ```
 
-`--store FILE.py` uses another file. All commands accept it.
+`--store FILE.py` uses another file. All commands accept it. `fiche --version` prints the version.
 
 They exit with 0 if all is well, 1 if the data has problems or nothing could be done, and 2 if the command itself was wrong.
 
@@ -27,7 +27,7 @@ Validates every file, and prints each problem.
 | `--dry-run` | With `--fix`, show the changes without writing them |
 | `--format` | `text` (default), or `github` to show problems on the files in a pull request |
 
-See [Keep files tidy](guides/tidy.md) and [Pre-commit and CI](ci.md).
+See [Keep files tidy](../guides/tidy.md) and [Git hooks and CI](../guides/ci.md).
 
 ## `fiche sort`
 
@@ -55,7 +55,7 @@ See [Keep files tidy](guides/tidy.md) and [Pre-commit and CI](ci.md).
 | `--no-input` | Never ask. A missing field is an error. |
 | `--dry-run` | Show the change without writing it |
 
-See [Add and import records](guides/add.md).
+See [Add and import records](../guides/add.md).
 
 ## `fiche import`
 
@@ -80,7 +80,7 @@ See [Add and import records](guides/add.md).
 | `--drop-comments` | Also convert files that have comments, and lose those |
 | `--dry-run` | Show the changes without writing them |
 
-See [Change format or layout](guides/convert.md).
+See [Change format or layout](../guides/convert.md).
 
 ## `fiche rename`
 
@@ -100,7 +100,7 @@ See [Change format or layout](guides/convert.md).
 | `--yes` | Don't ask first |
 | `--dry-run` | Show the changes without writing them |
 
-See [Rename and delete](guides/rename-delete.md).
+See [Rename and delete](../guides/rename-delete.md).
 
 ## `fiche prune`
 
@@ -120,7 +120,7 @@ Follows `on_delete` for links that broke because you removed a record by hand, a
 | `--format` | `json` (default) or `jsonl` |
 | `--with-source` | Add a `_source` with the file and position of each record |
 
-See [A website from your data](cookbook/website.md).
+See [A website from your data](../cookbook/website.md).
 
 ## `fiche sqlite`
 
@@ -130,15 +130,15 @@ See [A website from your data](cookbook/website.md).
 | --- | --- |
 | `--with-source` | Add the columns `_file` and `_position` |
 
-See [Questions in SQL](cookbook/sql.md).
+See [Questions in SQL](../cookbook/sql.md).
 
 ## `fiche vscode`
 
-Sets up suggestions and errors for VS Code in the current folder. See [Suggestions in VS Code](guides/editor.md).
+Sets up suggestions and errors for VS Code in the current folder. See [Suggestions in VS Code](../guides/editor.md).
 
 ## `fiche skill`
 
-Writes instructions for AI agents to `.agents/skills` and `.claude/skills`. See [Coding agents](agents.md).
+Writes instructions for AI agents to `.agents/skills` and `.claude/skills`. See [Coding agents](../guides/agents.md).
 
 ## `fiche describe`
 
@@ -157,4 +157,4 @@ Commits all changes in the data files, and nothing else, with that message.
 | --- | --- |
 | `--note` | A line on why the data changed. Also `-m`. |
 
-See [Commit messages](guides/commits.md).
+See [Commit messages](../guides/commits.md).

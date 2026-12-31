@@ -29,4 +29,4 @@ This comparison comes from each project's documentation in December 2026. The to
 - CSV files get no help in the editor.
 - An import can skip records that you already have, but not update them.
 - History per record comes from Git alone. A command for it is planned.
-- It isn't on PyPI, and anything may still change.
+- It is young. Until version 1.0, a new middle number, such as 0.2.0, can change how something works.

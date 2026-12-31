@@ -6,6 +6,7 @@ from fiche._headings import Headings
 from fiche._markers import Key, Unique
 from fiche._record import Record
 from fiche._store import Ref, Store, StoreData
+from fiche._version import __version__
 
 __all__ = [
     "Collection",
@@ -20,6 +21,7 @@ __all__ = [
     "Store",
     "StoreData",
     "Unique",
+    "__version__",
     "content_hash",
     "slug",
     "uuid",

@@ -64,4 +64,4 @@ skills.yaml record 1 name: Field required
 
 ## Changing records
 
-Loading is one way. Changing a record in Python doesn't change its file. Use the [commands](../commands.md) or your editor for that.
+Loading is one way. Changing a record in Python doesn't change its file. Use the [commands](../reference/commands.md) or your editor for that.

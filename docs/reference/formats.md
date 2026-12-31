@@ -12,7 +12,7 @@ All formats are plain text, so Git shows changes line by line. The extension dec
 | CSV, TSV | `.csv`, `.tsv` | One per row, below a header | No | Same as leaving it out | No |
 | Markdown | `.md`, `.markdown` | One per file, from its YAML front matter | Yes | `null` | Yes |
 
-[Designing your data](design.md#formats) helps you choose.
+[Designing your data](../guides/design.md#formats) helps you choose.
 
 ## Details
 
@@ -35,7 +35,7 @@ Commands can read these files. They can only change them if there are no comment
 
 ### What isn't supported
 
-Excel files and databases, because Git can't show what changed in them. Save a sheet as CSV and [import](guides/add.md#many-records-from-another-file) it.
+Excel files and databases, because Git can't show what changed in them. Save a sheet as CSV and [import](../guides/add.md#many-records-from-another-file) it.
 
 ## What commands leave as it was
 

@@ -1,66 +1,108 @@
 # fiche
 
-**Structured data in plain files, checked.** Describe a record as a Pydantic model, say which files hold them, and get typed, validated records back. The files stay ordinary YAML, TOML, JSON, CSV or Markdown that you edit by hand and keep in Git.
+[![Version](https://img.shields.io/pypi/v/fiche?label=version)](https://pypi.org/project/fiche/#history)
+[![Python versions](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fvalentincalomme%2Ffiche%2Fmain%2Fpyproject.toml)](https://github.com/valentincalomme/fiche/blob/main/pyproject.toml)
+[![Status](https://img.shields.io/pypi/status/fiche)](https://pypi.org/project/fiche/)
+[![Downloads per month](https://img.shields.io/pypi/dm/fiche)](https://pypistats.org/packages/fiche)
+[![License: MIT](https://img.shields.io/github/license/valentincalomme/fiche)](https://github.com/valentincalomme/fiche/blob/main/LICENSE)
+
+[![CI](https://github.com/valentincalomme/fiche/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valentincalomme/fiche/actions/workflows/ci.yml)
+[![Test coverage](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvalentincalomme%2Ffiche%2Fmain%2F.config%2Fcoverage.toml&query=%24.report.fail_under&suffix=%25&label=coverage&color=brightgreen)](https://valentincalomme.github.io/fiche/contributing/#write-tests)
+[![ty](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fastral-sh%2Fty%2Fmain%2Fassets%2Fbadge%2Fv0.json)](https://github.com/astral-sh/ty)
+[![Ruff](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fastral-sh%2Fruff%2Fmain%2Fassets%2Fbadge%2Fv2.json)](https://github.com/astral-sh/ruff)
+[![uv](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fastral-sh%2Fuv%2Fmain%2Fassets%2Fbadge%2Fv0.json)](https://github.com/astral-sh/uv)
+
+**Structured data in plain files, checked.**
+
+Some data belongs in your repository: the projects on your website, a list of links, certifications, prices. It changes slowly, people edit it by hand, and Git keeps its history. But nothing checks it, until a typo breaks a page.
+
+fiche does. Describe a record as a [Pydantic](https://docs.pydantic.dev) model, say which files hold them, and get typed, validated records back. The files stay ordinary YAML, TOML, JSON, CSV or Markdown.
+
+## Install
+
+You need Python 3.11 or later. Pydantic and PyYAML are the only dependencies.
+
+```bash
+uv add fiche
+```
+
+## Quick start
+
+Describe a record, in `data.py`:
 
 ```python
-class Skill(Record, name="skills", files="data/skills.csv"):
-    id: Annotated[str, Key()]
-    name: str
+from typing import Annotated
+
+from pydantic import HttpUrl
+
+from fiche import Record, Store, Unique
 
 
-class Project(Record, name="projects", files="data/projects/*.yaml"):
-    id: Annotated[str, Key(slug("name"))]
-    name: str
-    status: Literal["planned", "active", "finished"]
-    skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
+class Link(Record, name="links", files="links.yaml", extra="forbid"):
+    title: str
+    url: Annotated[HttpUrl, Unique()]
+    tags: list[str] = []
 
 
-store = Store(Skill, Project)
+store = Store(Link)
 ```
 
-```text
+Write some, in `links.yaml`:
+
+```yaml
+- title: Zensical
+  url: https://zensical.org
+  tags: [static-site]
+- title: Pydantic
+  url: docs.pydantic.dev
+```
+
+Tell fiche where the model is, in `pyproject.toml`:
+
+```toml
+[tool.fiche]
+store = "data.py"
+```
+
+And check them:
+
+```console
 $ fiche check
-data/projects/personal.yaml: record 1: status: Input should be 'planned', 'active' or 'finished'
-data/projects/personal.yaml: record 2: skills.0: 'pyhton' is not in skills, did you mean 'python'?
+links.yaml: record 2: url: Input should be a valid URL, relative URL without a base
 ```
 
-Status: early and not on PyPI. Python 3.11+, with Pydantic and PyYAML as the only dependencies.
+Your own code gets instances of the model, with `store.load()["links"]`. Anything else can read the JSON that `fiche export` writes. The [quick start](https://valentincalomme.github.io/fiche/start/) goes on from here.
 
-## The pieces
+## Features
 
-| Piece | What it does |
-| --- | --- |
-| `Record` | A Pydantic model that also says which files hold its records |
-| `Collection` | Does that for a plain `BaseModel`, or for a model with several sets of files |
-| `Store` | Loads your records and checks them together |
-| `Records` | A typed list with `get`, `where`, `source` and `export` |
-| `Key`, `Unique` | Mark the field that is the ID, and fields that can't repeat |
-| `Ref` | Links between collections. Broken ones are reported, and `on_delete` says what a deletion does. |
-| `slug`, `content_hash`, `uuid` | Make an ID when you leave it out |
-| `Headings` | Requires headings in a Markdown text |
-| `fiche check` | Lists every problem. `--fix` sorts, adds IDs and writes defaults, and keeps your comments. |
-| `fiche add`, `import`, `rename`, `delete`, `prune` | Edit records and keep their links right |
-| `fiche convert` | Another format, or one file into many |
-| `fiche export`, `sqlite` | JSON for a site build, or a database for SQL |
-| `fiche describe`, `commit` | Commit messages that say which records changed |
-| `fiche vscode` | Suggestions and errors while you type |
-| `fiche skill`, the hooks and the action | The same checks for agents, commits and pull requests |
+- **[Links between records](https://valentincalomme.github.io/fiche/guides/links/).** A project that refers to a skill that doesn't exist is an error, with a suggestion for the one you probably meant.
+- **[IDs](https://valentincalomme.github.io/fiche/guides/ids/)** that you write, or that are made from a name, the content or at random. No two records can have the same one.
+- **[Tidy files](https://valentincalomme.github.io/fiche/guides/tidy/).** `fiche check --fix` sorts records, adds IDs and writes defaults, and keeps your comments.
+- **[Safe changes](https://valentincalomme.github.io/fiche/guides/rename-delete/).** `fiche rename` and `delete` take every link to a record along. `add` asks for the fields one by one, and `import` reads another file.
+- **[Another format or layout](https://valentincalomme.github.io/fiche/guides/convert/)**, such as from one CSV file to a YAML file for each record.
+- **[Commit messages](https://valentincalomme.github.io/fiche/guides/commits/)** that say which records changed, and how.
+- **[Suggestions in VS Code](https://valentincalomme.github.io/fiche/guides/editor/)** while you type, made from your model.
+- **[Git hooks and a GitHub Action](https://valentincalomme.github.io/fiche/guides/ci/)** that run the same checks, and [a skill](https://valentincalomme.github.io/fiche/guides/agents/) that makes coding agents check their own edits.
+- **[JSON](https://valentincalomme.github.io/fiche/cookbook/website/) and [SQLite](https://valentincalomme.github.io/fiche/cookbook/sql/)**, made from your files for a website or for questions in SQL.
 
-## Docs, tested
+## What to expect
 
-Start with the [quick start](docs/quickstart.md) or the [tutorial](docs/tutorial.md). `docs/` is a site built with [Zensical](https://zensical.org), and `just serve-docs` shows it at `localhost:8000`. It has guides for each feature, a [cookbook](docs/cookbook/index.md), and reference pages for the [commands](docs/commands.md), [Python](docs/python-reference.md) and [file formats](docs/formats.md).
+- fiche is young. Until version 1.0, a new middle number, such as 0.2.0, can change how something works.
+- It is for data that people edit, with up to some thousands of records. Every command reads every file.
+- For a single small list, or data that programs write all day, [something else fits better](https://valentincalomme.github.io/fiche/start/compare/).
 
-The files that it shows are in `tests/usage`. The test suite runs every example and compares the output. On GitHub, those files appear as includes, so read the site for the full text.
+## Documentation
 
-## The demo
+- [Start](https://valentincalomme.github.io/fiche/start/) with the quick start, or a tutorial that ends with a website.
+- [Guides](https://valentincalomme.github.io/fiche/guides/design/) for each feature, and a [cookbook](https://valentincalomme.github.io/fiche/cookbook/) for whole problems.
+- Reference for every [command](https://valentincalomme.github.io/fiche/reference/commands/), for [Python](https://valentincalomme.github.io/fiche/reference/python/) and for the [file formats](https://valentincalomme.github.io/fiche/reference/formats/).
 
-[`example/`](example) is a small CV website, built from data files. [The demo](docs/demo.md) explains it.
+Every example in it is run by the tests.
 
-```sh
-cd example
-uv run python -m zensical serve
-```
+## Contributing
 
-## Development
+The [documentation for contributors](https://valentincalomme.github.io/fiche/contributing/) has the setup, the rules and the reasons behind them.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+## License
+
+[MIT](https://github.com/valentincalomme/fiche/blob/main/LICENSE)

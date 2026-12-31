@@ -15,19 +15,21 @@ def test_examples(page: Path) -> None:
 
 
 def test_every_command_and_option_is_documented() -> None:
-    text = (ROOT / "docs/commands.md").read_text(encoding="utf-8")
-    sections = dict(re.findall(r"^## `fiche (\w+)`\n(.*?)(?=^## |\Z)", text, re.M | re.S))
+    text = (ROOT / "docs/reference/commands.md").read_text(encoding="utf-8")
+    sections = dict(
+        re.findall(r"^## `fiche (\w+)`\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    )
     (commands,) = (a for a in make_parser()._actions if isinstance(a, argparse._SubParsersAction))
     assert set(sections) == set(commands.choices)
     for name, command in commands.choices.items():
         options = {o for a in command._actions for o in a.option_strings if o.startswith("--")}
-        documented = set(re.findall(r"^\| `(--[\w-]+)", sections[name], re.M))
+        documented = set(re.findall(r"^\| `(--[\w-]+)", sections[name], re.MULTILINE))
         assert documented == options - {"--help", "--store"}, name
 
 
 def test_everything_public_is_documented() -> None:
-    text = (ROOT / "docs/python-reference.md").read_text(encoding="utf-8")
-    headings = set(re.findall(r"^## `(\w+)", text, re.M))
+    text = (ROOT / "docs/reference/python.md").read_text(encoding="utf-8")
+    headings = set(re.findall(r"^## `(\w+)", text, re.MULTILINE))
     assert headings == set(fiche.__all__)
 
 
@@ -41,7 +43,9 @@ def test_links_between_pages() -> None:
 def test_every_usage_file_is_shown() -> None:
     shown = {name for page in PAGES for name in INCLUDE.findall(page.read_text(encoding="utf-8"))}
     files = (p for p in (ROOT / "tests/usage").rglob("*") if p.is_file())
-    assert {p.relative_to(ROOT).as_posix() for p in files if "__pycache__" not in p.parts} == shown
+    left_out = {"__pycache__", ".ruff.toml"}
+    usage = {p.relative_to(ROOT).as_posix() for p in files if left_out.isdisjoint(p.parts)}
+    assert usage == {name for name in shown if name.startswith("tests/usage/")}
 
 
 def test_every_page_is_in_the_navigation() -> None:

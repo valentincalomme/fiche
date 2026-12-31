@@ -6,18 +6,23 @@ import json
 import os
 import subprocess
 import tempfile
-from collections.abc import Hashable
 from dataclasses import dataclass
 from glob import escape
 from pathlib import Path
-from typing import Any
-
-from pydantic import BaseModel
+from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, _Entry, freeze
 from fiche._files import SUFFIXES
 from fiche._move import _with_pattern
-from fiche._store import Store
+
+if TYPE_CHECKING:
+    from collections.abc import Hashable, Mapping, Sequence
+
+    from pydantic import BaseModel
+
+    from fiche._store import Store
+
+LONGEST = 60  # letters of a value in a commit message
 
 
 class ChangesError(Exception):
@@ -86,7 +91,7 @@ def commit(store: Store, note: str | None = None) -> str:
     return message
 
 
-def describe(changes: list[Changes], note: str | None = None) -> str:
+def describe(changes: Sequence[Changes], note: str | None = None) -> str:
     """A commit message: one summary line, an optional note, then every change."""
     real = [c for c in changes if c]
     parts = [_subject(real, changes)]
@@ -104,7 +109,7 @@ def describe(changes: list[Changes], note: str | None = None) -> str:
     return "\n\n".join(parts)
 
 
-def _subject(real: list[Changes], everything: list[Changes]) -> str:
+def _subject(real: Sequence[Changes], everything: Sequence[Changes]) -> str:
     if not real:
         names = ", ".join(c.name for c in everything if c.files)
         return f"Tidy {names} files, same records" if names else "No data changes"
@@ -174,7 +179,10 @@ def _compare(
 
 
 def _same_page(
-    removed: list[_Entry[Any]], added: list[_Entry[Any]], old: Collection[Any], new: Collection[Any]
+    removed: Sequence[_Entry[Any]],
+    added: Sequence[_Entry[Any]],
+    old: Collection[Any],
+    new: Collection[Any],
 ) -> list[tuple[_Entry[Any], _Entry[Any]]]:
     """Pairs of records without a key that come from the same Markdown file."""
     if new.key is not None or new.unique:
@@ -189,11 +197,11 @@ def _same_page(
 
 
 def _renames(
-    removed: list[_Entry[Any]], added: list[_Entry[Any]], collection: Collection[Any]
+    removed: Sequence[_Entry[Any]], added: Sequence[_Entry[Any]], collection: Collection[Any]
 ) -> list[tuple[_Entry[Any], _Entry[Any]]]:
     """Pairs of records that are equal apart from their key, if there is no doubt."""
 
-    def content(entries: list[_Entry[Any]]) -> dict[Hashable, list[_Entry[Any]]]:
+    def content(entries: Sequence[_Entry[Any]]) -> dict[Hashable, list[_Entry[Any]]]:
         result: dict[Hashable, list[_Entry[Any]]] = {}
         for entry in entries:
             if entry.record is not None:
@@ -229,7 +237,7 @@ def _before_conversion(
 
 
 def _by_identity(
-    entries: list[_Entry[Any]], collection: Collection[Any]
+    entries: Sequence[_Entry[Any]], collection: Collection[Any]
 ) -> dict[Hashable, _Entry[Any]]:
     """Index entries by key, else by unique fields, else by their whole content."""
     result: dict[Hashable, _Entry[Any]] = {}
@@ -291,7 +299,7 @@ def _show(value: Any) -> str:
     text = json.dumps(value, ensure_ascii=False, default=str)
     if isinstance(value, str) and text == f'"{value}"' and value.strip():
         text = value
-    return text if len(text) <= 60 else text[:57] + "..."
+    return text if len(text) <= LONGEST else text[: LONGEST - 3] + "..."
 
 
 def _extract(top: Path, revision: str, target: Path) -> None:
@@ -301,13 +309,13 @@ def _extract(top: Path, revision: str, target: Path) -> None:
     _git(top, "checkout-index", "--all", f"--prefix={target}/", env=index)
 
 
-def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:
+def _git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
     done = subprocess.run(
         ["git", *args],
         cwd=cwd,
         env=os.environ | (env or {}),
         capture_output=True,
-        text=True,
+        encoding="utf-8",  # Git writes paths in it, also on Windows
         check=False,
     )
     if done.returncode:

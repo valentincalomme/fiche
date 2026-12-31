@@ -13,4 +13,4 @@ Some situations come up in almost every project that keeps data in files. Each r
 | [Questions in SQL](sql.md) | How do I count, join and group? |
 | [Testing](testing.md) | How do I check a rule that covers more than one record? |
 
-The recipes use the project from [the demo](../demo.md).
+The recipes use the project from [the demo](../start/demo.md).

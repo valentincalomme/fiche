@@ -1,10 +1,10 @@
-# Pre-commit and CI
+# Git hooks and CI
 
 `fiche check` prints every problem and exits with 1 if there are any. That is all a hook or a CI job needs.
 
 ## Before every commit
 
-With [pre-commit](https://pre-commit.com), in a project that has `fiche` installed:
+With [prek](https://prek.j178.dev) or [pre-commit](https://pre-commit.com), in a project that has `fiche` installed:
 
 ``` yaml
 repos:
@@ -27,7 +27,7 @@ A project that doesn't install `fiche` can use the hooks from its repository. Th
 ``` yaml
 repos:
   - repo: https://github.com/valentincalomme/fiche
-    rev: main  # better: a commit, so that it doesn't change under you
+    rev: v0.0.1
     hooks:
       - id: fiche-check  # or fiche-fix
         additional_dependencies: [email-validator]
@@ -47,18 +47,14 @@ Without `fiche` in your project, use the action:
 
 ``` yaml
 - uses: actions/checkout@v7
-- uses: valentincalomme/fiche@main
+- uses: valentincalomme/fiche@v0.0.1
 ```
 
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `store` | From `pyproject.toml` | Python file with your collections |
 | `working-directory` | `.` | Folder to run in |
-| `python-version` | `3.13` | Python to use |
+| `python-version` | `3.14` | Python to use |
 | `requirements` | None | Packages that your models import, separated by spaces |
-
-!!! note "The repository is private for now"
-
-    Other people can't use the hooks or the action until it's public. Your own private repositories can only use the action if you allow it in the settings of the `fiche` repository, under Actions, Access.
 
 A hook can be skipped with `git commit --no-verify`. A check on GitHub can't, if you make it required.

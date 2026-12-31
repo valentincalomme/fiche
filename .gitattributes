@@ -1,0 +1,8 @@
+# Files that a tool writes. GitHub collapses them in a pull request and leaves them out of
+# the language statistics.
+/.config/*.lock linguist-generated
+/example/uv.lock linguist-generated
+/uv.lock linguist-generated
+
+# The tests compare files with real output, also on Windows.
+* text=auto eol=lf

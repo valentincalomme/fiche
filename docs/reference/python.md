@@ -24,7 +24,7 @@ A Pydantic model that also says which files hold its records. All arguments are 
 | `sort` | `()` | One or more fields to sort each file by. `"-started"` reverses the order. |
 | `populate_defaults` | `False` | Defaults have to be written in the files |
 
-Pydantic's own arguments, such as `extra="forbid"`, work too. A subclass inherits everything except `name`, `files`, `at` and `new_records`. See [Models and files](guides/collections.md).
+Pydantic's own arguments, such as `extra="forbid"`, work too. A subclass inherits everything except `name`, `files`, `at` and `new_records`. See [Models and files](../guides/collections.md).
 
 ## `Store`
 
@@ -49,7 +49,7 @@ What `Store.load()` returns.
 | `data["projects"]` | The `Records` of a collection, by name |
 | `data[Project]` | The same by class, with the right type for your type checker. A `Collection` works too. |
 | `items()` | Pairs of a name and its `Records` |
-| `to_sqlite(path, with_source=False)` | Writes a [SQLite database](cookbook/sql.md) |
+| `to_sqlite(path, with_source=False)` | Writes a [SQLite database](../cookbook/sql.md) |
 
 ## `Records`
 
@@ -72,7 +72,7 @@ Where a record was read from: `path`, and `position` such as `"line 3"` or `"rec
 id: Annotated[str, Key(slug("name"))]
 ```
 
-Marks the field that identifies a record. `Key()` is an ID that you always write yourself. With `slug`, `content_hash` or `uuid`, a missing one is made. A model has one `Key` at most. See [IDs and duplicates](guides/ids.md).
+Marks the field that identifies a record. `Key()` is an ID that you always write yourself. With `slug`, `content_hash` or `uuid`, a missing one is made. A model has one `Key` at most. See [IDs and duplicates](../guides/ids.md).
 
 ## `Unique`
 
@@ -88,7 +88,7 @@ Marks a field whose values can't repeat in the collection. Empty values don't co
 skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 ```
 
-Marks a field as holding keys of another model's records. Instead of a model, it can take [the name of a collection](guides/links.md#link-by-name). `on_delete` is `"restrict"` (default), `"cascade"` or `"clear"`. See [Rename and delete](guides/rename-delete.md#say-what-a-deletion-does).
+Marks a field as holding keys of another model's records. Instead of a model, it can take [the name of a collection](../guides/links.md#link-by-name). `on_delete` is `"restrict"` (default), `"cascade"` or `"clear"`. See [Rename and delete](../guides/rename-delete.md#say-what-a-deletion-does).
 
 ## `slug`
 
@@ -113,7 +113,7 @@ class Country(BaseModel):
 Collection(Country, "data/visited.csv", key="code")
 ```
 
-Connects a [plain Pydantic model](guides/plain-models.md) to files. It takes the class arguments of a `Record` except `name` and `files`, and these:
+Connects a [plain Pydantic model](../guides/plain-models.md) to files. It takes the class arguments of a `Record` except `name` and `files`, and these:
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
@@ -137,7 +137,7 @@ A collection on its own can't check links. Use the store for that.
 text: Annotated[str, Headings("# *", "*", "## Result")]
 ```
 
-Requires a text to have these headings. See [Markdown files](guides/markdown.md#require-headings).
+Requires a text to have these headings. See [Markdown files](../guides/markdown.md#require-headings).
 
 ## `Problem`
 
@@ -152,3 +152,7 @@ Requires a text to have these headings. See [Markdown files](guides/markdown.md#
 ## `CollectionError`
 
 Raised by `load()`. It's a `ValueError`, and `problems` holds every `Problem`.
+
+## `__version__`
+
+The version of fiche as text. `fiche --version` prints the same.

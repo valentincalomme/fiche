@@ -5,11 +5,11 @@ from __future__ import annotations
 import csv
 import re
 from collections import Counter
-from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from itertools import starmap
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -27,7 +27,11 @@ from fiche._files import (
     rewrite,
 )
 from fiche._fix import Change
-from fiche._store import Store
+
+if TYPE_CHECKING:
+    from collections.abc import Hashable, Iterable, Mapping, Sequence
+
+    from fiche._store import Store
 
 
 class MoveError(Exception):
@@ -69,19 +73,20 @@ def plan_import(
     try:
         found = list(parse(path, read_text(path), at, body))
     except (ValueError, OSError, csv.Error, yaml.YAMLError) as error:
-        raise MoveError(f"{path}: {error}") from error
+        raise MoveError(f"{path.as_posix()}: {error}") from error
 
     model = collection.model
     known = {file_name(model, f) for f in model.model_fields}
     ignored: dict[str, None] = {}
     raws = []
-    for where, raw in found:
-        if isinstance(raw, dict):
-            raw = {names.get(k, k): v for k, v in raw.items() if names.get(k, k)}
+    for where, theirs in found:
+        ours = theirs
+        if isinstance(theirs, dict):
+            ours = {names.get(k, k): v for k, v in theirs.items() if names.get(k, k)}
             if model.model_config.get("extra", "ignore") == "ignore":
-                ignored |= dict.fromkeys(k for k in raw if k not in known)
-                raw = {k: v for k, v in raw.items() if k in known}
-        raws.append((raw, Source(path, where)))
+                ignored |= dict.fromkeys(k for k in ours if k not in known)
+                ours = {k: v for k, v in ours.items() if k in known}
+        raws.append((ours, Source(path, where)))
     typed = path.suffix.lower() not in (".csv", ".tsv")
     addition = plan_add(store, name, raws, typed=typed, skip_duplicates=skip_duplicates, file=file)
     return replace(addition, ignored=tuple(ignored))
@@ -106,7 +111,7 @@ def plan_add(
         existing, problems = collection._read()
         _refuse(problems, f"fix {name} first")
 
-    entries = [collection._entry(raw, source) for raw, source in raws]
+    entries = list(starmap(collection._entry, raws))
     if collection.generate is not None and collection.key is not None:
         taken = {freeze(e.value(collection.model, collection.key)) for e in existing + entries}
         entries = [
@@ -151,18 +156,18 @@ def plan_add(
 
 
 def _with_added(
-    collection: Collection[Any], added: list[tuple[Path, dict[str, Any]]], one_each: bool
+    collection: Collection[Any], added: Iterable[tuple[Path, Mapping[str, Any]]], one_each: bool
 ) -> dict[Path, str | None]:
     """The new text of each file that gets records, sorted if the collection asks for it."""
     planned: dict[Path, str | None] = {}
-    groups: dict[Path, list[dict[str, Any]]] = {}
+    groups: dict[Path, list[Mapping[str, Any]]] = {}
     for path, values in added:
         groups.setdefault(path, []).append(values)
     for path, records in groups.items():
         try:
             if one_each or path.suffix.lower() in (".md", ".markdown"):
                 if path.exists() or len(records) > 1:
-                    raise MoveError(f"{path} would hold more than one record")
+                    raise MoveError(f"{path.as_posix()} would hold more than one record")
                 planned[path] = dump(path, records, collection.at, collection.body, many=False)
                 continue
             if path.exists():
@@ -171,7 +176,7 @@ def _with_added(
                 text = dump(path, records, collection.at, collection.body, many=True)
             planned[path] = _sorted(collection, path, text)
         except (ValueError, csv.Error, yaml.YAMLError) as error:
-            raise MoveError(f"{path}: {error}") from error
+            raise MoveError(f"{path.as_posix()}: {error}") from error
     return planned
 
 
@@ -279,13 +284,13 @@ def plan_convert(
         suffix = {".markdown": ".md"}.get(suffix, suffix)
         if suffix not in SUFFIXES:
             raise MoveError(f"unknown format {to!r}, use one of {', '.join(SUFFIXES)}")
-        for path in old:
+        for path, text in old.items():
             target = path.with_suffix(suffix)
             if target in targets:
                 raise MoveError(f"several files would become {target}")
             targets[target] = groups.get(path, [])
             many[target] = path.suffix.lower() not in (".md", ".markdown") and holds_list(
-                path, old[path], collection.at
+                path, text, collection.at
             )
         targets = {p: es for p, es in targets.items() if p not in old}
         pattern = _with_suffix(collection.pattern, suffix)
@@ -311,14 +316,18 @@ def plan_convert(
     for path in moved:
         others = other_entries(path, old[path], collection.at)
         if others:
-            raise MoveError(f"{path} also holds {', '.join(others)}, which would be lost")
+            raise MoveError(
+                f"{path.as_posix()} also holds {', '.join(others)}, which would be lost"
+            )
         if has_comments(path, old[path]) and not drop_comments:
-            raise MoveError(f"{path} has comments, which would be lost. Pass --drop-comments")
+            raise MoveError(
+                f"{path.as_posix()} has comments, which would be lost. Pass --drop-comments"
+            )
 
-    planned: dict[Path, str | None] = {p: None for p in moved}
+    planned: dict[Path, str | None] = dict.fromkeys(moved)
     for path, group in targets.items():
         if path.exists() and path not in moved:
-            raise MoveError(f"{path} already exists")
+            raise MoveError(f"{path.as_posix()} already exists")
         records = [
             _portable(collection, e, e.source.path.suffix.lower() not in (".csv", ".tsv"))
             for e in group
@@ -326,7 +335,7 @@ def plan_convert(
         try:
             planned[path] = dump(path, records, collection.at, collection.body, many[path])
         except ValueError as error:
-            raise MoveError(f"{path}: {error}") from error
+            raise MoveError(f"{path.as_posix()}: {error}") from error
 
     fits = all(
         matches(collection.pattern, p.relative_to(collection.root).as_posix()) for p in targets
@@ -348,7 +357,7 @@ def _with_suffix(pattern: str, suffix: str) -> str:
     return str(PurePosixPath(pattern).with_suffix(suffix)) if "." in pattern else pattern
 
 
-def _refuse(problems: list[Problem], reason: str) -> None:
+def _refuse(problems: Sequence[Problem], reason: str) -> None:
     if problems:
         raise MoveError(f"{reason}:\n" + "\n".join(f"  {p}" for p in problems))
 

@@ -1,0 +1,74 @@
+# Ruff doesn't look in this folder by itself. Each folder with code has a .ruff.toml that
+# starts from these settings, and adds what is different there.
+cache-dir = "../.ruff_cache" # One for all folders
+line-length = 100
+src = ["..", "../src", "../tests"] # Otherwise, the folders with a .ruff.toml take fiche for a dependency
+
+[lint]
+# Every rule is on, also the new ones after an upgrade of Ruff. If one is wrong about a line,
+# use a comment such as `# ruff: ignore[print]`. Turn it off here or in a .ruff.toml only if
+# it doesn't fit at all.
+select = ["ALL"]
+preview = true
+ignore = [
+    # The formatter already takes care of it
+    "missing-trailing-comma",
+
+    # Docstrings here say in a sentence what is returned or raised, if it isn't obvious
+    "missing-docstring-returns-section",
+    "missing-docstring-yields-section",
+    "undocumented-raised-exception",
+
+    # The LICENSE file is enough
+    "missing-copyright-notice",
+
+    # Values from data files can be anything until Pydantic has checked them
+    "any-type",
+
+    # Most errors are read by people, and are easiest to write where the problem is found
+    "f-string-in-exception",
+    "raise-exception-with-message",
+    "raw-string-in-exception",
+
+    # The modules are private to the package and not to each other
+    "private-member-access",
+
+    # A tuple of a few words is as clear as a set, and works for values that have no hash
+    "literal-membership",
+
+    # Callers get a real list or dict, which also works in json.dumps
+    "subclass-builtin",
+
+    # Only private functions take these by position. Those that users call want a name.
+    "boolean-type-hint-positional-argument",
+    "boolean-default-value-positional-argument",
+    "boolean-positional-value-in-call",
+
+    # Tells the type checker what the code above it already made sure of
+    "assert",
+
+    # Git and the user's own editor are other programs, and Ruff can't tell which input is safe
+    "start-process-with-partial-path",
+    "subprocess-without-shell-equals-true",
+    "suspicious-subprocess-import",
+
+    # `x == ""` says that x is a text, which `not x` doesn't
+    "compare-to-empty-string",
+
+    # Some methods are part of an interface, where others do use `self`
+    "no-self-use",
+
+    # A limit on these leads to worse code. Reading a format or a command is one long list of
+    # cases, and splitting that up only moves the cases to another place.
+    "complex-structure",
+    "too-many-arguments",
+    "too-many-branches",
+    "too-many-locals",
+    "too-many-positional-arguments",
+    "too-many-return-statements",
+    "too-many-statements",
+    "too-many-statements-in-try-clause",
+]
+
+[lint.pydocstyle]
+convention = "google"

@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 from pydantic import BaseModel, HttpUrl
@@ -134,7 +134,7 @@ def test_source(tmp_path: Path) -> None:
     (tmp_path / "a.yaml").write_text("[{id: one}, {id: two}]")
     records = Collection(Skill, "*.yaml", root=tmp_path, key="id").load()
     two = records.where(id="two")
-    assert str(two.source(two[0])) == f"{tmp_path / 'a.yaml'}, record 2"
+    assert str(two.source(two[0])) == f"{tmp_path.as_posix()}/a.yaml, record 2"
     assert records.source(records.get("two")) == two.source(two[0])
     with pytest.raises(KeyError):
         records.source(Skill(id="one"))
@@ -147,7 +147,7 @@ def test_a_broken_link_suggests_the_closest_key(tmp_path: Path) -> None:
         tasks="[{id: t, project_id: a, skills: [pyhton, cooking]}]",
         skills="[{id: python}, {id: markdown}]",
     )
-    place = f"{tmp_path / 'tasks.yaml'}: record 1: "
+    place = f"{tmp_path.as_posix()}/tasks.yaml: record 1: "
     assert [str(p) for p in store.check()] == [
         f"{place}skills.0: 'pyhton' is not in skills, did you mean 'python'?",
         f"{place}skills.1: 'cooking' is not in skills",
@@ -163,3 +163,27 @@ def test_a_new_suggestion_is_not_a_new_problem(tmp_path: Path) -> None:
     )
     new = ({"id": "python"}, Source(Path("new"), ""))
     assert plan_add(store, "skills", [new], typed=True).changes
+
+
+def test_a_collection_of_another_store_is_not_in_the_data(tmp_path: Path) -> None:
+    data = make(tmp_path, projects="[{id: a}]").load()
+    with pytest.raises(KeyError, match="not in the store"):
+        data[Collection(Project, "projects.yaml", root=tmp_path)]
+
+
+class Part(BaseModel):
+    skill: Annotated[str | None, Ref("skills")] = None
+    parts: list["Part"] = []
+    more: Any = None
+
+
+def test_links_in_a_model_that_contains_itself(tmp_path: Path) -> None:
+    (tmp_path / "skills.yaml").write_text("- id: a\n")
+    (tmp_path / "parts.yaml").write_text(
+        "- skill: a\n  more: {skill: x}\n  parts:\n    - skill:\n    - skill: b\n"
+    )
+    store = Store(
+        skills=Collection(Skill, "skills.yaml", root=tmp_path, key="id"),
+        parts=Collection(Part, "parts.yaml", root=tmp_path),
+    )
+    assert messages(store) == ["parts.yaml, record 1, parts.1.skill: 'b' is not in skills"]

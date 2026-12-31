@@ -220,8 +220,10 @@ class Visit(BaseModel):
 def test_only_changing_defaults_are_written_unless_asked(tmp_path: Path) -> None:
     for name, text in (("a.yaml", "- title: A\n"), ("a.toml", 'title = "A"\n')):
         result = fixed(tmp_path / name, text, model=Visit)
-        assert "day" in result and "ref" in result
-        assert "tags" not in result and "status" not in result
+        assert "day" in result
+        assert "ref" in result
+        assert "tags" not in result
+        assert "status" not in result
         record = Collection(Visit, name, root=tmp_path).load()[0]
         assert record == Collection(Visit, name, root=tmp_path).load()[0]
 
@@ -317,7 +319,8 @@ def test_random_yaml_styles(tmp_path: Path) -> None:
         assert [r["title"] for r in after] == sorted(names)
         for old in before:
             new = next(r for r in after if r["title"] == old["title"])
-            assert old.items() <= new.items() and new["id"] == new["title"]
+            assert old.items() <= new.items()
+            assert new["id"] == new["title"]
         comments = sorted(line.strip() for line in text.splitlines() if "# about" in line)
         assert comments == sorted(li.strip() for li in result.splitlines() if "# about" in li)
         for i, line in enumerate(result.splitlines()):
@@ -326,3 +329,22 @@ def test_random_yaml_styles(tmp_path: Path) -> None:
                 assert f"title: {line.strip()[-1]}" in below
         changed += result != text
     assert changed > 300
+
+
+def test_an_invalid_record_does_not_stop_the_others(tmp_path: Path) -> None:
+    path = tmp_path / "a.yaml"
+    path.write_text("- id: 1\n- title: Two\n")
+    items = Collection(Item, "a.yaml", root=tmp_path, key="id", generate=slug("title"))
+    write(plan({"items": items}, ALL))
+    assert path.read_text() == "- id: 1\n- id: two\n  title: Two\n"
+
+
+def test_a_text_that_would_lose_a_record_is_not_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No way to cause this is known, so this breaks the function that makes the text."""
+    (tmp_path / "a.yaml").write_text("- {id: b, title: B}\n- {id: a, title: A}\n")
+    monkeypatch.setattr("fiche._fix.rewrite", lambda *_: "- {id: a, title: A}\n")
+    items = Collection(Item, "a.yaml", root=tmp_path, key="id", sort="id")
+    with pytest.raises(FixError, match="without changing its data"):
+        plan({"items": items}, ALL)

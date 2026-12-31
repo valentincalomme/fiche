@@ -2,7 +2,7 @@
 
 You have records, and the model needs another field, another name or a stricter type. Change the model, let `fiche check` list the records that no longer fit, and correct them in the same commit.
 
-The examples change the links of [the demo](../demo.md), in a store of their own:
+The examples change the links of [the demo](../start/demo.md), in a store of their own:
 
 ``` python title="links.py"
 --8<-- "tests/usage/cookbook/changing-model/step1/links.py"

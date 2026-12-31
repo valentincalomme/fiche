@@ -6,16 +6,18 @@ The files stay the source. The database is rebuilt from them, and changes to it 
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import tempfile
-from collections.abc import Mapping
 from contextlib import closing
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from fiche._collection import Collection, Records
 from fiche._store import field_ref, target_name
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from fiche._collection import Collection, Records
 
 # Marks databases made here, so that no other database is ever replaced.
 APPLICATION_ID = 0x46494348  # "FICH"
@@ -32,7 +34,9 @@ def write_database(
     with_source: bool,
 ) -> None:
     if path.exists() and not _is_ours(path):
-        raise SqliteError(f"{path} exists and was not made by this command, so it was left alone")
+        raise SqliteError(
+            f"{path.as_posix()} exists and was not made by this command, so it was left alone"
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
         new = Path(folder) / "new.db"
@@ -49,7 +53,7 @@ def write_database(
             raise SqliteError(f"can't write the database: {error}") from error
         if broken:
             raise SqliteError(f"table {broken[0]} refers to a missing row in {broken[2]}")
-        os.replace(new, path)
+        Path(new).replace(path)
 
 
 def _is_ours(path: Path) -> bool:
@@ -115,8 +119,10 @@ def _fill(
                     _insert(database, f"{name}_{field}", [row[collection.key], position, target])
 
 
-def _insert(database: sqlite3.Connection, table: str, values: list[Any]) -> None:
+def _insert(database: sqlite3.Connection, table: str, values: Sequence[Any]) -> None:
     marks = ", ".join("?" * len(values))
+    # _name() quotes the table, and the values go in separately
+    # ruff: ignore[suspicious-sql-string-construction]
     database.execute(f"INSERT INTO {_name(table)} VALUES ({marks})", values)
 
 

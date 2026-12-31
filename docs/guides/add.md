@@ -73,7 +73,7 @@ The second form gives each record a file of its own, named after its ID. You can
 
 ## Many records, from another file
 
-`fiche import` reads a file in any [supported format](../formats.md), and adds its records in your own format.
+`fiche import` reads a file in any [supported format](../reference/formats.md), and adds its records in your own format.
 
 ``` csv title="bookmarks.csv"
 --8<-- "tests/usage/guides/add/bookmarks.csv"

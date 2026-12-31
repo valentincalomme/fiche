@@ -1,17 +1,103 @@
-# Git hooks, run by prek. Turn them on with `prek install --prepare-hooks`.
-# They run the recipes in the justfile, and so does CI.
+# Run by prek, see docs/contributing/index.md
+fail_fast: true
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
 repos:
+  # These are part of prek, and `just lint` runs the other linters. So every version is in
+  # uv.lock, and there is none to keep the same here.
+  - repo: builtin
+    hooks:
+      # Makes sure that no large files are added to the repository by mistake
+      # By default, this means 500KB per file
+      - id: check-added-large-files
+      # Checks for files that would conflict in case-insensitive filesystems.
+      - id: check-case-conflict
+      # Checks that .json files are valid
+      - id: check-json
+      # Ensures that no merge conflict strings are present in the repository
+      - id: check-merge-conflict
+      # Detects the presence of private keys.
+      - id: detect-private-key
+      # Makes sure files end in a newline and only a newline.
+      - id: end-of-file-fixer
+      # Trims trailing whitespace.
+      - id: trailing-whitespace
+        # Preserve markdown hard line breaks
+        args: ["--markdown-linebreak-ext", "md"]
+
   - repo: local
     hooks:
+      # The same commands as in CI
       - id: lint
-        name: ruff
+        name: lint
         entry: just lint
         language: system
+        files: (\.(py|md|toml|ya?ml)|^justfile)$
         pass_filenames: false
-        always_run: true
+
       - id: typecheck
-        name: ty
+        name: typecheck
         entry: just typecheck
         language: system
+        files: (\.py|^pyproject\.toml)$
         pass_filenames: false
+
+      # .gitignore decides what belongs in the repository, but `git add --force` gets past it,
+      # and git keeps a file that was tracked before the rule. Git for Windows has `sh` for its
+      # aliases, so this works on every system without a script.
+      - id: ignored-files
+        name: files that .gitignore leaves out are not committed
+        entry: git -c "alias.none-ignored=!git ls-files --cached --ignored --exclude-standard | { ! grep .; }" none-ignored
+        language: system
         always_run: true
+        pass_filenames: false
+
+      - id: commit-message
+        name: 'commit message such as "feat: add size limits", see docs/contributing/pull-requests.md'
+        entry: just check-message
+        language: system
+        stages: [commit-msg]
+
+      # The format of the changelog entries, which docs/contributing/pull-requests.md explains
+      - id: entry-name
+        name: changelog entries have a name such as 12.added.md
+        entry: Name it after the pull request and the kind of change, such as 12.added.md
+        language: fail
+        files: ^changes/
+        exclude: ^changes/(README\.md|\.gitignore|(\d+|\+[\w-]+)\.(added|changed|deprecated|removed|fixed|security)(\.\d+)?\.md)$
+
+      - id: entry-text
+        name: changelog entries are one sentence of at most 250 characters
+        entry: \A[A-Z][^\n]{1,248}\.\n?\Z
+        language: pygrep
+        args: [--multiline, --negate]
+        files: ^changes/[^/]+\.\w+(\.\d+)?\.md$
+
+      - id: entry-added
+        name: changelog entries about something added start with Add
+        entry: \AAdd\s
+        language: pygrep
+        args: [--multiline, --negate]
+        files: ^changes/.+\.added\b
+
+      - id: entry-deprecated
+        name: changelog entries about something deprecated start with Deprecate
+        entry: \ADeprecate\s
+        language: pygrep
+        args: [--multiline, --negate]
+        files: ^changes/.+\.deprecated\b
+
+      - id: entry-removed
+        name: changelog entries about something removed start with Remove
+        entry: \ARemove\s
+        language: pygrep
+        args: [--multiline, --negate]
+        files: ^changes/.+\.removed\b
+
+      - id: entry-fixed
+        name: changelog entries about something fixed start with Fix
+        entry: \AFix\s
+        language: pygrep
+        args: [--multiline, --negate]
+        files: ^changes/.+\.(fixed|security)\b

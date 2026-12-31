@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import os
 import sys
 import tomllib
 import traceback
 from dataclasses import replace
 from pathlib import Path
-from typing import TypeGuard
+from typing import TYPE_CHECKING, TypeGuard
 
+from fiche import __version__
 from fiche._changes import ChangesError, commit, describe, find_changes
 from fiche._collection import Collection, CollectionError, Problem, file_name
 from fiche._editor import EditorError, write_editor_files
@@ -24,9 +24,14 @@ from fiche._sqlite import SqliteError
 from fiche._store import Store
 from fiche._wizard import add, read_fields, show
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 def make_parser() -> argparse.ArgumentParser:
+    """Return the parser with every command and option."""
     parser = argparse.ArgumentParser(prog="fiche")
+    parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in (
         ("check", "validate every file"),
@@ -139,7 +144,8 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run a command, and return 0 if all is well, 1 for problems or 2 for a wrong call."""
     parser = make_parser()
     args, rest = parser.parse_known_args(argv)
     # argparse doesn't accept positional arguments on both sides of an option, and before
@@ -160,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "add":
             return _add(store, args)
-        elif args.command == "import":
+        if args.command == "import":
             _import(store, args)
         elif args.command == "convert":
             _convert(store, store_path, args)
@@ -188,11 +194,12 @@ def main(argv: list[str] | None = None) -> int:
             for name, records in store.load().items():
                 path = args.folder / f"{name}.{args.format}"
                 records.export(path, with_source=args.with_source)
-                print(f"{path}: {_count(len(records))}")
+                print(f"{path.as_posix()}: {_count(len(records))}")
         elif args.command == "sqlite":
             data = store.load()
             data.to_sqlite(args.database, with_source=args.with_source)
-            print(f"{args.database}: {', '.join(f'{n} ({len(r)})' for n, r in data.items())}")
+            tables = ", ".join(f"{n} ({len(r)})" for n, r in data.items())
+            print(f"{args.database.as_posix()}: {tables}")
         elif args.command == "vscode":
             print("\n".join(write_editor_files(store.collections, Path.cwd())))
         elif args.command == "skill":
@@ -274,7 +281,7 @@ def _delete(store: Store, args: argparse.Namespace) -> int:
     return 1 if deletion.left else result
 
 
-def _confirm(question: str, changes: list[Change], args: argparse.Namespace) -> int:
+def _confirm(question: str, changes: Sequence[Change], args: argparse.Namespace) -> int:
     if not args.dry_run and not args.yes:
         if not sys.stdin.isatty():
             print("nothing was changed, pass --yes to confirm", file=sys.stderr)
@@ -324,27 +331,31 @@ def _convert(store: Store, store_path: Path, args: argparse.Namespace) -> None:
         what = f'the pattern of {args.name} to "{conversion.new_pattern}"'
         if collection.pattern_from_model:
             what = f'files="{conversion.new_pattern}" on {collection.model.__name__}'
-        print(f"now set {what} in {store_path}")
+        print(f"now set {what} in {store_path.as_posix()}")
 
 
 def _count(records: int) -> str:
     return "1 record" if records == 1 else f"{records} records"
 
 
-def _near(path: Path) -> Path:
-    """The path from here, if it is below this folder."""
+def _near(path: Path) -> str:
+    """The path from here, if it is below this folder.
+
+    Every message has paths with forward slashes, also on Windows. They work there too, GitHub
+    needs them, and the output of a command is then the same for everyone.
+    """
     here = Path.cwd().resolve()
     full = path.resolve()
-    return full.relative_to(here) if full.is_relative_to(here) else path
+    return (full.relative_to(here) if full.is_relative_to(here) else path).as_posix()
 
 
 def _short(problem: Problem) -> str:
-    return _from_here(str(replace(problem, path=_near(problem.path))))
+    return _from_here(str(replace(problem, path=Path(_near(problem.path)))))
 
 
 def _from_here(text: str) -> str:
     """A message without this folder in front of its paths."""
-    return text.replace(f"{Path.cwd()}{os.sep}", "")
+    return text.replace(f"{Path.cwd().as_posix()}/", "")
 
 
 def _github(problem: Problem) -> str:
@@ -353,7 +364,7 @@ def _github(problem: Problem) -> str:
     def escape(text: str) -> str:
         return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
-    file = escape(str(_near(problem.path))).replace(":", "%3A").replace(",", "%2C")
+    file = escape(_near(problem.path)).replace(":", "%3A").replace(",", "%2C")
     kind, _, number = problem.where.partition(" ")
     line = f",line={number}" if kind == "line" else ""
     message = f"{problem.where}: {problem.message}" if problem.where else problem.message
@@ -362,7 +373,7 @@ def _github(problem: Problem) -> str:
     return f"::error file={file}{line}::{escape(message)}"
 
 
-def _apply(changes: list[Change], dry_run: bool) -> None:
+def _apply(changes: Sequence[Change], dry_run: bool) -> None:
     for change in changes:
         done = "added" if change.old is None else "removed" if change.new is None else "changed"
         print(_from_here(change.diff()) if dry_run else f"{done} {_near(change.path)}")
@@ -375,6 +386,8 @@ def _configured_store() -> Path:
     settings = tomllib.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
     path = settings.get("tool", {}).get("fiche", {}).get("store")
     if not isinstance(path, str):
+        # The same error as for a file that isn't there
+        # ruff: ignore[type-check-without-type-error]
         raise ValueError(
             'pass --store FILE.py, or add this to pyproject.toml:\n[tool.fiche]\nstore = "FILE.py"'
         )
@@ -385,7 +398,7 @@ def _load_store(path: Path) -> Store:
     """Run a Python file and return its Store, or one made of its collections and Record classes."""
     spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None or not path.is_file():
-        raise ValueError(f"{path} is not a Python file")
+        raise ValueError(f"{path.as_posix()} is not a Python file")
     module = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(path.resolve().parent))
     sys.modules[path.stem] = module
@@ -399,20 +412,24 @@ def _load_store(path: Path) -> Store:
     models = {k: v for k, v in vars(module).items() if _has_files(v)}
     stores = [v for v in vars(module).values() if isinstance(v, Store)]
     if len(stores) > 1:
-        raise ValueError(f"{path} defines more than one Store")
+        raise ValueError(f"{path.as_posix()} defines more than one Store")
     if not stores:
         if not loose and not models:
-            raise ValueError(f"{path} defines no Store, Collection or Record with files")
+            raise ValueError(f"{path.as_posix()} defines no Store, Collection or Record with files")
         return Store(*models.values(), **{k.lower(): v for k, v in loose.items()})
     (store,) = stores
     included = {id(c) for c in store.collections.values()}
     for name, collection in loose.items():
         if id(collection) not in included:
-            raise ValueError(f"{path}: {name} is not in the Store, so it would not be checked")
+            raise ValueError(
+                f"{path.as_posix()}: {name} is not in the Store, so it would not be checked"
+            )
     covered = {c.model for c in store.collections.values()}
     for name, model in models.items():
         if model not in covered and model.__module__ == module.__name__:
-            raise ValueError(f"{path}: {name} is not in the Store, so it would not be checked")
+            raise ValueError(
+                f"{path.as_posix()}: {name} is not in the Store, so it would not be checked"
+            )
     return store
 
 

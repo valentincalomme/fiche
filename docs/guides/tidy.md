@@ -35,7 +35,7 @@ $ cat data/links/python.yaml
 
 # The library behind the models
 - title: Pydantic
-  url: https://docs.pydantic.dev  # version 2
+  url: https://docs.pydantic.dev # version 2
   category: python
   tags: [validation]
 

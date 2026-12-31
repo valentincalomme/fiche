@@ -115,7 +115,7 @@ def test_export(tmp_path: Path) -> None:
     text = (tmp_path / "out" / "x.json").read_text(encoding="utf-8")
     assert json.loads(text) == [{"id": "é", "size": 1}, {"id": "b", "size": 2}]
     assert (tmp_path / "out" / "x.jsonl").read_text() == '{"id": "b", "size": 2}\n'
-    with pytest.raises(ValueError, match="x.xml"):
+    with pytest.raises(ValueError, match=r"x\.xml"):
         records.export("x.xml")
 
 
@@ -178,3 +178,9 @@ def test_a_csv_file_with_semicolons(tmp_path: Path) -> None:
         plan_import(Store(items=Collection(Item, "b.csv", root=tmp_path)), "items", problem.path)
     write(tmp_path, a_csv="id\na;1\n")
     assert Collection(Item, "*.csv", root=tmp_path).check() == []
+
+
+def test_get_needs_a_key(tmp_path: Path) -> None:
+    (tmp_path / "a.yaml").write_text("- id: a\n")
+    with pytest.raises(TypeError, match="needs a collection with a key"):
+        Collection(Item, "a.yaml", root=tmp_path).load().get("a")

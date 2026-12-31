@@ -22,11 +22,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 ROOT = Path(__file__).parent.parent
 PAGES = sorted((ROOT / "docs").rglob("*.md"))
@@ -70,7 +72,9 @@ def run_page(page: Path) -> str:
                     raise ValueError(f"line {line}: {title.group(1)} should be in tests/usage")
                 shutil.copyfile(ROOT / source.group(1), path)
             elif language == "console":
-                output = "".join(_run(c) for c in re.findall(r"^\$ .*(?:\\\n.*)*", code, re.M))
+                output = "".join(
+                    _run(c) for c in re.findall(r"^\$ .*(?:\\\n.*)*", code, re.MULTILINE)
+                )
                 shown = re.sub(r"^(?=.)", indent, output, flags=re.MULTILINE)
                 return f"{indent}``` {language}{options}\n{shown}{indent}```"
             elif language == "pycon":
@@ -107,22 +111,35 @@ def _project(*, example: bool) -> Generator[None]:
                     del sys.modules[name]
 
 
+def _shell() -> str:
+    """The pages have commands for sh. On Windows, that is the one that comes with Git."""
+    if os.name != "nt":
+        return "sh"
+    core = subprocess.run(["git", "--exec-path"], check=True, capture_output=True, encoding="utf-8")
+    # The answer is C:/Program Files/Git/mingw64/libexec/git-core
+    return str(Path(core.stdout.strip()).parents[2] / "bin/bash.exe")
+
+
 def _run(command: str) -> str:
     """The command and its output, as a terminal shows them."""
     scripts = Path(sys.executable).parent
     done = subprocess.run(
-        command.removeprefix("$ "),
-        shell=True,
+        [_shell(), "-c", command.removeprefix("$ ")],
         env={
             **os.environ,
             **GIT,
+            # Windows would have other line endings and another encoding
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.autocrlf",
+            "GIT_CONFIG_VALUE_0": "false",
+            "PYTHONUTF8": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
             "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",
         },
-        stdin=subprocess.DEVNULL,
+        input="",  # DEVNULL counts as a terminal on Windows, so fiche would ask questions
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     output = re.sub(r"\bin \d+\.\d+s", "in 0.01s", done.stdout)  # how long it took

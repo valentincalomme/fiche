@@ -1,0 +1,19 @@
+# Settings of lychee, which finds dead links. `just links` runs it on the built site.
+
+# Git ignores the site
+no_ignore = true
+no_progress = true
+
+# Links within the site are looked up in the files that were just built. This way, a new page
+# counts before it is online, and a removed one doesn't count anymore.
+# CONTRIBUTING.md links to a folder with an index.md, which GitHub shows as a list of files.
+index_files = ["index.html", "index.md"]
+include_fragments = "anchor-only"
+
+# Its links start at the root of the domain, and are the same as those on every other page
+exclude_path = ['^site/404\.html$']
+
+exclude = [
+    # PyPI adds this tab with JavaScript, so it isn't in the page that lychee gets
+    '^https://pypi\.org/project/fiche/#history$',
+]

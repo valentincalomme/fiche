@@ -1,2 +1,11 @@
-site/
-.cache/
+# A website made from data files, which the documentation and the tests use.
+!/*.md
+!/*.py
+!/*.toml
+!/uv.lock
+!/data/
+!/data/**
+!/pages/
+!/pages/**
+
+__pycache__/

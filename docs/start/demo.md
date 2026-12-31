@@ -143,5 +143,5 @@ $ grep "<td>" site/certifications/index.html
 ## What it leaves out
 
 - `import`, `convert`, `prune` and `sqlite` are for occasional use, so nothing here depends on them.
-- The site doesn't show the notes. They exercise [Markdown files](guides/markdown.md) in the tests.
-- A real project would also have the hook or the workflow from [Pre-commit and CI](ci.md).
+- The site doesn't show the notes. They exercise [Markdown files](../guides/markdown.md) in the tests.
+- A real project would also have the hook or the workflow from [Git hooks and CI](../guides/ci.md).
