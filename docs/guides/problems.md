@@ -1,6 +1,6 @@
 # Problems and solutions
 
-A line from `fiche check` names the file, the place in it, the field, and what is wrong. `(fixable)` at the end means that `fiche check --fix` can solve it.
+A line from `fiche check` names the file, the record, the field, and what is wrong. In YAML files, the line is where the record starts. `(fixable)` at the end means that `fiche check --fix` can solve it.
 
 ## In the data
 

@@ -30,10 +30,10 @@ from fiche._collection import (
     Planned,
     Problem,
     Records,
-    Source,
     _Entry,
     file_name,
     freeze,
+    problem_at,
 )
 from fiche._markers import complete, unalias
 
@@ -302,7 +302,7 @@ class Store:
                         used[target].add(frozen)
                     if frozen not in keys[target] and target not in unread:
                         message = f"{'.'.join(map(str, loc))}: {str(value)!r} is not in {target}"
-                        problem = _problem(entry.source, message)
+                        problem = problem_at(entry.source, message)
                         problems.append(replace(problem, hint=_closest(value, keys[target])))
 
         # Don't call a record unused when some of the records that might use it are unknown.
@@ -317,7 +317,7 @@ class Store:
                     value = getattr(entry.record, collection.key)
                     if freeze(value) not in used[name]:
                         message = f"{collection.key}: {str(value)!r} is not used by any record"
-                        problems.append(_problem(entry.source, message))
+                        problems.append(problem_at(entry.source, message))
         return entries, problems
 
 
@@ -355,10 +355,6 @@ def _is_defined(model: type[BaseModel]) -> bool:
     except TypeError:
         return False
     return True
-
-
-def _problem(source: Source, message: str) -> Problem:
-    return Problem(source.path, source.position, message)
 
 
 def _closest(key: Any, known: Iterable[Hashable]) -> str:

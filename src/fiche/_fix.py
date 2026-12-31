@@ -71,7 +71,7 @@ def plan(collections: Mapping[str, Collection[Any]], what: Container[str]) -> li
                 raise FixError(
                     f"{path.as_posix()}: can't be fixed automatically: {error}"
                 ) from error
-            _verify(collection, path, [entries[i] for i in order], [raw for _, raw in result])
+            _verify(collection, path, [entries[i] for i in order], [found.raw for found in result])
     return [Change(path, old[path], text) for path, text in new.items()]
 
 

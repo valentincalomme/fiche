@@ -69,6 +69,18 @@ def test_every_problem_is_reported_with_its_place(tmp_path: Path) -> None:
     assert len(found) == 4
 
 
+def test_a_source_and_a_problem_have_the_line_apart(tmp_path: Path) -> None:
+    write(tmp_path, a_yaml="# Mine\n- id: x\n\n- id: y\n  size: big\n")
+    collection = Collection(Item, "*.yaml", root=tmp_path)
+    (problem,) = collection.check()
+    assert (problem.where, problem.line) == ("record 2", 4)
+    assert "a.yaml: record 2 (line 4): size: " in str(problem)
+    write(tmp_path, a_yaml="# Mine\n- id: x\n")
+    records = collection.load()
+    source = records.source(records[0])
+    assert (source.position, source.line) == ("record 1", 2)
+
+
 def test_duplicate_keys_across_files(tmp_path: Path) -> None:
     write(tmp_path, a_yaml="id: same", b_yaml="id: same")
     (problem,) = Collection(Item, "*.yaml", root=tmp_path, key="id").check()

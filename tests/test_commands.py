@@ -200,11 +200,13 @@ def test_populate_command(repo: Path) -> None:
 def test_github_format(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (repo / "models.py").write_text(MODELS.replace("**/*.yaml", "*.*"))
     (repo / "data" / "b,c.csv").write_text("id,name\n1,\n")
-    (repo / "data" / "a.yaml").write_text("- {id: one}\n")
+    (repo / "data" / "a.yaml").write_text("# Mine\n- {id: one}\n")
+    (repo / "data" / "c.json").write_text('{"id": "three"}')
     assert main(["check", "--format", "github"]) == 1
     assert capsys.readouterr().out.splitlines() == [
-        "::error file=data/a.yaml::record 1: name: Field required",
+        "::error file=data/a.yaml,line=2::record 1 (line 2): name: Field required",
         "::error file=data/b%2Cc.csv,line=2::line 2: name: Field required",
+        "::error file=data/c.json::record 1: name: Field required",
     ]
 
 

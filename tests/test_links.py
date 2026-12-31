@@ -201,7 +201,7 @@ def test_edit_every_format(suffix: str) -> None:
     text = dump(path, old, "items", None, many=True)
 
     def read(text: str) -> list[Any]:
-        return [raw for _, raw in parse(path, text, "items", None)]
+        return [raw for *_, raw in parse(path, text, "items", None)]
 
     assert edit(path, text, "items", None, old) == text
     new = [{"id": "é, #", "n": "x"}, None, {"id": "c"}]
@@ -212,7 +212,7 @@ def test_edit_every_format(suffix: str) -> None:
 def test_edit_toml_keeps_comments() -> None:
     first = '# top\n\n[[t]] # one\nid = "a # b" # note\ntags = [\n  "x",\n  "y",\n]\n'
     text = first + '\n# two\n[[t]]\nid = "c"\n'
-    old = [raw for _, raw in parse(Path("a.toml"), text, "t", None)]
+    old = [raw for *_, raw in parse(Path("a.toml"), text, "t", None)]
     new = [{"id": "z", "tags": ["y"]}, old[1]]
     assert edit(Path("a.toml"), text, "t", None, new) == (
         '# top\n\n[[t]] # one\nid = "z" # note\ntags = ["y"]\n\n# two\n[[t]]\nid = "c"\n'

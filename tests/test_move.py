@@ -129,7 +129,7 @@ def test_append_to_yaml(text: str, expected: str) -> None:
 def test_append_to_every_format(suffix: str) -> None:
     path = Path(f"a{suffix}")
     text = append(path, dump(path, ITEMS[:1], "items", None, many=True), "items", ITEMS[1:])
-    found = [Item.model_validate(raw) for _, raw in parse(path, text, "items", None)]
+    found = [Item.model_validate(raw) for *_, raw in parse(path, text, "items", None)]
     assert found == [Item(**i) for i in ITEMS]
 
 

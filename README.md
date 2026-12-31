@@ -72,7 +72,7 @@ And check them:
 
 ```console
 $ fiche check
-links.yaml: record 2: url: Input should be a valid URL, relative URL without a base
+links.yaml: record 2 (line 4): url: Input should be a valid URL, relative URL without a base
 ```
 
 Your own code gets instances of the model, with `store.load()["links"]`. Anything else can read the JSON that `fiche export` writes. The [quick start](https://valentincalomme.github.io/fiche/start/) goes on from here.

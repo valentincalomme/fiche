@@ -373,9 +373,8 @@ def _github(problem: Problem) -> str:
         return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
     file = escape(_near(problem.path)).replace(":", "%3A").replace(",", "%2C")
-    kind, _, number = problem.where.partition(" ")
-    line = f",line={number}" if kind == "line" else ""
-    message = f"{problem.where}: {problem.message}" if problem.where else problem.message
+    line = f",line={problem.line}" if problem.line else ""
+    message = f"{problem._place}: {problem.message}" if problem._place else problem.message
     message += f", {problem.hint}" if problem.hint else ""
     message = _from_here(message)
     return f"::error file={file}{line}::{escape(message)}"
