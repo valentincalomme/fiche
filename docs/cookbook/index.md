@@ -10,6 +10,7 @@ Some situations come up in almost every project that keeps data in files. Each r
 | [Data from a spreadsheet](spreadsheet.md) | How do I move an existing list into checked files? |
 | [Things that expire](expiry.md) | Which certifications are still valid, and which end soon? |
 | [A model that changes](changing-model.md) | How do I add, rename or tighten a field when I already have data? |
+| [Private data](private-data.md) | How do I keep some records unreadable for others? |
 | [Questions in SQL](sql.md) | How do I count, join and group? |
 | [Testing](testing.md) | How do I check a rule that covers more than one record? |
 

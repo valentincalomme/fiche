@@ -50,6 +50,7 @@ nav = [
         { "Data from a spreadsheet" = "cookbook/spreadsheet.md" },
         { "Things that expire" = "cookbook/expiry.md" },
         { "A model that changes" = "cookbook/changing-model.md" },
+        { "Private data" = "cookbook/private-data.md" },
         { "Questions in SQL" = "cookbook/sql.md" },
         { "Testing" = "cookbook/testing.md" },
     ] },

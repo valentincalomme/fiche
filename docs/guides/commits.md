@@ -65,6 +65,7 @@ people:
 ```
 
 - fiche hides the records of every file that has a `filter` in `.gitattributes`, except for Git LFS. It can't tell what other filters do.
+- [Private data](../cookbook/private-data.md) shows how to set up git-crypt.
 - Your own note and the name of the collection are still readable.
 
 ## Describe a branch
