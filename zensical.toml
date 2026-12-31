@@ -26,6 +26,7 @@ nav = [
         ] },
         { "Change your data" = [
             { "Add and import" = "guides/add.md" },
+            { "Edit in your browser" = "guides/edit.md" },
             { "Keep files tidy" = "guides/tidy.md" },
             { "Change and delete" = "guides/rename-delete.md" },
             { "Change format or layout" = "guides/convert.md" },
