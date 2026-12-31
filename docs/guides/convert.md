@@ -20,7 +20,9 @@ $ cat data/certifications.yaml
   issued: 2024-11-20
 ```
 
-Each file keeps its name and gets another extension. The last line tells you what to change in your Python file. Until you do, `check` reports that no files match.
+Each file keeps its name and gets another extension. The last line tells you what to change in your Python file. Until you do, `check` reports that no files match. If the pattern still fits, such as `links/*`, there is nothing to change and no such line.
+
+Files that already have the format stay as they are.
 
 ## Split or merge files
 
@@ -37,7 +39,7 @@ photo-sorter.yaml
 recipe-site.yaml
 ```
 
-A path without braces puts all records in one file. The format follows from the extension, so you can change both at once:
+A path without braces puts all records in one file, in the order of [`sort`](tidy.md#sorting) if the collection has it. The format follows from the extension, so you can change both at once:
 
 ``` console
 $ fiche convert links --into links.jsonl
@@ -55,6 +57,8 @@ The new files are read back and compared with the old records before anything is
 - the new format can't hold a value, such as a list in CSV
 - a file has comments, which can't be carried over. Add `--drop-comments` if you don't need them.
 - a file holds something besides the records
+- two records, or two files, would end up in the same file
+- an ID can't be used in a file name, such as one with a `/`
 - a new file already exists
 
 ``` console

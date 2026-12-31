@@ -33,6 +33,8 @@ Everything is checked first. If one record is invalid, no file is written and th
 - `--format jsonl` writes one record per line.
 - `--with-source` adds the file and position of each record, for example for an "edit this page" link.
 - Defaults are filled in, so your templates can rely on every field.
+- Fields have the name that they have in the class, also if the files use an [alias](../guides/collections.md#stricter-or-looser-models).
+- A Pydantic `computed_field` is included, which saves a calculation in each template.
 
 From Python, `records.export("path.json")` writes any selection:
 

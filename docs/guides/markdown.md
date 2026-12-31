@@ -10,7 +10,7 @@ class Note(Record):
     content: str
 ```
 
-Without `body`, the text is ignored. Checks, links and fixes work as in other formats. Commands that change the front matter never touch the text.
+Without `body`, the text is ignored. A file without front matter is a record with only its text. Checks, links and fixes work as in other formats. Commands that change the front matter never touch the text.
 
 ## Require headings
 

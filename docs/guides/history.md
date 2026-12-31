@@ -78,6 +78,7 @@ To see all records as they were on a date, [add the history to a database](../co
 - **A record in another place is the same record.** Sorting a file, or moving a record to another one, isn't shown.
 - **A merged branch is one change,** made by the merge. Its own commits happened next to those of the current branch, and not after them.
 - **Old records don't have to fit today's model.** If one doesn't, it's compared as it was written.
+- **A record without an ID** in an old version is left out.
 - **A new ID** is recognised if nothing else about the record changed in that commit. Otherwise, the history starts there.
 
 ## Where it stops

@@ -41,6 +41,8 @@ The `pattern` is relative to the folder of the store:
 | `links/**/*.yaml` | Those in subfolders too |
 | `links/*` | Files of any format. All of them must be supported. |
 
+The extension of each file decides how it's read, so one collection can hold several formats.
+
 A relative folder starts from where you run the command. If your commands may run from elsewhere, base it on the Python file:
 
 ``` python
@@ -123,7 +125,36 @@ class Tool(Record):
 [Tool(id='ruff', name='Ruff')]
 ```
 
-A TOML file with several records always needs this, because TOML has no list without a name.
+A TOML file with several records always needs this, because TOML has no list without a name. If the entry holds a single mapping, such as `[tools]` in TOML, that is one record.
+
+### Two collections in one file
+
+Short lists that belong together can share a file, each with an entry of its own:
+
+``` yaml title="data/shop.yaml"
+--8<-- "tests/usage/guides/collections/data/shop.yaml"
+```
+
+``` python
+@store.collection("shop.yaml", at="customers", name="customers")
+class Customer(Record):
+    id: Annotated[str, Key()]
+    city: str
+
+
+@store.collection("shop.yaml", at="orders", name="orders")
+class Order(Record):
+    id: Annotated[str, Key()]
+    customer: Annotated[str, Ref(Customer)]
+    item: str
+```
+
+``` pycon
+>>> store.load()[Order][0].item
+'Teapot'
+```
+
+Both need a `name`, because they would get the same one from the file. [`fiche convert`](convert.md) refuses such a file, because the other entry would be lost.
 
 ## Stricter or looser models
 
@@ -138,6 +169,25 @@ A `Record` does everything that a Pydantic `BaseModel` does, including nested mo
 @store.collection("trips.yaml")
 class Trip(Record):
     start: str = Field(alias="from", description="Where it began.")
+```
+
+``` yaml title="data/trips.yaml"
+--8<-- "tests/usage/guides/collections/data/trips.yaml"
+```
+
+The files, the commands and your editor use the alias. Python, exports and the SQLite database use the name in the class:
+
+``` pycon
+>>> trips = store.load()[Trip]
+>>> trips[0].start
+'Ghent'
+>>> trips.export("build/trips.json")
+>>> print(Path("build/trips.json").read_text())
+[
+  {
+    "start": "Ghent"
+  }
+]
 ```
 
 ## Shared fields

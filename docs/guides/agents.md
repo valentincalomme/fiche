@@ -34,7 +34,7 @@ They are defined in `cv.py`.
 | notes | `data/notes/*.md` | `Note` in `cv.py` | the text below the front matter is `content` |
 ```
 
-Run the command again after you change your collections. It replaces only files that it wrote itself.
+Run the command again after you change your collections. It replaces only files that it wrote itself. In a project with a `uv.lock`, the instructions say `uv run fiche` instead of `fiche`.
 
 ## Don't rely on it alone
 

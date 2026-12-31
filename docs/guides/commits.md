@@ -52,6 +52,7 @@ projects:
 - It commits all changes in your data files and nothing else. Other files, even staged ones, are left for another commit.
 - `-m` adds a note about why, which only you can know.
 - Invalid data isn't committed.
+- All collections have to be in the same Git repository.
 
 ## Encrypted files
 
@@ -79,3 +80,8 @@ fiche describe --since main
 ## How records are recognised
 
 A changed record can only be recognised if something identifies it: its `key`, else its `unique` fields. A Markdown file without either is recognised by its path. Any other record that changes is shown as one removed and one added.
+
+- **A new ID** is only recognised if nothing else about the record changed, and no other record has the same content.
+- **A value of more than 60 characters** is cut off in the message.
+- **A field with an empty value** is shown as `(none)`.
+- **An earlier version that can't be read,** for example because of a mistake in YAML, can't be compared. `fiche describe` then stops. Commit that repair with `git commit`.

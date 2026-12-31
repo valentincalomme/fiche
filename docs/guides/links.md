@@ -20,7 +20,7 @@ The other class needs a [`Key`](ids.md), and has to be in the same `Store`.
 | `Annotated[str, Ref(Project)] | None = None` | At most one |
 | `Annotated[list[str], Ref(Skill)] = []` | Any number. Each item is a key. |
 
-Links also work inside nested models, in the values of a dictionary, and from a collection to itself.
+A set or a tuple works like a list. Links also work inside nested models, in the keys and values of a dictionary, and from a collection to itself.
 
 ## Link by name
 
@@ -44,6 +44,9 @@ data/skills.yaml: record 2 (line 3): id: 'markdown' is not used by any record
 ```
 
 The first problem is the broken link. The second appears because nothing uses the skill `markdown` any more, and the example asks for that to be reported.
+
+- If another key looks like the one you wrote, the message suggests it: `did you mean 'python'?`
+- If a file of the other collection can't be read, links to it aren't judged. You only see the problem with that file.
 
 ## Records that must be used
 

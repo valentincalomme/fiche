@@ -1,0 +1,8 @@
+customers:
+  - id: ann
+    city: Ghent
+
+orders:
+  - id: 2026-01
+    customer: ann
+    item: Teapot
