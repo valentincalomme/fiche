@@ -8,24 +8,19 @@ import shlex
 import shutil
 import subprocess
 import tempfile
-import types
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, get_args, get_origin
-
-import yaml
-from pydantic import ValidationError
+from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, Source, file_name
 from fiche._files import _yaml_field, matches
 from fiche._headings import Headings
-from fiche._markers import unalias
 from fiche._move import Addition, MoveError, plan_add
-from fiche._store import Store, field_ref, target_name
+from fiche._questions import Question, find_errors, is_generated, question, read_answer
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, MutableMapping, Sequence
+    from collections.abc import Mapping, MutableMapping, Sequence
 
-    from pydantic.fields import FieldInfo
+    from fiche._store import Store
 
 SHOWN = 20  # choices to list before it gets too long
 
@@ -41,7 +36,7 @@ def read_fields(store: Store, name: str, given: Sequence[str]) -> dict[str, Any]
             raise MoveError(f"{argument!r} should look like field=value")
         if field not in fields:
             raise MoveError(f"{name} has no field {field!r}, only {', '.join(fields)}")
-        value, error = _read(collection, fields[field], text)
+        value, error = read_answer(collection, fields[field], text)
         if error:
             raise MoveError(f"{field}: {error}")
         result[field] = value
@@ -64,7 +59,7 @@ def add(
     while True:
         for written in todo:
             _ask(store, collection, fields[written], written, record)
-        errors = _errors(collection, record)
+        errors = find_errors(collection, record)
         try:
             if not errors:
                 return plan_add(store, name, [(record, source)], typed=False, file=file)
@@ -90,39 +85,28 @@ def _ask(
     record: MutableMapping[str, Any],
 ) -> None:
     """Ask for one field until the answer fits, and put it in the record."""
-    info = collection.model.model_fields[field]
-    reference = field_ref(info.annotation, info.metadata)
-    many = _is_list(info.annotation)
-    choices = _choices(info.annotation)
-    if reference is not None:
-        points_to = target_name(store.collections, reference[0].collection)
-        target = store.collections[points_to]
-        assert target.key is not None
-        choices = []
-        if target._paths():
-            keys = (e.value(target.model, target.key) for e in target._read()[0])
-            choices = [str(k) for k in keys if k is not None]
-
-    if info.description:
-        print(f"  {info.description}")
+    asked = question(store, collection, field)
+    choices = asked.choices
+    if asked.description:
+        print(f"  {asked.description}")
     if choices and len(choices) <= SHOWN:
         print("  " + "  ".join(f"{i}) {c}" for i, c in enumerate(choices, 1)))
-    elif reference is not None:
-        print(f"  One of the {len(choices)} keys of {points_to}")
+    elif asked.target is not None:
+        print(f"  One of the {len(choices)} keys of {asked.target}")
 
     if field == collection.body:
         _ask_body(collection, field, written, record)
         return
-    prompt = f"{written}{_hint(collection, field, info, many, record.get(written))}: "
+    prompt = f"{written}{_hint(collection, asked, record.get(written))}: "
     while True:
         answer = input(prompt).strip()
         if not answer:
-            if written in record or not info.is_required() or _generated(collection, field):
+            if written in record or not asked.required:
                 return
             print("  This field is required.")
             continue
         if choices:
-            parts = [p.strip() for p in answer.split(",")] if many else [answer]
+            parts = [p.strip() for p in answer.split(",")] if asked.many else [answer]
             parts = [
                 choices[int(p) - 1]
                 if p not in choices and p.isdecimal() and 0 < int(p) <= len(choices)
@@ -130,34 +114,29 @@ def _ask(
                 for p in parts
             ]
             wrong = [p for p in parts if p not in choices]
-            if wrong and reference is not None:
-                print(f"  {', '.join(wrong)} is not in {points_to}.")
+            if wrong and asked.target is not None:
+                print(f"  {', '.join(wrong)} is not in {asked.target}.")
                 continue
             answer = ",".join(parts)
-        value, error = _read(collection, field, answer)
+        value, error = read_answer(collection, field, answer)
         if error is None:
             record[written] = value
             return
         print(f"  {error}")
 
 
-def _hint(
-    collection: Collection[Any], field: str, info: FieldInfo, many: bool, current: Any
-) -> str:
-    hints = ["separate with commas"] if many else []
+def _hint(collection: Collection[Any], asked: Question, current: Any) -> str:
+    info = collection.model.model_fields[asked.field]
+    hints = ["separate with commas"] if asked.many else []
     if current is not None:
         hints.append(f"now {current}")
-    elif _generated(collection, field):
+    elif is_generated(collection, asked.field):
         hints.append("Enter to generate")
     elif not info.is_required():
         default = info.get_default()
         shown = default.value if isinstance(default, enum.Enum) else default
-        hints.append("optional" if shown in (None, "") or many else f"Enter for {shown}")
+        hints.append("optional" if shown in (None, "") or asked.many else f"Enter for {shown}")
     return f" ({', '.join(hints)})" if hints else ""
-
-
-def _generated(collection: Collection[Any], field: str) -> bool:
-    return collection.generate is not None and field == collection.key
 
 
 def _ask_body(
@@ -174,7 +153,7 @@ def _ask_body(
     while True:
         input(f"{written}: press Enter to write it in your editor ")
         text = _edit(text)
-        value, error = _read(collection, field, text)
+        value, error = read_answer(collection, field, text)
         if error is None:
             record[written] = value
             return
@@ -218,63 +197,3 @@ def _ask_file(collection: Collection[Any]) -> str | None:
         if matches(collection.pattern, answer):
             return answer
         print(f"  That doesn't fit {collection.pattern}")
-
-
-def _read(collection: Collection[Any], field: str, text: str) -> tuple[Any, str | None]:
-    """The value that a text stands for, or what is wrong with it."""
-    written = file_name(collection.model, field)
-    options: list[Callable[[], Any]] = [lambda: text, lambda: yaml.safe_load(text)]
-    if _is_list(collection.model.model_fields[field].annotation) and not text.startswith("["):
-        options = [lambda: [p.strip() for p in text.split(",") if p.strip()]]
-    first_error = None
-    for option in options:
-        try:
-            value = option()
-        except yaml.YAMLError:
-            continue
-        errors = [m for loc, m in _errors(collection, {written: value}) if loc == written]
-        if not errors:
-            return value, None
-        first_error = first_error or errors[0]
-    return None, first_error
-
-
-def _errors(collection: Collection[Any], record: Mapping[str, Any]) -> list[tuple[str, str]]:
-    """Each problem and the field it is in, without one for a key that will be generated."""
-    try:
-        collection.model.model_validate(record)
-    except ValidationError as error:
-        found = [(str(e["loc"][0]) if e["loc"] else "", e["msg"]) for e in error.errors()]
-        made = file_name(collection.model, collection.key) if collection.key else ""
-        if collection.generate is not None and made not in record:
-            found = [(loc, message) for loc, message in found if loc != made]
-        return found
-    return []
-
-
-def _bare(annotation: Any) -> Any:
-    """A type without Annotated and without None."""
-    annotation = unalias(annotation)
-    if get_origin(annotation) is Annotated:
-        return _bare(get_args(annotation)[0])
-    if get_origin(annotation) in (Union, types.UnionType):
-        options = [a for a in get_args(annotation) if a is not type(None)]
-        if len(options) == 1:
-            return _bare(options[0])
-    return annotation
-
-
-def _is_list(annotation: Any) -> bool:
-    bare = _bare(annotation)
-    return (get_origin(bare) or bare) in (list, set, frozenset, tuple)
-
-
-def _choices(annotation: Any) -> list[str]:
-    bare = _bare(annotation)
-    if _is_list(bare) and get_args(bare):
-        bare = _bare(get_args(bare)[0])
-    if get_origin(bare) is Literal:
-        return [str(a) for a in get_args(bare)]
-    if isinstance(bare, type) and issubclass(bare, enum.Enum):
-        return [str(member.value) for member in bare]
-    return ["yes", "no"] if bare is bool else []
