@@ -108,10 +108,12 @@ $ git checkout -q .
 ``` console
 $ fiche check
 data/projects/personal.yaml: record 1 (line 1): skills.1: 'markdown' is not in skills
+1 problem found
 $ fiche prune --yes
 change projects recipe-site (data/projects/personal.yaml): skills.1 refers to markdown
 changed data/projects/personal.yaml
 $ fiche check
+5 collections, 9 records, no problems
 ```
 
 It also deletes unused records of collections with [`must_be_referenced`](links.md#records-that-must-be-used). Links with `restrict` are left for you to solve, and listed.

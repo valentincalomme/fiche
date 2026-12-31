@@ -24,6 +24,7 @@
 
 ``` console
 $ fiche check --store countries.py
+2 collections, 4 records, no problems
 $ fiche delete planned IS --store countries.py --yes
 delete planned IS (data/planned.csv)
 changed data/planned.csv

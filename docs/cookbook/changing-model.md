@@ -14,6 +14,7 @@ The examples change the links of [the demo](../start/demo.md), in a store of the
 
 ``` console
 $ fiche check --store links.py
+1 collection, 3 records, no problems
 ```
 
 If every record should say its language, write the default into the files, and correct the ones that differ:
@@ -57,8 +58,10 @@ data/links/python.yaml: record 2 (line 6): topic: Field required
 data/links/python.yaml: record 2 (line 6): category: Extra inputs are not permitted
 data/links/web.yaml: record 1 (line 1): topic: Field required
 data/links/web.yaml: record 1 (line 1): category: Extra inputs are not permitted
+6 problems found
 $ perl -pi -e 's/^( *)category:/$1topic:/' data/links/*.yaml
 $ fiche check --store links.py
+1 collection, 3 records, no problems
 ```
 
 A `Record` doesn't accept unknown fields, so each record that still has the old name is reported.
@@ -78,6 +81,7 @@ Replacing `str` with a `Literal` finds every spelling that you didn't intend:
 ``` console
 $ fiche check --store links.py
 data/links/web.yaml: record 1 (line 1): topic: Input should be 'python' or 'websites'
+1 problem found
 ```
 
 ## Pitfalls

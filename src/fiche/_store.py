@@ -256,10 +256,14 @@ class Store:
 
         This includes files that aren't sorted or populated as asked, which load() accepts.
         """
+        return self._check()[0]
+
+    def _check(self) -> tuple[list[Problem], int]:
+        """Every problem, and how many records there are."""
         entries, problems = self._read()
         for name, collection in self.collections.items():
             problems += collection._untidy(entries[name])
-        return problems
+        return problems, sum(map(len, entries.values()))
 
     def _refs_in(self, record: BaseModel) -> Iterator[tuple[Loc, str, str, Any]]:
         """Every link of a record: where it is, its collection, on_delete, and the key."""

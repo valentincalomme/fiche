@@ -37,9 +37,10 @@ The class says what a record looks like. A `Record` is a [Pydantic](https://docs
 ``` console
 $ fiche check
 links.yaml: record 2 (line 4): url: Input should be a valid URL, relative URL without a base
+1 problem found
 ```
 
-The second link has no `https://`. Correct it, and the check is silent:
+The second link has no `https://`. Correct it, and check again:
 
 ``` yaml title="links.yaml"
 --8<-- "tests/usage/quickstart/step2/links.yaml"
@@ -47,6 +48,7 @@ The second link has no `https://`. Correct it, and the check is silent:
 
 ``` console
 $ fiche check
+1 collection, 2 records, no problems
 ```
 
 ## Use it

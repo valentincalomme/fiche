@@ -19,13 +19,13 @@ They exit with 0 if all is well, 1 if the data has problems or nothing could be 
 
 ## `fiche check`
 
-Validates every file, and prints each problem.
+Validates every file. It prints each problem and how many there are, or how much it checked if there are none.
 
 | Option | Meaning |
 | --- | --- |
 | `--fix` | First sort records, add missing IDs and write defaults, where the collection asks for it |
 | `--dry-run` | With `--fix`, show the changes without writing them |
-| `--format` | `text` (default), or `github` to show problems on the files in a pull request |
+| `--format` | `text` (default), or `github` to show problems on the files in a pull request, without a summary |
 
 See [Keep files tidy](../guides/tidy.md) and [Git hooks and CI](../guides/ci.md).
 

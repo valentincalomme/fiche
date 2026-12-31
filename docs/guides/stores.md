@@ -41,6 +41,7 @@ Your code chooses by using one or the other:
 ``` console
 $ fiche check
 data/dev/links.yaml: record 1 (line 1): url: Input should be a valid URL, relative URL without a base
+1 problem found
 ```
 
 `fiche vscode` sets up your editor for all of them too. Every other command needs to know which one you mean, so that it never changes the wrong data:

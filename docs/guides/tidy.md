@@ -34,8 +34,10 @@ A minus sign puts the highest or latest first. Text is sorted without regard to 
 ``` console
 $ fiche check
 data/links/python.yaml: not sorted by title (fixable)
+1 problem found
 $ fiche check --fix
 changed data/links/python.yaml
+5 collections, 10 records, no problems
 $ cat data/links/python.yaml
 # Links about Python
 

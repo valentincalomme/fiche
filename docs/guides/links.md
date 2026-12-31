@@ -40,6 +40,7 @@ Links also work inside nested models, in the values of a dictionary, and from a 
 $ fiche check
 data/projects/personal.yaml: record 1 (line 1): skills.1: 'cooking' is not in skills
 data/skills.yaml: record 2 (line 3): id: 'markdown' is not used by any record
+2 problems found
 ```
 
 The first problem is the broken link. The second appears because nothing uses the skill `markdown` any more, and the example asks for that to be reported.

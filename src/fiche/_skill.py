@@ -37,7 +37,7 @@ whether they are valid. Don't decide that by reading them.
 1. Read the model of the collection you will change. It is named in the table below.
 2. Edit the data files. If the collection generates IDs, leave the ID of a new record out.
 3. Run `{run} check --fix`. It sorts records and fills in what can be filled in.
-4. If it exits with an error, correct each line it prints and go back to step 3.
+4. If it exits with an error, correct each problem it prints and go back to step 3.
 5. Finish only when it exits without errors. If you can't get there, say what is left.
 
 ## Rules
