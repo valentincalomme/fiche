@@ -46,6 +46,7 @@ A collection is all records of one class. The class decides what they look like 
 | --- | --- | --- |
 | YAML | Most lists that people write | Unquoted text that looks like a number or `yes` |
 | CSV | Short, flat records, also edited in a spreadsheet | No lists or nested data, no comments |
+| Text | Single values, such as links or e-mail addresses | One field only, no comments |
 | TOML | Few records, with strict types | Long lists become long files |
 | Markdown | Records that are mostly text | One record per file |
 | JSON, JSON Lines | Data that a program writes | No comments |

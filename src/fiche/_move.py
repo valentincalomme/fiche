@@ -69,13 +69,16 @@ def plan_import(
     """
     collection = store.collections[name]
     names = names or {}
+    model = collection.model
     body = collection.body if path.suffix.lower() in (".md", ".markdown") else None
+    if path.suffix.lower() == ".txt":
+        # The lines have no name of their own, so `names` can use this one
+        body = "value" if len(model.model_fields) != 1 else collection._text_field(path)
     try:
         found = list(parse(path, read_text(path), at, body))
     except (ValueError, OSError, csv.Error, yaml.YAMLError) as error:
         raise MoveError(f"{path.as_posix()}: {error}") from error
 
-    model = collection.model
     known = {file_name(model, f) for f in model.model_fields}
     ignored: dict[str, None] = {}
     raws = []
@@ -87,7 +90,7 @@ def plan_import(
                 ignored |= dict.fromkeys(k for k in ours if k not in known)
                 ours = {k: v for k, v in ours.items() if k in known}
         raws.append((ours, Source(path, where)))
-    typed = path.suffix.lower() not in (".csv", ".tsv")
+    typed = path.suffix.lower() not in (".csv", ".tsv", ".txt")
     addition = plan_add(store, name, raws, typed=typed, skip_duplicates=skip_duplicates, file=file)
     return replace(addition, ignored=tuple(ignored))
 
@@ -165,15 +168,16 @@ def _with_added(
         groups.setdefault(path, []).append(values)
     for path, records in groups.items():
         try:
+            body = collection._text_field(path)
             if one_each or path.suffix.lower() in (".md", ".markdown"):
                 if path.exists() or len(records) > 1:
                     raise MoveError(f"{path.as_posix()} would hold more than one record")
-                planned[path] = dump(path, records, collection.at, collection.body, many=False)
+                planned[path] = dump(path, records, collection.at, body, many=False)
                 continue
             if path.exists():
                 text = append(path, read_text(path), collection.at, records)
             else:
-                text = dump(path, records, collection.at, collection.body, many=True)
+                text = dump(path, records, collection.at, body, many=True)
             planned[path] = _sorted(collection, path, text)
         except (ValueError, csv.Error, yaml.YAMLError) as error:
             raise MoveError(f"{path.as_posix()}: {error}") from error
@@ -182,7 +186,7 @@ def _with_added(
 
 def _sorted(collection: Collection[Any], path: Path, text: str) -> str:
     """A file's text with its records in the order that the collection asks for, if any."""
-    raws = [raw for _, raw in parse(path, text, collection.at, collection.body)]
+    raws = [raw for _, raw in parse(path, text, collection.at, collection._text_field(path))]
     models = [collection._entry(raw, Source(path, "")).record for raw in raws]
     order = collection._order([m for m in models if m is not None])
     if None in models or order == sorted(order):
@@ -329,11 +333,12 @@ def plan_convert(
         if path.exists() and path not in moved:
             raise MoveError(f"{path.as_posix()} already exists")
         records = [
-            _portable(collection, e, e.source.path.suffix.lower() not in (".csv", ".tsv"))
+            _portable(collection, e, e.source.path.suffix.lower() not in (".csv", ".tsv", ".txt"))
             for e in group
         ]
         try:
-            planned[path] = dump(path, records, collection.at, collection.body, many[path])
+            body = collection._text_field(path)
+            planned[path] = dump(path, records, collection.at, body, many[path])
         except ValueError as error:
             raise MoveError(f"{path.as_posix()}: {error}") from error
 

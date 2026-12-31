@@ -1,8 +1,10 @@
 name: deploy-docs
-# Publishes the documentation to GitHub Pages. It only runs when someone starts it, until the
-# maintainer decides to put the site online: it would fail on every push as long as Pages is
-# off. After that, add a push to main as a trigger.
+# Publishes the documentation to GitHub Pages after every merge
 on:
+  push:
+    branches: [main]
+
+  # Allows publishing by hand, from the Actions tab
   workflow_dispatch:
 
 permissions:

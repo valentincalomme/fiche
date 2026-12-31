@@ -1,10 +1,13 @@
 # fiche
 
+<img src="https://valentincalomme.github.io/fiche/assets/logo.png" alt="Logo of fiche: a database with drawers full of data files" width="180">
+
 [![Version](https://img.shields.io/pypi/v/fiche?label=version)](https://pypi.org/project/fiche/#history)
 [![Python versions](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fvalentincalomme%2Ffiche%2Fmain%2Fpyproject.toml)](https://github.com/valentincalomme/fiche/blob/main/pyproject.toml)
 [![Status](https://img.shields.io/pypi/status/fiche)](https://pypi.org/project/fiche/)
 [![Downloads per month](https://img.shields.io/pypi/dm/fiche)](https://pypistats.org/packages/fiche)
 [![License: MIT](https://img.shields.io/github/license/valentincalomme/fiche)](https://github.com/valentincalomme/fiche/blob/main/LICENSE)
+[![Slimify](https://img.shields.io/endpoint?url=https%3A%2F%2Fvalentincalomme.github.io%2Ffiche%2Fbadge.json)](https://github.com/valentincalomme/slimify)
 
 [![CI](https://github.com/valentincalomme/fiche/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valentincalomme/fiche/actions/workflows/ci.yml)
 [![Test coverage](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvalentincalomme%2Ffiche%2Fmain%2F.config%2Fcoverage.toml&query=%24.report.fail_under&suffix=%25&label=coverage&color=brightgreen)](https://valentincalomme.github.io/fiche/contributing/#write-tests)
@@ -16,7 +19,7 @@
 
 Some data belongs in your repository: the projects on your website, a list of links, certifications, prices. It changes slowly, people edit it by hand, and Git keeps its history. But nothing checks it, until a typo breaks a page.
 
-fiche does. Describe a record as a [Pydantic](https://docs.pydantic.dev) model, say which files hold them, and get typed, validated records back. The files stay ordinary YAML, TOML, JSON, CSV or Markdown.
+fiche does. Describe a record as a [Pydantic](https://docs.pydantic.dev) model, say which files hold them, and get typed, validated records back. The files stay ordinary YAML, TOML, JSON, CSV, text or Markdown.
 
 ## Install
 

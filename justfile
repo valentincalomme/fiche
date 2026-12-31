@@ -138,6 +138,9 @@ sync *pages:
 docs:
     @# With `python -m`, the pages can import what is in this folder
     uv run python -m zensical build --clean --strict
+    @# The badge of slimify in the README reads site/badge.json, which is published with the site
+    uv build --wheel --clear --out-dir built
+    uv run --group release slimify badge --config .config/slimify.toml built/*.whl --format json -o site/badge.json
 
 # Show the documentation while you work on it
 [group("docs")]

@@ -84,6 +84,7 @@ def test_duplicate_keys_across_files(tmp_path: Path) -> None:
         ("x_toml", "= 1"),
         ("x_csv", "id,size\na,1,extra\n"),
         ("x_txt", "hello"),
+        ("x_xml", "<hello/>"),
     ],
 )
 def test_unreadable_files_are_problems(tmp_path: Path, name: str, text: str) -> None:

@@ -271,7 +271,8 @@ class Collection(Generic[M]):
                 text = planned.get(path)
                 if text is None:
                     text = read_text(path)
-                raw_records = list(parse(path, text, self.at, self.body, strict=self._strict))
+                body = self._text_field(path)
+                raw_records = list(parse(path, text, self.at, body, strict=self._strict))
             except (ValueError, OSError, csv.Error, yaml.YAMLError) as error:
                 problems.append(Problem(path, "", str(error)))
                 continue
@@ -356,6 +357,18 @@ class Collection(Generic[M]):
                 reverse=down,
             )
         return order
+
+    def _text_field(self, path: Path) -> str | None:
+        """The field for text that has no name in the file, if this file can have any."""
+        if path.suffix.lower() != ".txt":
+            return self.body
+        fields = [file_name(self.model, f) for f in self.model.model_fields]
+        if len(fields) != 1:
+            raise ValueError(
+                "each line of a text file is one value, so its class needs exactly one field, "
+                f"and {self.model.__name__} has {len(fields)}"
+            )
+        return fields[0]
 
     def _missing_defaults(self, entry: _Entry[M], *, everything: bool) -> dict[str, Any]:
         """Fields whose default isn't written in the file, with the value to write.

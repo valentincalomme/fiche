@@ -66,7 +66,7 @@ def plan(collections: Mapping[str, Collection[Any]], what: Container[str]) -> li
             old.setdefault(path, text)
             try:
                 new[path] = rewrite(path, text, collection.at, additions, order)
-                result = list(parse(path, new[path], collection.at, collection.body))
+                result = list(parse(path, new[path], collection.at, collection._text_field(path)))
             except (ValueError, csv.Error, yaml.YAMLError) as error:
                 raise FixError(
                     f"{path.as_posix()}: can't be fixed automatically: {error}"

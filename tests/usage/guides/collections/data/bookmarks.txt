@@ -1,0 +1,2 @@
+https://docs.pydantic.dev
+https://zensical.org

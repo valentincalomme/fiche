@@ -22,7 +22,7 @@ Before 1.0, a new middle number (0.2.0) can break things, and a new last number 
 
 PyPI trusts one workflow, `release.yml` in `valentincalomme/fiche`, with the environment `pypi`. No token is stored anywhere. If the repository or the workflow gets another name, change it in the settings on PyPI.
 
-The `deploy-docs` workflow publishes this site to GitHub Pages. It only runs when someone starts it.
+The `deploy-docs` workflow publishes this site to GitHub Pages after every merge.
 
 ## When a new Python comes out
 
