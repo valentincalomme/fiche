@@ -40,6 +40,7 @@ from fiche._markers import complete, unalias
 if TYPE_CHECKING:
     from collections.abc import (
         Callable,
+        Container,
         Hashable,
         ItemsView,
         Iterable,
@@ -258,12 +259,16 @@ class Store:
         """
         return self._check()[0]
 
-    def _check(self) -> tuple[list[Problem], int]:
-        """Every problem, and how many records there are."""
+    def _check(self, files: Container[Path] | None = None) -> tuple[list[Problem], int]:
+        """Every problem, and how many records there are, or only those in the resolved `files`."""
         entries, problems = self._read()
         for name, collection in self.collections.items():
             problems += collection._untidy(entries[name])
-        return problems, sum(map(len, entries.values()))
+        records = [entry for group in entries.values() for entry in group]
+        if files is not None:
+            problems = [p for p in problems if p.path.resolve() in files]
+            records = [e for e in records if e.source.path.resolve() in files]
+        return problems, len(records)
 
     def _refs_in(self, record: BaseModel) -> Iterator[tuple[Loc, str, str, Any]]:
         """Every link of a record: where it is, its collection, on_delete, and the key."""

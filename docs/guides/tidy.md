@@ -54,7 +54,7 @@ $ cat data/links/python.yaml
 
 Comments move with their record. A comment directly above a record belongs to it. A comment about the whole file, such as the first line here, needs a blank line below it.
 
-`fiche sort links` only sorts, and only that collection.
+`fiche sort links` only sorts, and only that collection. To tidy one file and leave the others alone, name it: `fiche check --fix data/links/python.yaml`. Your editor can do that [each time you save](editor.md#tidy-a-file-when-you-save-it).
 
 ## Writing defaults
 
