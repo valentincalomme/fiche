@@ -62,3 +62,7 @@ These choices shape fiche. Read the one that touches your change before you star
 ### Merging a release publishes it
 
 *Working choice*, taken from [slimify](https://github.com/valentincalomme/slimify). Everything goes through a pull request, and there is no other button to press.
+
+### The wheel is slimmed
+
+*Decided.* `just build` runs [slimify](https://github.com/valentincalomme/slimify), so that people don't download what only we need. It's also a way to try out slimify on a real package. `.config/slimify.toml` says what goes: the comments, and the docstrings of private code. Public docstrings stay, because editors show them. The price is that the installed code differs from the repository, so `just build` compares what both wheels offer, and fails if anything is missing.

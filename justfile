@@ -155,10 +155,16 @@ demo:
     uv run fiche check
     cd example && uv run --project .. python -m zensical build --clean --strict
 
-# Build the package, install it, and check how PyPI will show it
+# Build the package, slim the wheel, install it, and check how PyPI will show it
 [group("release")]
 build:
-    uv build --clear
+    @# The wheel is made from the source distribution, so this fails if a file is missing there
+    uv build --clear --out-dir built
+    uv build --sdist --clear
+    uv run --group release slimify slim --config .config/slimify.toml built/*.whl -o dist
+    uv run --group release slimify verify built/*.whl dist/*.whl
+    @# This fails if the wheel in dist was not slimmed
+    uv run --group release slimify check dist/*.whl --forbid-comments all
     @# Outside of the repository, where only the wheel can give it the package
     uv run --isolated --no-project --with {{ quote(justfile_directory() / "dist") }}/*.whl --directory {{ quote(home_directory()) }} fiche --version
     uv run --group release twine check --strict dist/*

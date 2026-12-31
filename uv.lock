@@ -683,6 +683,7 @@ lint = [
 ]
 release = [
     { name = "bump-my-version" },
+    { name = "slimify" },
     { name = "twine" },
 ]
 test = [
@@ -742,6 +743,7 @@ lint = [
 ]
 release = [
     { name = "bump-my-version", specifier = ">=1.9.1" },
+    { name = "slimify", specifier = ">=0.1.0rc2" },
     { name = "twine", specifier = ">=7.0.0" },
 ]
 test = [
@@ -1770,6 +1772,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/3a/43/1005f286d35452e5dbfd31f36fb9584541f449955340b06872950cc47b21/shellcheck_py-0.12.0.1-py2.py3-none-macosx_11_0_arm64.whl", hash = "sha256:f0c890c1a63ac690b570c3e84c8e9f4d37cf82dd0e8166c81ffd99287f9486c7", size = 9462609, upload-time = "2026-12-16T01:37:44.003Z" },
     { url = "https://files.pythonhosted.org/packages/6b/8d/0c0c76099befb65cc242dd437d7cc35f6ce0de48b9503623b1472f96eb27/shellcheck_py-0.12.0.1-py2.py3-none-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:31ffd1104e3855bcb4801325d499bc132128830dd45d32cb867885123b9aa0ef", size = 2003159, upload-time = "2026-12-16T01:41:03.012Z" },
     { url = "https://files.pythonhosted.org/packages/f2/82/efee295dad79dbf6203fd9a19dcfb007ce49fdeed765830b03e61b7ead5c/shellcheck_py-0.12.0.1-py2.py3-none-win_amd64.whl", hash = "sha256:d704211f984dcf4a2af86fa170e93cb1dcdb175da9e2a4d14e4850a8be95b510", size = 2039811, upload-time = "2026-12-16T01:37:46.181Z" },
+]
+
+[[package]]
+name = "slimify"
+version = "0.1.0rc2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0c/96/37e8d516ffd24bcc74b2253a6f14d676496bcc4a6236537c0387e29966ee/slimify-0.1.0rc2.tar.gz", hash = "sha256:f6f7820bc46dc50a91e20b07b38ecbfb523cef7df1a59a1dd0859436fac2d18f", size = 168247, upload-time = "2026-12-30T14:47:23.488Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a2/1a/805f411ca83bacc10b9dba56cd27627e8f9a537c7c9e286ac84005dbf62d/slimify-0.1.0rc2-py3-none-any.whl", hash = "sha256:951b4a5a6eaebad2090732aa64012191003fed986813dc773777db3ab4af6ca7", size = 55853, upload-time = "2026-12-30T14:47:22.027Z" },
 ]
 
 [[package]]

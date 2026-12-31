@@ -63,6 +63,7 @@ lint = [
 # Not part of dev, because only `just build` and `just release` need it.
 release = [
     "bump-my-version >= 1.9.1",
+    "slimify >= 0.1.0rc2", # Makes the wheel smaller
     "twine >= 7.0.0",
 ]
 # Only this group is needed on every Python version, so keep it small.
