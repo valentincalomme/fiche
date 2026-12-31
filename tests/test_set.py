@@ -179,7 +179,8 @@ class Item(Record):
 def test_every_format_that_can_be_edited(
     tmp_path: Path, name: str, before: str, after: str
 ) -> None:
-    (tmp_path / name).write_text(before)
+    # Windows would write other line endings, and fiche keeps those
+    (tmp_path / name).write_text(before, newline="\n")
     store = Store(tmp_path)
     store.add(Item, name)
     (change,) = plan_set(store, "items", "a", {"title": "B", "stars": "5"}, ["parent"]).changes
@@ -191,7 +192,7 @@ def items(folder: Path, text: str, **settings: Any) -> Store:
     store = Store(folder)
     store.add(Item, "items/*.yaml", **settings)
     (folder / "items").mkdir()
-    (folder / "items" / "A.yaml").write_text(text)
+    (folder / "items" / "A.yaml").write_text(text, newline="\n")
     return store
 
 
