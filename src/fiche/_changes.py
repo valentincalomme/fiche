@@ -16,6 +16,7 @@ from fiche._files import SUFFIXES
 from fiche._move import _with_pattern
 
 if TYPE_CHECKING:
+    from collections.abc import Collection as AbstractCollection
     from collections.abc import Hashable, Mapping, Sequence
 
     from pydantic import BaseModel
@@ -46,9 +47,20 @@ class Changes:
     changed: dict[str, list[FieldChange]]
     renamed: list[tuple[str, str]]  # the old and the new key of a record
     files: list[Path]  # relative to the repository, whether or not records changed
+    encrypted: Mapping[str, int]  # how many more in files that Git encrypts, such as {"added": 2}
 
     def __bool__(self) -> bool:
-        return bool(self.added or self.removed or self.changed or self.renamed)
+        return any(self.counts().values())
+
+    def counts(self) -> dict[str, int]:
+        """How many records had each kind of change, also those in encrypted files."""
+        shown = {
+            "renamed": self.renamed,
+            "added": self.added,
+            "removed": self.removed,
+            "changed": self.changed,
+        }
+        return {verb: len(found) + self.encrypted.get(verb, 0) for verb, found in shown.items()}
 
 
 def find_changes(store: Store, since: str = "HEAD") -> list[Changes]:
@@ -105,6 +117,8 @@ def describe(changes: Sequence[Changes], note: str | None = None) -> str:
         for label, fields in c.changed.items():
             lines.append(f"~ {label}")
             lines += [f"    {f.name}: {_show(f.old)} -> {_show(f.new)}" for f in fields]
+        if any(c.encrypted.values()):
+            lines.append(f"{_counts(c.encrypted)} in encrypted files")
         parts.append("\n".join(lines))
     return "\n\n".join(parts)
 
@@ -115,26 +129,21 @@ def _subject(real: Sequence[Changes], everything: Sequence[Changes]) -> str:
         return f"Tidy {names} files, same records" if names else "No data changes"
     if len(real) == 1:
         (c,) = real
-        if len(c.renamed) == 1 and not (c.added or c.removed or c.changed):
-            return f"Rename {c.renamed[0][0]} to {c.renamed[0][1]} in {c.name}"
-        if len(c.added) + len(c.removed) + len(c.changed) == 1:
+        # A record in an encrypted file has no name to show, so only its count is given below
+        if sum(c.counts().values()) == 1 and not any(c.encrypted.values()):
+            if c.renamed:
+                return f"Rename {c.renamed[0][0]} to {c.renamed[0][1]} in {c.name}"
             if c.added:
                 return f"Add {c.added[0]} to {c.name}"
             if c.removed:
                 return f"Remove {c.removed[0]} from {c.name}"
             ((label, fields),) = c.changed.items()
             return f"Update {label} in {c.name} ({', '.join(f.name for f in fields)})"
-    return "Update " + "; ".join(f"{c.name}: {_counts(c)}" for c in real)
+    return "Update " + "; ".join(f"{c.name}: {_counts(c.counts())}" for c in real)
 
 
-def _counts(c: Changes) -> str:
-    counts = (
-        ("renamed", c.renamed),
-        ("added", c.added),
-        ("removed", c.removed),
-        ("changed", c.changed),
-    )
-    return ", ".join(f"{len(items)} {verb}" for verb, items in counts if items)
+def _counts(counts: Mapping[str, int]) -> str:
+    return ", ".join(f"{number} {verb}" for verb, number in counts.items() if number)
 
 
 def _compare(
@@ -153,29 +162,60 @@ def _compare(
     after = {p.resolve().relative_to(top): p.read_bytes() for p in new._paths()}
     files = sorted(f for f in before.keys() | after.keys() if before.get(f) != after.get(f))
 
+    new_entries = new._read()[0]
     old_by_id = _by_identity(old_entries, new)
-    new_by_id = _by_identity(new._read()[0], new)
+    new_by_id = _by_identity(new_entries, new)
 
-    changed = {}
-    for identity, entry in new_by_id.items():
-        if identity in old_by_id and (fields := _field_changes(old_by_id[identity], entry)):
-            changed[_label(entry, new)] = fields
+    both = [(old_by_id[i], e) for i, e in new_by_id.items() if i in old_by_id]
+    changed = [pair for pair in both if _field_changes(*pair)]
     added = [e for i, e in new_by_id.items() if i not in old_by_id]
     removed = [e for i, e in old_by_id.items() if i not in new_by_id]
     for before_entry, entry in _same_page(removed, added, old, new):
-        changed[_label(entry, new)] = _field_changes(before_entry, entry)
+        changed.append((before_entry, entry))
         removed.remove(before_entry)
         added.remove(entry)
     renamed = _renames(removed, added, new)
     moved = {id(e) for pair in renamed for e in pair}
+
+    # If a file is encrypted in only one of the two versions, both count as private
+    private = _encrypted(top, old_top, before.keys()) | _encrypted(top, top, after.keys())
+    secret = {id(e) for e in old_entries if e.source.path.relative_to(old_top) in private}
+    secret |= {id(e) for e in new_entries if e.source.path.resolve().relative_to(top) in private}
+    everything: dict[str, list[tuple[_Entry[Any], ...]]] = {
+        "renamed": [*renamed],
+        "added": [(e,) for e in added if id(e) not in moved],
+        "removed": [(e,) for e in removed if id(e) not in moved],
+        "changed": [*changed],
+    }
+    shown = {
+        verb: [entries for entries in found if secret.isdisjoint(map(id, entries))]
+        for verb, found in everything.items()
+    }
     return Changes(
         name=name,
-        added=[_label(e, new) for e in added if id(e) not in moved],
-        removed=[_label(e, new) for e in removed if id(e) not in moved],
-        changed=changed,
-        renamed=[(_label(a, new), _label(b, new)) for a, b in renamed],
+        added=[_label(e, new) for (e,) in shown["added"]],
+        removed=[_label(e, new) for (e,) in shown["removed"]],
+        changed={_label(b, new): _field_changes(a, b) for a, b in shown["changed"]},
+        renamed=[(_label(a, new), _label(b, new)) for a, b in shown["renamed"]],
         files=files,
+        encrypted={verb: len(everything[verb]) - len(shown[verb]) for verb in everything},
     )
+
+
+def _encrypted(top: Path, folder: Path, files: AbstractCollection[Path]) -> set[Path]:
+    """The files that Git encrypts, by the .gitattributes in this folder.
+
+    Git only knows that a filter changes a file when it is committed, and not what for. A wrong
+    guess hides too much instead of too little. LFS is known to do something else.
+    """
+    if not files:
+        return set()
+    names = "".join(f"{f.as_posix()}\0" for f in files)
+    command = ("check-attr", "-z", "--stdin", "filter")
+    found = _git(folder, *_work_tree(top, folder), *command, text=names).split("\0")
+    # Three items for each file: its name, "filter" and the filter
+    pairs = zip(found[::3], found[2::3], strict=False)
+    return {Path(name) for name, value in pairs if value not in ("unspecified", "unset", "lfs")}
 
 
 def _same_page(
@@ -306,18 +346,29 @@ def _extract(top: Path, revision: str, target: Path) -> None:
     """Write a revision's files into `target` without touching the real index."""
     index = {"GIT_INDEX_FILE": str(target.parent / f"{target.name}.index")}
     _git(top, "read-tree", revision, env=index)
-    _git(top, "checkout-index", "--all", f"--prefix={target}/", env=index)
+    # In a working tree of its own, so that Git decrypts with the .gitattributes of that revision
+    _git(target, *_work_tree(top, target), "checkout-index", "--all", env=index)
 
 
-def _git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
+def _work_tree(top: Path, folder: Path) -> tuple[str, str]:
+    """Options for Git to use this folder as the files of the repository."""
+    git_dir = _git(top, "rev-parse", "--absolute-git-dir").strip()
+    return f"--git-dir={git_dir}", f"--work-tree={folder}"
+
+
+def _git(
+    cwd: Path, *args: str, env: Mapping[str, str] | None = None, text: str | None = None
+) -> str:
     done = subprocess.run(
         ["git", *args],
         cwd=cwd,
         env=os.environ | (env or {}),
+        input=text,
         capture_output=True,
         encoding="utf-8",  # Git writes paths in it, also on Windows
         check=False,
     )
     if done.returncode:
-        raise ChangesError(f"git {args[0]}: {(done.stderr or done.stdout).strip()}")
+        command = next(a for a in args if not a.startswith("--"))
+        raise ChangesError(f"git {command}: {(done.stderr or done.stdout).strip()}")
     return done.stdout
