@@ -70,6 +70,8 @@ $ fiche log projects family-recipes
 
 The ID of a removed record works too. `git show` has the rest of a commit, such as who made it and why.
 
+To see all records as they were on a date, [add the history to a database](../cookbook/sql.md#what-it-looked-like-on-a-date).
+
 ## What counts as a change
 
 - **Commits, and nothing else.** `fiche describe` shows what you didn't commit yet.

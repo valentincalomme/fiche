@@ -5,6 +5,7 @@ from __future__ import annotations
 import difflib
 import re
 import types
+import warnings
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import (
@@ -134,21 +135,34 @@ class StoreData:
         return self._records.items()
 
     def to_sqlite(
-        self, database: str | Path | sqlite3.Connection, *, with_source: bool = False
+        self,
+        database: str | Path | sqlite3.Connection,
+        *,
+        with_source: bool = False,
+        with_history: bool = False,
     ) -> None:
         """Write a table per collection to a SQLite database.
 
         A path is a file to make, or to replace if it was made here earlier. To an open
         connection, the tables are added.
+
+        with_history adds a table such as projects_history for each collection with a key. It has
+        every version of its records in Git, and since when and until when each was there.
         """
         # That module needs this one
         # ruff: ignore[import-outside-top-level]
         from fiche._sqlite import add_tables, write_database
 
         if isinstance(database, (str, Path)):
-            write_database(self._store.collections, self._records, Path(database), with_source)
+            notes = write_database(
+                self._store.collections, self._records, Path(database), with_source, with_history
+            )
         else:
-            add_tables(self._store.collections, self._records, database, with_source)
+            notes = add_tables(
+                self._store.collections, self._records, database, with_source, with_history
+            )
+        for note in notes:
+            warnings.warn(note, stacklevel=2)
 
 
 class Settings(TypedDict, total=False):

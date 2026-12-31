@@ -154,6 +154,7 @@ See [A website from your data](../cookbook/website.md).
 | Option | Meaning |
 | --- | --- |
 | `--with-source` | Add the columns `_file` and `_position` |
+| `--with-history` | Add tables with every version of each record, from Git |
 
 Like an export, it hides [secret values](../guides/python.md#secret-values) and says which.
 
