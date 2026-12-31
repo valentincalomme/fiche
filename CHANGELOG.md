@@ -4,6 +4,20 @@ What changed in each release, for people who use fiche. The changes for the next
 
 <!-- towncrier release notes start -->
 
+## 0.1.0 (2026-12-31)
+
+### Added
+
+- Add `fiche vscode --check`, which lists the files for your editor that are out of date, so that a git hook or CI can warn you.
+- Add an index to the SQLite database for each `Ref`, so that looking up what refers to a record stays fast.
+- Add the line number to problems in YAML files, also for annotations on GitHub. In Python, `Problem` and `Source` have it as `line`.
+
+### Changed
+
+- Accept a YAML file that is empty or only has comments, as one without records.
+- Print a summary after `fiche check`, such as "5 collections, 9 records, no problems".
+
+
 ## 0.1.0rc1 (2026-12-31)
 
 ### Added
