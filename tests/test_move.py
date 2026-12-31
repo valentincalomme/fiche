@@ -115,6 +115,9 @@ def test_has_comments(name: str, text: str, expected: bool) -> None:
     [
         ("", "- id: z\n"),
         ("[]\n", "- id: z\n"),
+        ("# top\n", "# top\n- id: z\n"),
+        ("---\n# top\n", "---\n# top\n- id: z\n"),
+        ("null # none yet\n", "- id: z\n# none yet\n"),
         ("# top\n[]\n", "# top\n- id: z\n"),
         ("- id: a", "- id: a\n- id: z\n"),
         ("- id: a\n\n- id: b\n# end\n", "- id: a\n\n- id: b\n\n- id: z\n# end\n"),

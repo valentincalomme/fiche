@@ -19,6 +19,8 @@ All formats are plain text, so Git shows changes line by line. The extension dec
 
 ### YAML
 
+A file that is empty, or only has comments, has no records. You can create it now, and add the first record later.
+
 Only plain data is read. Tags that create Python objects are refused.
 
 YAML guesses types. An unquoted `no` becomes false, and `1.10` becomes the number 1.1. If your model asks for text, `check` reports such a value, and quotes solve it.

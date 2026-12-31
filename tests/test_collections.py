@@ -6,7 +6,9 @@ import pytest
 from pydantic import BaseModel
 
 from fiche import Collection, CollectionError, Store
-from fiche._move import MoveError, plan_import
+from fiche._fix import write as write_changes
+from fiche._move import MoveError, plan_convert, plan_import
+from fiche._wizard import add
 
 
 class Item(BaseModel, extra="forbid"):
@@ -89,9 +91,39 @@ def test_duplicate_keys_across_files(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("text", "at"),
+    [
+        pytest.param("", None, id="empty"),
+        pytest.param("# - id: a\n", None, id="only comments"),
+        pytest.param("", "items", id="empty, with at"),
+        pytest.param("other: 1\nitems:\n  # - id: a\n", "items", id="only comments in at"),
+    ],
+)
+def test_a_yaml_file_can_wait_for_its_first_record(
+    tmp_path: Path, text: str, at: str | None
+) -> None:
+    write(tmp_path, a_yaml=text)
+    items = Collection(Item, "a.yaml", root=tmp_path, at=at, key="id")
+    assert items.check() == []
+    store = Store(items=items)
+    write_changes(add(store, "items", {"id": "a"}, None, ask=False).changes)
+    assert items.load() == [Item(id="a")]
+    assert (tmp_path / "a.yaml").read_text().startswith(text.partition("  #")[0])
+    assert text.count("#") == (tmp_path / "a.yaml").read_text().count("#")
+
+
+def test_a_yaml_file_without_records_can_be_converted(tmp_path: Path) -> None:
+    write(tmp_path, a_yaml="", b_yaml="- id: b\n")
+    store = Store(items=Collection(Item, "*.yaml", root=tmp_path, key="id"))
+    write_changes(plan_convert(store, "items", to="json").changes)
+    assert (tmp_path / "a.json").read_text() == "[]\n"
+
+
+@pytest.mark.parametrize(
     ("name", "text"),
     [
-        ("x_yaml", ""),
+        ("x_yaml", "hello"),
+        ("x_json", "null"),
         ("x_yaml", "a: [1"),
         ("x_toml", "= 1"),
         ("x_csv", "id,size\na,1,extra\n"),
