@@ -8,11 +8,11 @@ A record doesn't need an ID. Decide what may not repeat, and set only that.
 | An ID that is made if you leave it out | `id: Annotated[str, Key(slug("name"))]` |
 | An ID that follows from the content | `id: Annotated[str, Key(content_hash("url"))]` |
 | No ID, but no repeated URL | `url: Annotated[HttpUrl, Unique()]` |
-| No ID, but no repeated combination | `class Page(Record, files="pages.yaml", unique=["folder", "title"])` |
-| No ID, and no identical records | `class Visit(Record, files="visits.csv", unique=True)` |
+| No ID, but no repeated combination | `@store.collection("pages.yaml", unique=["folder", "title"])` |
+| No ID, and no identical records | `@store.collection("visits.csv", unique=True)` |
 | No ID, and duplicates are fine | Nothing |
 
-`Annotated` comes from Python's `typing` module, and the rest from `fiche`.
+The last two are on the line that [registers the class](collections.md). `Annotated` comes from Python's `typing` module, and the rest from `fiche`.
 
 A class has one `Key` at most, and the field can have any name. You need it if other records [refer](links.md) to these, or if you want to use `get`, `rename` or `delete`. Several fields can be `Unique`, and each one counts on its own.
 

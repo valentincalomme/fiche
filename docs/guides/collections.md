@@ -1,35 +1,38 @@
 # Models and files
 
-A `Record` class describes one kind of record. Its fields say what a record looks like, and its class arguments say where the records are:
+A class describes one kind of record, and a store says where the records are:
 
 ``` python
-class Link(Record, name="links", files="data/links/**/*.yaml", sort="title"):
+store = Store("data")
+
+
+@store.collection("links/**/*.yaml", name="links", sort="title")
+class Link(BaseModel):
     title: str
     url: HttpUrl
 ```
 
-All records of a class together are a collection. This page is about the settings. [Designing your data](design.md) helps you choose between them.
+The class is an ordinary Pydantic model, and stays one: the decorator only registers it. Its records together are a collection. This page is about the settings of a collection. [Designing your data](design.md) helps you choose between them.
 
-## Class arguments
+## Settings
 
-| Argument | Meaning |
+| Setting | Meaning |
 | --- | --- |
+| `pattern`, the first one | [Which files](#which-files-belong-to-a-class) hold the records |
 | `name` | What the commands and messages call the collection. By default it's the name of the class, so `ReadingList` becomes `reading_list`. |
-| `files` | [Which files](#which-files-belong-to-a-class) hold the records |
-| `root` | The folder that `files` is relative to |
 | `sort`, `populate_defaults` | [How the files are kept](tidy.md) |
 | `new_records` | [Where new records go](add.md#where-new-records-go) |
 | `unique` | [What can't repeat](ids.md), for a combination of fields |
 | `must_be_referenced` | [Every record has to be used](links.md#records-that-must-be-used) |
 | `body` | The field for the text of a [Markdown file](markdown.md) |
 | `at` | The [entry that holds the records](#records-under-a-heading-in-the-file) |
-| `extra`, `frozen` and so on | Pydantic's own, which keep working |
+| `key`, `generate` | [An ID for a model that doesn't mark one](plain-models.md) |
 
-An argument that doesn't exist is an error when Python reads the class. Type checkers don't point it out.
+Those of Pydantic, such as `extra="forbid"`, go on the class.
 
 ## Which files belong to a class
 
-`files` is a pattern, relative to `root`:
+The `pattern` is relative to the folder of the store:
 
 | Pattern | Matches |
 | --- | --- |
@@ -38,19 +41,19 @@ An argument that doesn't exist is an error when Python reads the class. Type che
 | `links/**/*.yaml` | Those in subfolders too |
 | `links/*` | Files of any format. All of them must be supported. |
 
-`root` is the current folder by default. If your commands may run from elsewhere, base it on the Python file:
+A relative folder starts from where you run the command. If your commands may run from elsewhere, base it on the Python file:
 
 ``` python
 from pathlib import Path
 
-DATA = Path("cv.py").parent / "data"  # in your own file: Path(__file__).parent / "data"
+store = Store(Path("cv.py").parent / "data")  # in your own file, write __file__ for "cv.py"
 ```
 
 A pattern that matches nothing is reported as a problem, because it's usually a typo.
 
 ## One file, many files, or one file per record
 
-A file that holds a list gives one record per item. A file that holds a single mapping is one record. You can mix both in one class, and [convert](convert.md) between them later.
+A file that holds a list gives one record per item. A file that holds a single mapping is one record. You can mix both in one collection, and [convert](convert.md) between them later.
 
 ``` yaml title="data/links/tools.yaml"
 --8<-- "tests/usage/guides/collections/data/links/tools.yaml"
@@ -75,12 +78,13 @@ A list of links or e-mail addresses doesn't need field names. In a `.txt` file, 
 ```
 
 ``` python
-class Bookmark(Record, name="bookmarks", files="data/bookmarks.txt", sort="url"):
+@store.collection("bookmarks.txt", name="bookmarks", sort="url")
+class Bookmark(BaseModel):
     url: Annotated[HttpUrl, Unique()]
 ```
 
 ``` pycon
->>> [str(bookmark.url) for bookmark in Store(Bookmark).load()[Bookmark]]
+>>> [str(bookmark.url) for bookmark in store.load()[Bookmark]]
 ['https://docs.pydantic.dev/', 'https://zensical.org/']
 ```
 
@@ -95,13 +99,14 @@ If the records sit below a top-level entry, name it with `at`:
 ```
 
 ``` python
-class Tool(Record, name="tools", files="data/tools.toml", at="tools"):
+@store.collection("tools.toml", name="tools", at="tools")
+class Tool(BaseModel):
     id: Annotated[str, Key()]
     name: str
 ```
 
 ``` pycon
->>> Store(Tool).load()[Tool]
+>>> store.load()[Tool]
 [Tool(id='ruff', name='Ruff')]
 ```
 
@@ -109,41 +114,40 @@ A TOML file with several records always needs this, because TOML has no list wit
 
 ## Stricter or looser models
 
-A `Record` is a Pydantic model. Anything that Pydantic can do works, including nested models, validators and aliases.
+Anything that Pydantic can do works, including nested models, validators and aliases.
 
 - Use `extra="forbid"`, so that a misspelled field is an error. Pydantic ignores unknown fields by default.
 - Give a field a `description`. It appears in your editor and in the [wizard](add.md).
 - A field name in the files can differ from the one in Python. Use `Field(alias="from")` for names that Python doesn't allow.
 
 ``` python
-class Trip(Record, files="trips.yaml", extra="forbid"):
+@store.collection("trips.yaml")
+class Trip(BaseModel, extra="forbid"):
     start: str = Field(alias="from", description="Where it began.")
 ```
 
-## Shared settings
+## Shared fields
 
-A class inherits the fields and settings of its parent, except those about the files themselves: `name`, `files`, `at` and `new_records`. A class without `files` is only a base for others:
+A class inherits the fields of its parent, and Pydantic's own settings. A parent that isn't registered is only a base for others:
 
 ``` python
-class Entry(Record, root="data", extra="forbid"):
+class Entry(BaseModel, extra="forbid"):
     id: Annotated[str, Key()]
     name: str
 
 
-class Skill(Entry, name="skills", files="skills.yaml"): ...
+@store.collection("skills.yaml", name="skills")
+class Skill(Entry): ...
 
 
-class Language(Entry, name="languages", files="languages.yaml", sort="name"):
+@store.collection("languages.yaml", name="languages", sort="name")
+class Language(Entry):
     level: str
 ```
 
 ## Several classes
 
-Give all your classes to one `Store`. It checks them together, and allows [links](links.md) between them.
-
-``` python
-store = Store(Skill, Language)
-```
+Classes on the same store are checked together, and can have [links](links.md) between them.
 
 The commands read the store from the Python file in `pyproject.toml`, or from `--store`:
 
@@ -152,6 +156,6 @@ The commands read the store from the Python file in `pyproject.toml`, or from `-
 store = "cv.py"
 ```
 
-Without a `Store`, the commands use every class with `files` in that Python file.
+Are your classes in several files? Python then has to import each of them, or their collections are missing. Import them in the file that the commands read.
 
-Does a model come from elsewhere, or do two sets of files share one? See [Plain Pydantic models](plain-models.md).
+Does a model come from elsewhere, or do two sets of files share one? See [Models from elsewhere](plain-models.md). Do you have the same data twice, such as real and test data? See [Prod and dev data](stores.md).

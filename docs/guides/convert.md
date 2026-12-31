@@ -7,7 +7,7 @@ $ fiche convert certifications --to yaml
 removed data/certifications.csv
 added data/certifications.yaml
 2 records converted
-now set files="certifications.yaml" on Certification in cv.py
+now set the pattern of certifications to "certifications.yaml" in cv.py
 $ cat data/certifications.yaml
 - id: cloud-basics
   name: Cloud Basics
@@ -24,7 +24,7 @@ Each file keeps its name and gets another extension. The last line tells you wha
 
 ## Split or merge files
 
-Use `--into` with a path, relative to the `root` of the class. Fields between braces give each record its own file:
+Use `--into` with a path, relative to the folder of the store. Fields between braces give each record its own file:
 
 ``` console
 $ fiche convert projects --into 'projects/{id}.yaml'
@@ -45,7 +45,7 @@ removed data/links/python.yaml
 removed data/links/web.yaml
 added data/links.jsonl
 3 records converted
-now set files="links.jsonl" on Link in cv.py
+now set the pattern of links to "links.jsonl" in cv.py
 ```
 
 ## Nothing gets lost
@@ -67,4 +67,4 @@ Use `--dry-run` to see the result first.
 
 ## Commit it
 
-After changing `files` in your Python file, [`fiche commit`](commits.md) recognises the conversion and reports that the records are the same. Commit the Python file along with it, or right after.
+After changing the pattern in your Python file, [`fiche commit`](commits.md) recognises the conversion and reports that the records are the same. Commit the Python file along with it, or right after.

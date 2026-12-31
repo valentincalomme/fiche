@@ -1,7 +1,12 @@
 from cv import Certification
 
-from fiche import Collection, Store, slug
+from fiche import Store, slug
 
-store = Store(
-    certifications=Collection(Certification, generate=slug("name"), unique="name"),
+store = Store("data")
+store.add(
+    Certification,
+    "certifications.csv",
+    name="certifications",
+    generate=slug("name"),
+    unique="name",
 )

@@ -7,7 +7,8 @@ matter says `example: false`. From top to bottom:
   include syntax that the site uses too.
 - a `console` block runs its `$` lines and compares what they print
 - a `pycon` block is a Python session, also compared
-- a `python` block without a title has to run without errors
+- a `python` block without a title has to run without errors. Its `store` is a new one, so
+  that it can register a class that the example has too.
 
 `uv run tests/docs.py` puts the real output into the console blocks. Check the diff after it.
 """
@@ -26,6 +27,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import yaml
+
+from fiche import Store
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -80,6 +83,7 @@ def run_page(page: Path) -> str:
             elif language == "pycon":
                 _run_session(code, names, f"{page.name}:{line}")
             elif language == "python":
+                names["store"] = Store("data")
                 # Not with the __future__ import of this file
                 where = f"{page.name}:{line}"
                 exec(compile(code, where, "exec", dont_inherit=True), names)
@@ -107,7 +111,7 @@ def _project(*, example: bool) -> Generator[None]:
             os.chdir(before)
             sys.path[:] = path
             for name in set(sys.modules) - modules:
-                if name in ("cv", "data", "reading", "reports"):
+                if name in ("cv", "data", "links", "reading", "reports"):
                     del sys.modules[name]
 
 

@@ -14,21 +14,22 @@ HEAD = """
 from pathlib import Path
 from typing import Annotated
 from pydantic import BaseModel
-from fiche import Collection, Key, Record, Ref, Store, slug
+from fiche import Collection, Key, Ref, Store, slug
 
 HERE = Path(__file__).parent
+
 """
 MODELS = """
-class Skill(Record, name="skills", files="skills.yaml", root=HERE, sort="id",
-            must_be_referenced=True):
+store = Store(HERE)
+@store.collection("skills.yaml", name="skills", sort="id", must_be_referenced=True)
+class Skill(BaseModel):
     id: Annotated[str, Key()]
 
-class Project(Record, name="projects", files="projects/*.yaml", root=HERE):
+@store.collection("projects/*.yaml", name="projects")
+class Project(BaseModel):
     id: Annotated[str, Key(slug("name"))]
     name: str
     skills: Annotated[list[str], Ref(Skill)] = []
-
-store = Store(Skill, Project)
 """
 
 
@@ -87,7 +88,7 @@ class TestWrongCalls:
     @pytest.mark.parametrize(
         ("code", "message"),
         [
-            ("", "defines no Store, Collection or Record with files"),
+            ("", "defines no Store or Collection"),
             (
                 "A, B = Collection(Skill, 'a.csv'), Collection(Skill, 'b.csv'); store = Store(a=A)",
                 "B is not in the Store",

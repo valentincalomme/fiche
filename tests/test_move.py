@@ -8,7 +8,7 @@ import pytest
 from pydantic import BaseModel
 
 from answers import answer
-from fiche import Collection, Key, Record, Ref, Store, content_hash
+from fiche import Collection, Key, Ref, Store, content_hash
 from fiche.__main__ import main
 from fiche._files import SUFFIXES, append, dump, has_comments, matches, parse
 from fiche._fix import write
@@ -293,15 +293,19 @@ def test_new_records_must_fit_the_pattern(tmp_path: Path) -> None:
 def test_the_wizard_names_the_collection_of_a_linked_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    class Skill(Record, name="skills", files="skills.yaml", root=tmp_path):
+    store = Store(tmp_path)
+
+    @store.collection("skills.yaml", name="skills")
+    class Skill(BaseModel):
         id: Annotated[str, Key()]
 
-    class Task(Record, name="tasks", files="tasks.yaml", root=tmp_path):
+    @store.collection("tasks.yaml", name="tasks")
+    class Task(BaseModel):
         skill: Annotated[str, Ref(Skill)]
 
     (tmp_path / "skills.yaml").write_text("- id: python\n")
     answer(monkeypatch, "rust", "python")
-    add(Store(Skill, Task), "tasks", {}, None, ask=True)
+    add(store, "tasks", {}, None, ask=True)
     assert "rust is not in skills." in capsys.readouterr().out
 
 

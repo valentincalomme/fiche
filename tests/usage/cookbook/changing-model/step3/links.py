@@ -1,16 +1,16 @@
 from typing import Annotated, Literal
 
-from pydantic import HttpUrl
+from pydantic import BaseModel, HttpUrl
 
-from fiche import Record, Store, Unique
+from fiche import Store, Unique
+
+store = Store("data")
 
 
-class Link(Record, name="links", files="data/links/*.yaml", extra="forbid"):
+@store.collection("links/*.yaml", name="links")
+class Link(BaseModel, extra="forbid"):
     title: str
     url: Annotated[HttpUrl, Unique()]
     topic: Literal["python", "websites"]
     tags: list[str] = []
     language: str = "en"
-
-
-store = Store(Link)

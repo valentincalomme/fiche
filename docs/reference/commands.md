@@ -11,11 +11,11 @@ Every command reads your classes from the Python file named in `pyproject.toml`:
 store = "cv.py"
 ```
 
-`--store FILE.py` uses another file. All commands accept it. `fiche --version` prints the version.
+`--store FILE.py` uses another file, and `--store FILE.py:NAME` one store of [several](../guides/stores.md). All commands accept it. `fiche --version` prints the version.
 
 They exit with 0 if all is well, 1 if the data has problems or nothing could be done, and 2 if the command itself was wrong.
 
-`NAME` is the `name` of a class, such as `projects`.
+`NAME` is the `name` of a collection, such as `projects`.
 
 ## `fiche check`
 

@@ -2,9 +2,9 @@
 
 ``` console
 $ fiche vscode
+skills: data/skills.yaml
 projects: data/projects/**/*.yaml
 certifications: skipped, only JSON, YAML and TOML files get editor support
-skills: data/skills.yaml
 links: data/links/**/*.yaml
 notes: skipped, only JSON, YAML and TOML files get editor support
 ```

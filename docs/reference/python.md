@@ -2,21 +2,37 @@
 
 Everything is imported from `fiche`. Names that start with an underscore may change at any time.
 
-## `Record`
+## `Store`
 
 ``` python
-class Book(Record, name="books", files="data/books/*.yaml", sort="title"):
+store = Store("data")
+
+
+@store.collection("books/*.yaml", name="books", sort="title")
+class Book(BaseModel):
     title: str
 ```
 
-A Pydantic model that also says which files hold its records. All arguments are optional, but a class without `files` can only be a base for others.
+Takes the folder with the data, which is the current one by default.
 
-| Class argument | Default | Meaning |
+| Member | Meaning |
+| --- | --- |
+| `@collection(pattern, ...)` | Registers the class below it, and leaves the class as it is |
+| `add(model, pattern, ...)` | Does the same for [a model from elsewhere](../guides/plain-models.md) |
+| `at(folder)` | The [same store in another folder](../guides/stores.md) |
+| `load()` | Returns `StoreData`, or raises `CollectionError` |
+| `check()` | Returns a list of `Problem` |
+| `collections` | The collections by name |
+
+`collection` and `add` take these settings:
+
+| Setting | Default | Meaning |
 | --- | --- | --- |
+| `pattern` | | Which files hold the records, relative to the folder of the store |
 | `name` | The name of the class | What the collection is called: `reading_list` for `ReadingList` |
-| `files` | | Which files hold the records, relative to `root` |
-| `root` | `"."` | The folder that paths are relative to |
-| `unique` | `False` | Fields whose combination can't repeat, or `True` for the whole record. For one field, use [`Unique`](#unique). |
+| `key` | `None` | The field that identifies a record, if the model has no [`Key`](#key) |
+| `generate` | `None` | How to make a missing key, if the model's `Key` doesn't say it: `slug`, `content_hash` or `uuid` |
+| `unique` | `()` | Fields whose combination can't repeat, or `True` for the whole record. It adds to the fields marked with [`Unique`](#unique). |
 | `at` | `None` | The top-level entry that holds the records, in JSON, YAML and TOML |
 | `body` | `None` | The field that gets the text below the front matter, in Markdown |
 | `must_be_referenced` | `False` | Every record needs another record in the store that refers to it |
@@ -24,21 +40,7 @@ A Pydantic model that also says which files hold its records. All arguments are 
 | `sort` | `()` | One or more fields to sort each file by. `"-started"` reverses the order. |
 | `populate_defaults` | `False` | Defaults have to be written in the files |
 
-Pydantic's own arguments, such as `extra="forbid"`, work too. A subclass inherits everything except `name`, `files`, `at` and `new_records`. See [Models and files](../guides/collections.md).
-
-## `Store`
-
-``` python
-store = Store(Project, Skill)
-```
-
-Takes `Record` classes. A [`Collection`](#collection) needs a name: `Store(Project, visited=VISITED)`. It raises `TypeError` if a `Ref` points to a collection that isn't there or has no key.
-
-| Member | Meaning |
-| --- | --- |
-| `load()` | Returns `StoreData`, or raises `CollectionError` |
-| `check()` | Returns a list of `Problem` |
-| `collections` | The collections by name |
+All settings after `pattern` are given by name. A wrong one raises `TypeError` at the class. A `Ref` to a collection that isn't there, or that has no key, does so when the store is first used. See [Models and files](../guides/collections.md).
 
 ## `StoreData`
 
@@ -80,7 +82,7 @@ Marks the field that identifies a record. `Key()` is an ID that you always write
 url: Annotated[HttpUrl, Unique()]
 ```
 
-Marks a field whose values can't repeat in the collection. Empty values don't count. For a combination of fields, use `unique` on the class.
+Marks a field whose values can't repeat in the collection. Empty values don't count. For a combination of fields, use the setting `unique`.
 
 ## `Ref`
 
@@ -110,26 +112,17 @@ class Country(BaseModel):
     name: str
 
 
-Collection(Country, "data/visited.csv", key="code")
+VISITED = Collection(Country, "data/visited.csv", key="code")
 ```
 
-Connects a [plain Pydantic model](../guides/plain-models.md) to files. It takes the class arguments of a `Record` except `name` and `files`, and these:
-
-| Argument | Default | Meaning |
-| --- | --- | --- |
-| `model` | | The model that each record follows |
-| `pattern` | `files` of a `Record` | Which files hold the records, relative to `root` |
-| `key` | `None` | The field that identifies a record, if the model has no [`Key`](#key) |
-| `generate` | `None` | How to make a missing key, if the model's `Key` doesn't say it: `slug`, `content_hash` or `uuid` |
-
-All arguments after `pattern` are given by name. `unique` adds to the fields that the model marks. It raises `TypeError` if `key` or `generate` contradicts the model.
+One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default.
 
 | Method | Meaning |
 | --- | --- |
 | `load()` | Returns `Records`, or raises `CollectionError` |
 | `check()` | Returns a list of `Problem`, also for untidy files |
 
-A collection on its own can't check links. Use the store for that.
+A collection on its own can't check links. A store can, and takes collections by name: `Store(visited=VISITED)`. Such a store can't use `at`, because each collection has a folder of its own.
 
 ## `Headings`
 

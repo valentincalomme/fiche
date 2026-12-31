@@ -2,23 +2,25 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl
 
-from fiche import Headings, Key, Record, Ref, Store, Unique, slug
+from fiche import Headings, Key, Ref, Store, Unique, slug
 
-DATA = Path(__file__).parent / "data"
+store = Store(Path(__file__).parent / "data")
 
 
-class Entry(Record, root=DATA, extra="forbid"):
+class Entry(BaseModel, extra="forbid"):
     """What the classes below have in common."""
 
 
-class Skill(Entry, name="skills", files="skills.yaml", must_be_referenced=True):
+@store.collection("skills.yaml", name="skills", must_be_referenced=True)
+class Skill(Entry):
     id: Annotated[str, Key()]
     name: str
 
 
-class Project(Entry, name="projects", files="projects/**/*.yaml", sort="-started"):
+@store.collection("projects/**/*.yaml", name="projects", sort="-started")
+class Project(Entry):
     # Leave the ID out, and `fiche check --fix` adds it.
     id: Annotated[str, Key(slug("name"))]
     name: str
@@ -28,7 +30,8 @@ class Project(Entry, name="projects", files="projects/**/*.yaml", sort="-started
     skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 
 
-class Certification(Entry, name="certifications", files="certifications.csv"):
+@store.collection("certifications.csv", name="certifications")
+class Certification(Entry):
     id: Annotated[str, Key()]
     name: str
     issuer: str
@@ -36,21 +39,21 @@ class Certification(Entry, name="certifications", files="certifications.csv"):
     expires: date | None = None
 
 
-class Link(Entry, name="links", files="links/**/*.yaml", sort="title"):
+@store.collection("links/**/*.yaml", name="links", sort="title")
+class Link(Entry):
     title: str
     url: Annotated[HttpUrl, Unique()]
     category: str
     tags: list[str] = []
 
 
-class Note(Entry, name="notes", files="notes/*.md", body="content"):
+@store.collection("notes/*.md", name="notes", body="content")
+class Note(Entry):
     title: str
     published: date
     project: Annotated[str, Ref(Project)] | None = None
     content: Annotated[str, Headings("# *", "*", "## What I learned")]
 
-
-store = Store(Project, Certification, Skill, Link, Note)
 
 if __name__ == "__main__":
     data = store.load()

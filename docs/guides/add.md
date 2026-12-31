@@ -63,10 +63,14 @@ index dd3cf95..251d146 100644
 If a collection has one file, new records go there. Otherwise, say where with `--file`, or choose a place for all new records:
 
 ``` python
-class Link(Record, files="links/**/*.yaml", new_records="links/inbox.yaml"): ...
+@store.collection("links/**/*.yaml", new_records="links/inbox.yaml")
+class Link(BaseModel):
+    title: str
 
 
-class Project(Record, files="projects/*.yaml", new_records="projects/{id}.yaml"): ...
+@store.collection("projects/*.yaml", new_records="projects/{id}.yaml")
+class Project(BaseModel):
+    id: Annotated[str, Key()]
 ```
 
 The second form gives each record a file of its own, named after its ID. You can use any field in the name.

@@ -1,14 +1,14 @@
-# Plain Pydantic models
+# Models from elsewhere
 
-A `Record` class knows its own files. That doesn't suit every model:
+`@store.collection` needs a line above the class. That doesn't suit every model:
 
 - **Several sets of files share it,** such as the countries that you visited and those that you plan to.
 - **You can't change it,** because it comes from another package.
 - **It's used elsewhere** and shouldn't know about files.
 
-A `Collection` then connects a model to files from the outside.
+`store.add` registers such a model from the outside.
 
-## Connect a model to files
+## Share a model
 
 ``` python title="countries.py"
 --8<-- "tests/usage/guides/plain-models/countries.py"
@@ -21,8 +21,6 @@ A `Collection` then connects a model to files from the outside.
 ``` csv title="data/planned.csv"
 --8<-- "tests/usage/guides/plain-models/data/planned.csv"
 ```
-
-The collection's name comes from the `Store`:
 
 ``` console
 $ fiche check --store countries.py
@@ -39,25 +37,35 @@ changed data/planned.csv
 
 `data[Country]` would be an error here, because two collections hold countries. For the same reason, a link [needs the name](links.md#link-by-name): `Ref("visited")`.
 
-A `Collection` takes the same settings as a `Record` class. It also has `key`, `generate` and `unique`, which name fields that the model doesn't mark. If you can change the model, mark them there with [`Key` and `Unique`](ids.md), which also work in a `BaseModel`.
+## Add rules to a model
 
-One store can hold both kinds: `Store(Project, Skill, visited=VISITED)`.
+`store.add` takes the same [settings](collections.md#settings) as `@store.collection`. Three of them are for a model that doesn't mark its own fields:
 
-## Add rules to a class
+| Setting | Instead of |
+| --- | --- |
+| `key="code"` | [`Key()`](ids.md) on the field |
+| `generate=slug("name")` | `Key(slug("name"))` |
+| `unique="url"` | `Unique()` on the field |
 
-A `Collection` can also start from a `Record` class. What you leave out comes from the class:
+If you can change the model, mark its fields. The rules then hold wherever it's used.
 
-``` python
-Collection(Certification, generate=slug("name"), unique="name")
-```
-
-Rules about IDs and duplicates add up. This collection makes missing IDs for a class that has a plain `Key()`, and doesn't allow a name to repeat. It can't contradict the class:
+Both kinds of rules add up, but a setting can't contradict the model:
 
 ``` pycon
->>> Collection(Skill, key="name")
+>>> from cv import Skill
+>>> store.add(Skill, "skills.yaml", name="skills", key="name")
 Traceback (most recent call last):
     ...
 TypeError: key is 'name', but the Key of Skill is 'id'
 ```
 
-Other settings, such as `sort`, replace those of the class.
+## One collection, without a store
+
+A `Collection` reads files that don't belong with anything else, such as in a script:
+
+``` pycon
+>>> from fiche import Collection
+>>> from countries import Country
+>>> len(Collection(Country, "data/visited.csv").load())
+2
+```

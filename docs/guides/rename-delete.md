@@ -38,7 +38,8 @@ Commit a rename before you make other edits. [`fiche describe`](commits.md) can 
 The link decides what happens to the record that holds it, through `on_delete`:
 
 ``` python
-class Task(Record, name="tasks", files="tasks.yaml"):
+@store.collection("tasks.yaml", name="tasks")
+class Task(BaseModel):
     title: str
     project: Annotated[str, Ref(Project, on_delete="cascade")]
 ```
@@ -70,8 +71,8 @@ Projects refer to skills with `clear`, so a skill can go:
 $ fiche delete skills markdown --yes
 delete skills markdown (data/skills.yaml)
 change projects recipe-site (data/projects/personal.yaml): skills.1 refers to markdown
-changed data/projects/personal.yaml
 changed data/skills.yaml
+changed data/projects/personal.yaml
 $ git diff data/projects
 diff --git a/data/projects/personal.yaml b/data/projects/personal.yaml
 index 741ec5a..1f6e4b8 100644

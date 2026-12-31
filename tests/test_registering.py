@@ -5,7 +5,7 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel
 
-from fiche import Collection, Key, Record, Ref, Store
+from fiche import Collection, Key, Ref, Store
 from fiche.__main__ import main
 
 DATA = """
@@ -86,6 +86,12 @@ class TestRegisteringAModel:
             # ty: ignore[invalid-argument-type]
             Store().add(str, "a.csv")
 
+    def test_is_not_done_by_giving_it_to_the_store(self) -> None:
+        with pytest.raises(TypeError, match="Register models on it"):
+            # A mistake that the types also catch
+            # ty: ignore[invalid-argument-type]
+            Store(BaseModel)
+
     def test_can_refer_to_a_class_that_comes_later(self) -> None:
         store = Store()
 
@@ -125,11 +131,11 @@ class TestTheSameModelsInAnotherFolder:
         assert [p.name for p in dev.load()[Project]] == ["Test"]
 
     def test_is_refused_for_collections_with_a_folder_of_their_own(self) -> None:
-        class Skill(Record, name="skills", files="skills.csv"):
+        class Skill(BaseModel):
             id: str
 
-        store = Store(Skill, more=Collection(Skill, "more.csv"))
-        with pytest.raises(TypeError, match="can't move skills, more"):
+        store = Store(skills=Collection(Skill, "skills.csv"))
+        with pytest.raises(TypeError, match="can't move skills:"):
             store.at("data/dev")
 
 
@@ -184,3 +190,29 @@ class TestCommandsWithSeveralStores:
     def test_a_second_name_is_not_a_second_store(self, folder: Path) -> None:
         (folder / "data.py").write_text(DATA.replace("dev = prod.at", "same = prod\nx = str"))
         assert main(["sort"]) == 0
+
+
+class TestAModelInTwoCollections:
+    @pytest.fixture
+    def store(self, folder: Path) -> Store:
+        return Store(folder / "data/prod")
+
+    def test_needs_the_name_of_one_of_them(self, folder: Path, store: Store) -> None:
+        @store.collection("skills.yaml", name="skills")
+        class Skill(BaseModel):
+            id: Annotated[str, Key()]
+
+        store.add(Skill, "old.csv", name="old")
+        (folder / "data/prod/old.csv").write_text("id\ncobol\n")
+        data = store.load()
+        assert data["old"][0] == Skill(id="cobol")
+        assert data[store.collections["old"]][0] == Skill(id="cobol")
+        with pytest.raises(KeyError, match="used by skills and old"):
+            data[Skill]
+
+        class Job(BaseModel):
+            skill: Annotated[str, Ref(Skill)]
+
+        store.add(Job, "jobs.yaml")
+        with pytest.raises(TypeError, match="job refers to Skill, used by skills and old: name"):
+            store.load()

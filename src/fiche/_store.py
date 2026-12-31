@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import re
 import types
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -35,7 +36,6 @@ from fiche._collection import (
     freeze,
 )
 from fiche._markers import complete, unalias
-from fiche._record import Record, name_of
 
 if TYPE_CHECKING:
     from collections.abc import (
@@ -174,29 +174,14 @@ class Store:
 
     `store.at("other/folder")` is a store with the same collections and other files.
 
-    Or give it Record classes, or collections with a name: Store(Project, links=LINKS).
+    Or give it collections that have a folder of their own: Store(links=LINKS).
     """
 
-    def __init__(
-        self,
-        path: str | Path | type[Record] = ".",
-        /,
-        *models: type[Record],
-        **collections: Collection[Any],
-    ) -> None:
-        if isinstance(path, (str, Path)):
-            self.path = Path(path)
-        else:
-            self.path, models = Path(), (path, *models)
-        own: dict[str, Collection[Any]] = {}
-        for model in models:
-            if not (_is_model(model) and issubclass(model, Record)):
-                raise TypeError(f"{model!r} is not a Record class. Give a collection a name.")
-            name = name_of(model)
-            if name in own or name in collections:
-                raise TypeError(f"two collections are called {name!r}")
-            own[name] = Collection(model)
-        self._given = own | collections
+    def __init__(self, path: str | Path = ".", /, **collections: Collection[Any]) -> None:
+        if not isinstance(path, (str, Path)):
+            raise TypeError(f"a Store takes a folder, not {path!r}. Register models on it.")
+        self.path = Path(path)
+        self._given = collections
         self._registered: dict[str, _Registration] = {}
         self._collections = dict(self._given)
         _check_refs(self._collections)
@@ -238,7 +223,7 @@ class Store:
         """Do what `collection` does, for a model that is defined elsewhere."""
         if not _is_model(model):
             raise TypeError(f"{model!r} is not a Pydantic model")
-        name = name or name_of(model)
+        name = name or _name_of(model)
         if name in self._given or name in self._registered:
             raise TypeError(f"two collections are called {name!r}")
         registration = _Registration(model, pattern, settings)
@@ -331,6 +316,11 @@ class Store:
                         message = f"{collection.key}: {str(value)!r} is not used by any record"
                         problems.append(_problem(entry.source, message))
         return entries, problems
+
+
+def _name_of(model: type[BaseModel]) -> str:
+    """What a collection without a name is called: "reading_list" for ReadingList."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", model.__name__).lower()
 
 
 def _check_refs(collections: Mapping[str, Collection[Any]]) -> None:

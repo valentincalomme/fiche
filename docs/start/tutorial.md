@@ -19,16 +19,17 @@ Run the commands below with `uv run` in front, or activate the environment first
 
 ## 2. Describe your data
 
-A class says what a record looks like, and which files hold such records:
+A class says what a record looks like, and a store knows which files hold such records:
 
 ``` python title="cv.py"
 --8<-- "tests/usage/tutorial/step1/cv.py"
 ```
 
-- `Record` is a Pydantic model that knows its files. The commands call this collection of records `projects`.
+- `Store("data")` is everything in the folder `data`.
+- `@store.collection` registers the class below it with a file in that folder. The commands call this collection of records `projects`.
+- The class is an ordinary Pydantic model.
 - `extra="forbid"` reports fields that the model doesn't have. Without it, Pydantic ignores a typo such as `strated`.
 - `Key()` makes `id` the field that identifies a project, so two projects can't have the same one.
-- The `Store` lists the classes that belong together.
 
 Tell the commands where to find it:
 
@@ -135,15 +136,15 @@ nothing was added:
 ``` console
 $ git add cv.py data/skills.csv
 $ fiche commit -m "Winter plans"
-Update projects: 1 added; skills: 1 added
+Update skills: 1 added; projects: 1 added
 
 Winter plans
 
-projects:
-+ garden-log
-
 skills:
 + python
+
+projects:
++ garden-log
 ```
 
 `fiche commit` commits the data files and nothing else. The message lists the records that changed.
@@ -152,8 +153,8 @@ skills:
 
 ``` console
 $ fiche vscode
-projects: data/projects.yaml
 skills: skipped, only JSON, YAML and TOML files get editor support
+projects: data/projects.yaml
 ```
 
 VS Code now suggests field names and the three values of `status`, and underlines a value that doesn't fit. YAML needs the Red Hat extension. The CSV file was skipped, because editors don't support schemas for CSV. [Suggestions in VS Code](../guides/editor.md) has the details.
