@@ -9,7 +9,7 @@ authors = [{ name = "Valentin Calomme", email = "mail@valentincalomme.com" }]
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-version = "0.1.0rc0"
+version = "0.1.0rc1"
 
 requires-python = ">=3.11"
 dependencies = ["pydantic >= 2.11", "pyyaml>=6"]
