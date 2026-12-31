@@ -98,7 +98,17 @@ def test_the_inputs_of_the_action_are_explained() -> None:
 def test_hooks_have_no_versions_of_their_own() -> None:
     hooks = read(".pre-commit-config.yaml")
     sources = set(re.findall(r"^ *- repo: (\S+)", hooks, flags=re.MULTILINE))
+    # The hook of slimify is there to try it out, and the test below compares its version.
+    sources.discard("https://github.com/valentincalomme/slimify")
     assert sources == {"builtin", "local"}, "add the tool to pyproject.toml and `just lint`"
+
+
+def test_slimify_has_one_version() -> None:
+    packages = tomllib.loads(read("uv.lock"))["package"]
+    [locked] = [package["version"] for package in packages if package["name"] == "slimify"]
+    for name in (".pre-commit-config.yaml", ".github/workflows/ci.yml"):
+        found = re.findall(r"slimify(?:@|\n +rev: )\w{40} # v(\S+)", read(name))
+        assert found == [locked], f"change the version of slimify in {name}"
 
 
 def test_the_types_of_commits_are_explained() -> None:

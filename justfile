@@ -140,7 +140,7 @@ docs:
     uv run python -m zensical build --clean --strict
     @# The badge of slimify in the README reads site/badge.json, which is published with the site
     uv build --wheel --clear --out-dir built
-    uv run --group release slimify badge --config .config/slimify.toml built/*.whl --format json -o site/badge.json
+    uv run --group release slimify badge built/*.whl --format json -o site/badge.json
 
 # Show the documentation while you work on it
 [group("docs")]
@@ -164,7 +164,7 @@ build:
     @# The wheel is made from the source distribution, so this fails if a file is missing there
     uv build --clear --out-dir built
     uv build --sdist --clear
-    uv run --group release slimify slim --config .config/slimify.toml built/*.whl -o dist
+    uv run --group release slimify slim built/*.whl -o dist
     uv run --group release slimify verify built/*.whl dist/*.whl
     @# This fails if the wheel in dist was not slimmed
     uv run --group release slimify check dist/*.whl --forbid-comments all

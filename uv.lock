@@ -1776,11 +1776,11 @@ wheels = [
 
 [[package]]
 name = "slimify"
-version = "0.1.0rc2"
+version = "0.1.0rc3"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0c/96/37e8d516ffd24bcc74b2253a6f14d676496bcc4a6236537c0387e29966ee/slimify-0.1.0rc2.tar.gz", hash = "sha256:f6f7820bc46dc50a91e20b07b38ecbfb523cef7df1a59a1dd0859436fac2d18f", size = 168247, upload-time = "2026-12-30T14:47:23.488Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f0/95/99498e201f99c6fed6eaea6480bc19df9e14a4161a0f51786020ba8f815e/slimify-0.1.0rc3.tar.gz", hash = "sha256:211bffee6b76a2739aad8d8690dddc30e197d5e0c3543eadca1436211f36dbc4", size = 235516, upload-time = "2026-12-31T06:29:07.013Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a2/1a/805f411ca83bacc10b9dba56cd27627e8f9a537c7c9e286ac84005dbf62d/slimify-0.1.0rc2-py3-none-any.whl", hash = "sha256:951b4a5a6eaebad2090732aa64012191003fed986813dc773777db3ab4af6ca7", size = 55853, upload-time = "2026-12-30T14:47:22.027Z" },
+    { url = "https://files.pythonhosted.org/packages/45/43/7a061dcd56aa7b8c2a9f6f262389941080634338c24489c022c0d48c6731/slimify-0.1.0rc3-py3-none-any.whl", hash = "sha256:e12a7375a1805ef59fec3af7e71af570262a9073250a33336aff684875a18a15", size = 79346, upload-time = "2026-12-31T06:29:05.828Z" },
 ]
 
 [[package]]
