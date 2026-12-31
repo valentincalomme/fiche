@@ -21,6 +21,7 @@
 
 - `get` raises `KeyError` if there is no such record.
 - `where` takes field values, a function, or both, and gives records that you can filter again.
+- `where` only accepts fields that the class has, so a typo is an error, and not an empty result.
 - `Records` is a list, so `len`, `sorted`, loops and slices work.
 
 ``` pycon
@@ -91,7 +92,9 @@ build/data/keys.json: 1 record
 keys: token is hidden
 ```
 
-The value is still readable in the file itself.
+- This also works for `SecretBytes` and `Secret`, and for secrets inside a list or a nested model.
+- If your model has a serializer that writes the real value, exports have it too, and nothing says that it's hidden.
+- The value is still readable in the file itself.
 
 ## Changing records
 

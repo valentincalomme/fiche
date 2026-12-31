@@ -58,10 +58,12 @@ LARGEST = 10_000_000  # bytes that a request can have
 class RequestError(Exception):
     """A request that isn't done, with the reason for each field if there is one."""
 
-    def __init__(self, status: HTTPStatus, message: str, **fields: str) -> None:
+    def __init__(
+        self, status: HTTPStatus, message: str, fields: Mapping[str, str] | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
-        self.fields = fields
+        self.fields = dict(fields or {})
 
 
 class EditServer(ThreadingTCPServer):
@@ -232,7 +234,7 @@ def save(
                 wrong[field] = error
     if wrong:
         message = f"Nothing was saved. Look at {', '.join(wrong)}."
-        raise RequestError(HTTPStatus.UNPROCESSABLE_ENTITY, message, **wrong)
+        raise RequestError(HTTPStatus.UNPROCESSABLE_ENTITY, message, wrong)
     try:
         setting = plan_set(store, name, key, given, [n for n in values if n not in given])
         write(setting.changes)

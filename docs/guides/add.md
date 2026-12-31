@@ -28,7 +28,10 @@ Add this to data/projects/personal.yaml? (Y/n)
 ```
 
 - Fields with fixed values and links show a list. Answer with the number or the text.
+- A link with more than 20 possible targets only says how many there are. Type the key.
 - Each answer is checked at once, and asked again if it doesn't fit.
+- If the whole record has a problem, such as a URL that you already have, you go through the fields again. Press Enter to keep an answer.
+- If the collection has several files, you first choose one, or type the name of a new one.
 - Type a nested field as one line of YAML, such as `{city: Ghent, country: BE}`.
 - The text of a [Markdown](markdown.md) file opens in your editor (`$VISUAL` or `$EDITOR`), with the required headings filled in.
 - Press Ctrl+C to stop. Nothing is written before the last question.
@@ -58,6 +61,34 @@ index dd3cf95..251d146 100644
    category: python
 ```
 
+### How to write a value
+
+| Kind of field | Write |
+| --- | --- |
+| Text, number or date | The value: `title=Ruff`, `started=2026-03-01` |
+| `bool` | `yes` or `no`, or `true` or `false` |
+| List | Values with commas between them: `tags=linting,speed` |
+| List with a comma in a value | A YAML list: `'tags=["fast, simple", speed]'` |
+| Nested data | YAML on one line: `'client={city: Ghent}'` |
+| Field with an [alias](collections.md#stricter-or-looser-models) | The name in the files: `from=Ghent` |
+
+``` console
+$ git checkout -q .
+$ fiche add links title=Ruff url=https://docs.astral.sh/ruff/ category=python 'tags=["fast, simple", speed]' --file data/links/web.yaml --dry-run
+--- data/links/web.yaml
++++ data/links/web.yaml
+@@ -1,3 +1,7 @@
++- title: Ruff
++  url: https://docs.astral.sh/ruff/
++  category: python
++  tags: ['fast, simple', speed]
+ - title: Zensical
+   url: https://zensical.org
+   category: web
+```
+
+The quotes around the whole argument are for your shell.
+
 ## Where new records go
 
 If a collection has one file, new records go there. Otherwise, say where with `--file`, or choose a place for all new records:
@@ -73,7 +104,11 @@ class Project(Record):
     id: Annotated[str, Key()]
 ```
 
-The second form gives each record a file of its own, named after its ID. You can use any field in the name.
+The second form gives each record a file of its own, named after its ID. You can use any field in the name, if its value can be a file name.
+
+- `--file` accepts a path from the folder of the store, such as `links/web.yaml`, or from where you are, such as `data/links/web.yaml`.
+- In a collection with `sort`, a new record goes to its place in the order. Otherwise it goes to the end.
+- In a CSV file, a field that has no column yet gets one.
 
 ## Many records, from another file
 
@@ -102,6 +137,8 @@ changed data/links/python.yaml
 - An import is all or nothing. One invalid record stops it.
 - A field that the class doesn't have is an error until you map it. If the class has `extra="ignore"`, the import leaves such fields out and tells you which.
 - Records that you already have can be skipped, but not updated.
+- A Markdown file gives one record. The text below its front matter goes to the `body` of the collection.
+- The lines of a `.txt` file have no field name. If your class has several fields, say which one they are for, such as `--map value=url`.
 
 !!! warning "Importing the same file twice"
 

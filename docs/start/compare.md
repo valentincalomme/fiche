@@ -28,5 +28,5 @@ This comparison comes from each project's documentation in December 2026. The to
 - Changing a record in Python doesn't change its file.
 - CSV files get no help in the editor.
 - An import can skip records that you already have, but not update them.
-- History per record comes from Git alone. A command for it is planned.
+- History per record comes from Git alone, and only has what you committed. See [History of a record](../guides/history.md).
 - It is young. Until version 1.0, a new middle number, such as 0.2.0, can change how something works.

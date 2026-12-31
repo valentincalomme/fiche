@@ -24,6 +24,10 @@ index 741ec5a..421c78f 100644
 - Write values as in [`fiche add`](add.md#one-record-without-questions).
 - `skills=` without a value removes the field, so that it gets its default.
 - Nothing is written if a value doesn't fit the model, or a link leads nowhere.
+- Fields can be changed, added and removed at once.
+- It can repair a record that is invalid now, if all of it is valid afterwards.
+- In a collection with `sort`, the record moves to its new place.
+- If the record has a file of its own that [`new_records`](add.md#where-new-records-go) names after the field, the file is renamed too.
 - You can only change records of collections with a [`Key`](ids.md), and one record at a time.
 - In [Markdown](markdown.md) files, you can change the fields at the top, but not the text below them.
 
@@ -56,6 +60,7 @@ index 741ec5a..d40d0d0 100644
 - If the record has a file of its own that is named after the ID, the file is renamed too.
 - IDs that you mention inside a text stay as they are.
 - If the new ID is taken, nothing changes.
+- Without `--yes`, the command asks first.
 
 Commit a rename before you make other edits. [`fiche describe`](commits.md) can then report it as a rename. Otherwise it looks like one record that was removed and another that was added.
 
@@ -117,7 +122,11 @@ index 741ec5a..1f6e4b8 100644
 
 Without `--yes`, the command shows the same list and asks before it changes anything. In a script it stops instead of asking. `--dry-run` shows the changes.
 
-A comment directly above a deleted record goes with it.
+- You can name several records: `fiche delete skills python markdown`.
+- A comment directly above a deleted record goes with it.
+- A file that only held this record is removed. A file with a list stays, with an empty list if nothing is left.
+- The last file of a collection can't be removed this way, because a pattern without files is a problem. Remove it by hand, together with the collection.
+- If a record of a [`must_be_referenced`](links.md#records-that-must-be-used) collection is no longer used after this, the command names it. `fiche prune` removes such records.
 
 ## Clean up after deleting by hand
 

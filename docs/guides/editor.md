@@ -22,7 +22,9 @@ Run it from the folder that you open in VS Code. Your editor then suggests field
 
 - `.vscode/schemas/` holds a [JSON Schema](https://json-schema.org) for each collection, made from your model.
 - `.vscode/settings.json` connects them to your files. Your other settings stay. If the file has comments, it's left alone, and the command prints what to add.
-- `tombi.toml` does the same for TOML files.
+- `tombi.toml` does the same for TOML files. If you edited an entry that fiche wrote there, it's left alone, and the command asks you to remove it.
+
+The data has to be inside this folder. With [several stores](stores.md), each schema has the name of its store in front, such as `prod.links`.
 
 Commit these files if other people edit the data too.
 

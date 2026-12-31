@@ -27,6 +27,10 @@ class Project(Record):
 
 A minus sign puts the highest or latest first. Text is sorted without regard to upper and lower case. Records where the field is empty go last. Each file is sorted on its own, and records never move to another file.
 
+- Numbers and dates are sorted by their value, and an `Enum` as text.
+- Records that are equal keep their order.
+- A file with an invalid record isn't sorted until you correct that record. Other files are.
+
 ``` yaml title="data/links/python.yaml"
 --8<-- "tests/usage/guides/tidy/data/links/python.yaml"
 ```
@@ -87,6 +91,11 @@ class Entry(Record):
     text: str
     added: date = Field(default_factory=date.today)
 ```
+
+Some defaults are never written:
+
+- An empty value in CSV or TOML, because those formats can't show it
+- The text below the front matter of a Markdown file
 
 ## How files are changed
 

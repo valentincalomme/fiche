@@ -16,6 +16,10 @@ The last two are on the line that [registers the class](collections.md). `Annota
 
 A class has one `Key` at most, and the field can have any name. You need it if other records [refer](links.md) to these, or if you want to use `get`, `rename` or `delete`. Several fields can be `Unique`, and each one counts on its own.
 
+- **An ID doesn't have to be text.** A number, a date or a fixed value works too. Two ways to write the same value, such as `1` and `"1"` for a number, are the same ID.
+- **An empty ID is a missing one.** That matters in CSV, where the column is always there.
+- **A type can carry the marker.** With `type Slug = Annotated[str, Key()]`, which needs Python 3.12, every class can write `id: Slug`.
+
 ## Duplicates
 
 Values are compared across every file of the class:
@@ -42,6 +46,8 @@ As in SQL, records in which one of the unique fields is empty are never duplicat
 | `uuid()` | A random UUID | Doesn't happen |
 
 `slug` and `content_hash` accept several fields. `content_hash("url", length=8)` gives shorter IDs.
+
+An ID can only be made if the fields that it comes from are filled in. A slug also needs a letter or a digit, so a name such as `???` gives none.
 
 A missing ID is a problem until it's written down. `check --fix` does that:
 

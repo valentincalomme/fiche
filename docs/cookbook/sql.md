@@ -40,6 +40,8 @@ Every collection becomes a table of a new [SQLite](https://sqlite.org) database.
 | Dates | Text such as `2026-02-01`, which sorts correctly |
 | `bool` | `1` or `0` |
 
+A column has the name of the field in the class, also if the files use an [alias](../guides/collections.md#stricter-or-looser-models). A `computed_field` has no column. A field that can hold several kinds of values has a column without a type. The extra table for a list needs a `Key` on the class with the list.
+
 The indexes keep it fast to look up what refers to a record, such as the projects that use a skill. Keys and unique constraints have one too, because SQLite makes those itself.
 
 Other rules are not carried over, because SQLite can't check them in the same way. Those are patterns, lengths, `multiple_of`, limits on dates and `Decimal`, your own validators, and the rules of a field that can hold several kinds of values, such as `int | str`.
@@ -58,7 +60,7 @@ Other rules are not carried over, because SQLite can't check them in the same wa
 >>> database.close()
 ```
 
-That adds the tables to what the database already has. If one of them exists, you get an error and nothing changes. [A database for your tests](test-database.md) shows how to use this.
+That adds the tables to what the database already has. If one of them exists, you get an error and nothing changes. A transaction that you started stays open, so you can still roll it back. [A database for your tests](test-database.md) shows how to use this.
 
 ## What it looked like on a date
 
@@ -104,6 +106,9 @@ Each collection with a [key](../guides/ids.md) now has a second table, such as `
 
 - A date without a time means the start of that day.
 - `data` is JSON because a model changes over time. An old version can have other fields than the table has columns.
+- A [secret value](../guides/python.md#secret-values) is hidden here too, also in old versions.
+- If the clock of someone's computer was behind, a version starts when the one before it did, so that there is no gap.
+- A version of a file that can't be read is left out. The command says so, and `to_sqlite` gives a Python warning.
 - A record that got a new ID ends under the old one, and starts under the new one.
 - The other tables come from your files, and these from your commits. A change that you didn't commit yet is only in the first.
 

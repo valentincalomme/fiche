@@ -55,6 +55,8 @@ build/links.json: 1 record
 
 To save typing, put the name in `pyproject.toml`: `store = "links.py:dev"`. `fiche check` then only covers that store.
 
+A second name for the same store, such as `store = prod`, doesn't count as another one.
+
 !!! tip "Is a branch enough?"
 
     Git already lets you try a change to your data on a branch. A second store is for data that stays different, such as made-up records for tests.
@@ -63,3 +65,4 @@ To save typing, put the name in `pyproject.toml`: `store = "links.py:dev"`. `fic
 
 - **One folder inside the other.** With `Store("data")` and `Store("data").at("data/dev")`, a pattern such as `**/*.yaml` also finds the dev files in prod. Put the folders side by side.
 - **Links between stores.** A link only finds records in its own store.
+- **Collections that you gave to the store yourself,** as in `Store(links=LINKS)`. Each has a folder of its own, so `at` can't move them.
