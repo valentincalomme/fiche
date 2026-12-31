@@ -1,0 +1,6 @@
+- id: garden-log
+  name: Garden log
+  status: planned
+- id: recipe-site
+  name: Recipes of the family
+  status: active

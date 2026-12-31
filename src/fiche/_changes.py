@@ -304,8 +304,7 @@ def _identifiers(entry: _Entry[Any], collection: Collection[Any]) -> list[Any]:
 
 
 def _field_changes(old: _Entry[Any], new: _Entry[Any]) -> list[FieldChange]:
-    assert new.record is not None
-    if old.record is not None:
+    if old.record is not None and new.record is not None:
         # Compare Python values, so that 5 and "5", or two orders of a set, are equal.
         names = [
             n
@@ -359,16 +358,24 @@ def _work_tree(top: Path, folder: Path) -> tuple[str, str]:
 def _git(
     cwd: Path, *args: str, env: Mapping[str, str] | None = None, text: str | None = None
 ) -> str:
+    # Git writes paths in UTF-8, also on Windows
+    stdin = None if text is None else text.encode()
+    return _git_bytes(cwd, *args, env=env, stdin=stdin).decode("utf-8", errors="replace")
+
+
+def _git_bytes(
+    cwd: Path, *args: str, env: Mapping[str, str] | None = None, stdin: bytes | None = None
+) -> bytes:
     done = subprocess.run(
         ["git", *args],
         cwd=cwd,
         env=os.environ | (env or {}),
-        input=text,
+        input=stdin,
         capture_output=True,
-        encoding="utf-8",  # Git writes paths in it, also on Windows
         check=False,
     )
     if done.returncode:
         command = next(a for a in args if not a.startswith("--"))
-        raise ChangesError(f"git {command}: {(done.stderr or done.stdout).strip()}")
+        message = (done.stderr or done.stdout).decode("utf-8", errors="replace")
+        raise ChangesError(f"git {command}: {message.strip()}")
     return done.stdout

@@ -86,6 +86,7 @@ Your own code gets instances of the model, with `store.load()["links"]`. Anythin
 - **[Safe changes](https://valentincalomme.github.io/fiche/guides/rename-delete/).** `fiche rename` and `delete` take every link to a record along. `add` asks for the fields one by one, and `import` reads another file.
 - **[Another format or layout](https://valentincalomme.github.io/fiche/guides/convert/)**, such as from one CSV file to a YAML file for each record.
 - **[Commit messages](https://valentincalomme.github.io/fiche/guides/commits/)** that say which records changed, and how.
+- **[The history of a record](https://valentincalomme.github.io/fiche/guides/history/)**, read from Git and compared by record instead of by line.
 - **[Suggestions in VS Code](https://valentincalomme.github.io/fiche/guides/editor/)** while you type, made from your model.
 - **[Git hooks and a GitHub Action](https://valentincalomme.github.io/fiche/guides/ci/)** that run the same checks, and [a skill](https://valentincalomme.github.io/fiche/guides/agents/) that makes coding agents check their own edits.
 - **[JSON](https://valentincalomme.github.io/fiche/cookbook/website/) and [SQLite](https://valentincalomme.github.io/fiche/cookbook/sql/)**, made from your files for a website or for questions in SQL.

@@ -61,6 +61,16 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Working choice.* It works in every browser with Python's own web server. A terminal app would need a new dependency, and an extension for VS Code would be a second project in another language. The page is plain JavaScript without a build step, and only shows what the server tells it. The price is that the test suite covers the server's answers, and not the page itself.
 
+## How history is read
+
+### The history follows the main line
+
+*Working choice.* `fiche log` counts a merge as one change, and doesn't look at the commits of the branch. Those happened next to the others, so one after the other they would show a record going back and forth. The price is that a merge is named, and not the commit in the branch.
+
+### Old records are not checked
+
+*Working choice.* The model changes over time, so most old records would be reported for no reason. The price is that a field with a new name looks like one that was removed and one that was added.
+
 ## How we work
 
 ### Existing tools with settings
