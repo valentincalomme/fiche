@@ -62,6 +62,37 @@ skills.yaml record 1 name: Field required
 
 `check` also reports [untidy](tidy.md) files, which `load` accepts.
 
+## Secret values
+
+Pydantic's `SecretStr` keeps a value out of logs and exports. Ask for the real value with `get_secret_value()`:
+
+``` python title="keys.py"
+--8<-- "tests/usage/guides/python/keys.py"
+```
+
+``` yaml title="data/keys.yaml"
+--8<-- "tests/usage/guides/python/data/keys.yaml"
+```
+
+``` pycon
+>>> from keys import ApiKey, store as key_store
+>>> key = key_store.load()[ApiKey].get("weather")
+>>> key.token
+SecretStr('**********')
+>>> key.token.get_secret_value()
+'sunny-with-clouds'
+```
+
+`fiche export` and `fiche sqlite` write the asterisks too, and tell you which fields are hidden:
+
+``` console
+$ fiche export build/data --store keys.py
+build/data/keys.json: 1 record
+keys: token is hidden
+```
+
+The value is still readable in the file itself.
+
 ## Changing records
 
 Loading is one way. Changing a record in Python doesn't change its file. Use the [commands](../reference/commands.md) or your editor for that.

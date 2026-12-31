@@ -38,6 +38,7 @@ from fiche._collection import (
 from fiche._markers import complete, unalias
 
 if TYPE_CHECKING:
+    import sqlite3
     from collections.abc import (
         Callable,
         Container,
@@ -132,13 +133,22 @@ class StoreData:
     def items(self) -> ItemsView[str, Records[Any]]:
         return self._records.items()
 
-    def to_sqlite(self, path: str | Path, *, with_source: bool = False) -> None:
-        """Write a SQLite database with a table per collection, replacing an earlier one."""
+    def to_sqlite(
+        self, database: str | Path | sqlite3.Connection, *, with_source: bool = False
+    ) -> None:
+        """Write a table per collection to a SQLite database.
+
+        A path is a file to make, or to replace if it was made here earlier. To an open
+        connection, the tables are added.
+        """
         # That module needs this one
         # ruff: ignore[import-outside-top-level]
-        from fiche._sqlite import write_database
+        from fiche._sqlite import add_tables, write_database
 
-        write_database(self._store.collections, self._records, Path(path), with_source)
+        if isinstance(database, (str, Path)):
+            write_database(self._store.collections, self._records, Path(database), with_source)
+        else:
+            add_tables(self._store.collections, self._records, database, with_source)
 
 
 class Settings(TypedDict, total=False):

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Generic, TypeVar
 
 import yaml
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import BaseModel, Secret, SecretBytes, SecretStr, TypeAdapter, ValidationError
 
 from fiche._files import matches, parse, read_text
 from fiche._markers import marked
@@ -126,6 +126,17 @@ class Records(list[M]):
             if getattr(record, key_field) == key:
                 return record
         raise KeyError(key)
+
+    def _hidden(self) -> list[str]:
+        """The fields with a secret value that an export replaces by asterisks."""
+        found = set()
+        for record in self:
+            for field in self._collection.model.model_fields.keys() - found:
+                shown = [s for s in _secrets(getattr(record, field)) if s]
+                # A model can have a serializer that writes the real value after all
+                if shown and any(s in str(record.model_dump(mode="json")[field]) for s in shown):
+                    found.add(field)
+        return [field for field in self._collection.model.model_fields if field in found]
 
     def export(self, path: str | Path, *, with_source: bool = False) -> None:
         """Write the records to a .json file (one list) or a .jsonl file (one per line).
@@ -482,6 +493,20 @@ def freeze(value: Any) -> Hashable:
     if isinstance(value, (set, frozenset)):
         return frozenset(map(freeze, value))
     return value if isinstance(value, Hashable) else repr(value)
+
+
+def _secrets(value: Any) -> Iterator[str]:
+    """How Pydantic shows each secret in a value, which is empty for an empty secret."""
+    if isinstance(value, (Secret, SecretStr, SecretBytes)):
+        yield str(value)
+    elif isinstance(value, BaseModel):
+        for field in type(value).model_fields:
+            yield from _secrets(getattr(value, field))
+    elif isinstance(value, dict):
+        yield from _secrets([*value.values()])
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        for item in value:
+            yield from _secrets(item)
 
 
 def _show(value: Any) -> str:
