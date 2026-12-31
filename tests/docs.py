@@ -23,6 +23,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import UTC, datetime, timedelta
+from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -58,6 +60,7 @@ def run_page(page: Path) -> str:
     settings: dict[str, Any] = yaml.safe_load(front.group(1)) if front else {}
     with _project(example=settings.get("example", True)):
         names: dict[str, Any] = {}
+        days = count(1)
         exec(PREAMBLE, names)
         if settings.get("example", True):
             exec("from cv import *", names)
@@ -75,9 +78,8 @@ def run_page(page: Path) -> str:
                     raise ValueError(f"line {line}: {title.group(1)} should be in tests/usage")
                 shutil.copyfile(ROOT / source.group(1), path)
             elif language == "console":
-                output = "".join(
-                    _run(c) for c in re.findall(r"^\$ .*(?:\\\n.*)*", code, re.MULTILINE)
-                )
+                commands = re.findall(r"^\$ .*(?:\\\n.*)*", code, re.MULTILINE)
+                output = "".join(_run(c, next(days)) for c in commands)
                 shown = re.sub(r"^(?=.)", indent, output, flags=re.MULTILINE)
                 return f"{indent}``` {language}{options}\n{shown}{indent}```"
             elif language == "pycon":
@@ -130,18 +132,28 @@ def _shell() -> str:
     return str(Path(core.stdout.strip()).parents[2] / "bin/bash.exe")
 
 
-def _run(command: str) -> str:
-    """The command and its output, as a terminal shows them."""
+def _run(command: str, day: int = 0) -> str:
+    """The command and its output, as a terminal shows them.
+
+    Each command of a page runs a day later, so that the same commits always have the same dates
+    and hashes.
+    """
     scripts = Path(sys.executable).parent
+    date = f"{datetime(2026, 3, 1, 12, tzinfo=UTC) + timedelta(days=day):%Y-%m-%dT%H:%M:%S%z}"
     done = subprocess.run(
         [_shell(), "-c", command.removeprefix("$ ")],
         env={
             **os.environ,
             **GIT,
+            "GIT_AUTHOR_DATE": date,
+            "GIT_COMMITTER_DATE": date,
             # Windows would have other line endings and another encoding
-            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_COUNT": "2",
             "GIT_CONFIG_KEY_0": "core.autocrlf",
             "GIT_CONFIG_VALUE_0": "false",
+            # A signature would give the commits other hashes
+            "GIT_CONFIG_KEY_1": "commit.gpgSign",
+            "GIT_CONFIG_VALUE_1": "false",
             "PYTHONUTF8": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
             "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",

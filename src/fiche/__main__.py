@@ -16,6 +16,7 @@ from fiche._changes import ChangesError, commit, describe, find_changes
 from fiche._collection import Collection, CollectionError, Problem, file_name
 from fiche._editor import EditorError, plan_editor_files, write_editor_files
 from fiche._fix import Change, FixError, plan, write
+from fiche._history import log
 from fiche._links import plan_delete, plan_prune, plan_rename, plan_set
 from fiche._move import MoveError, plan_convert, plan_import
 from fiche._record import Record
@@ -50,6 +51,7 @@ def make_parser() -> argparse.ArgumentParser:
         ("sqlite", "write every collection to a SQLite database"),
         ("vscode", "set up autocomplete and linting in this folder"),
         ("skill", "write instructions for AI agents that edit the data files"),
+        ("log", "show when a record was added, changed and removed"),
         ("describe", "print a commit message for the data changes"),
         ("commit", "commit the data files with that message"),
     ):
@@ -81,7 +83,7 @@ def make_parser() -> argparse.ArgumentParser:
             )
         if name in ("sort", "populate"):
             command.add_argument("names", nargs="*", help="collections (default: all)")
-        if name in ("add", "import", "convert", "set", "rename", "delete"):
+        if name in ("add", "import", "convert", "set", "rename", "delete", "log"):
             command.add_argument("name", help="collection")
         if name == "add":
             command.add_argument("values", nargs="*", metavar="field=value")
@@ -99,6 +101,8 @@ def make_parser() -> argparse.ArgumentParser:
         if name == "rename":
             command.add_argument("old")
             command.add_argument("new")
+        if name == "log":
+            command.add_argument("key")
         if name == "delete":
             command.add_argument("keys", nargs="+", metavar="key")
         if name in ("rename", "delete", "prune"):
@@ -270,6 +274,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "skill":
             for path in write_skill(store.collections, store_path, Path.cwd()):
                 print(_near(path))
+        elif args.command == "log":
+            history = log(store.collections[args.name], args.name, args.key)
+            print("\n".join(history.lines))
+            for note in history.notes:
+                print(note, file=sys.stderr)
         elif args.command == "describe":
             print(describe(find_changes(store, args.since), args.note))
         else:

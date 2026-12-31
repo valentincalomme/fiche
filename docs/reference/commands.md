@@ -162,6 +162,10 @@ See [Suggestions in VS Code](../guides/editor.md).
 
 Writes instructions for AI agents to `.agents/skills` and `.claude/skills`. See [Coding agents](../guides/agents.md).
 
+## `fiche log`
+
+`fiche log NAME KEY` shows the commits in which a record was added, changed, renamed or removed, the latest first. See [History of a record](../guides/history.md).
+
 ## `fiche describe`
 
 Prints a commit message for the changes in your data.

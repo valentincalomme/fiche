@@ -445,13 +445,9 @@ class _Entry(Generic[M]):
         """A field's value. Without a valid record, the raw one, converted if possible."""
         if self.record is not None:
             return getattr(self.record, field)
-        info = model.model_fields[field]
         value = self.raw.get(file_name(model, field)) if isinstance(self.raw, dict) else None
-        # The type is only known while this runs
-        # ty: ignore[invalid-type-form]
-        adapter: TypeAdapter[Any] = TypeAdapter(Annotated[info.annotation, info])
         try:
-            return adapter.validate_python(value)
+            return field_adapter(model, field).validate_python(value)
         except ValidationError:
             return value
 
@@ -461,6 +457,14 @@ def by_file(entries: Iterable[_Entry[M]]) -> dict[Path, list[_Entry[M]]]:
     for entry in entries:
         files.setdefault(entry.source.path, []).append(entry)
     return files
+
+
+def field_adapter(model: type[BaseModel], field: str) -> TypeAdapter[Any]:
+    """Validates the value of one field, without the rest of the record."""
+    info = model.model_fields[field]
+    # The type is only known while this runs
+    # ty: ignore[invalid-type-form]
+    return TypeAdapter(Annotated[info.annotation, info])
 
 
 def file_name(model: type[BaseModel], field: str) -> str:
