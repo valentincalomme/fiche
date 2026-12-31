@@ -12,19 +12,15 @@ The idea behind it is that a list of projects, certifications or links deserves 
 
 ## Where to start
 
-- [Quick start](quickstart.md): a model, a file and one command. All you need to begin.
-- [Tutorial](tutorial.md): a CV that grows from one file to a website. Models, checks, links, IDs, commits and pages.
-- [Designing your data](design.md): how to choose fields, IDs, links, formats and files.
-- Guides, one for each feature: [models and files](guides/collections.md), [IDs](guides/ids.md), [links](guides/links.md), [Markdown](guides/markdown.md), [tidy files](guides/tidy.md), [adding and importing](guides/add.md), [renaming and deleting](guides/rename-delete.md), [converting](guides/convert.md), [commit messages](guides/commits.md), [Python](guides/python.md), [VS Code](guides/editor.md) and [plain Pydantic models](guides/plain-models.md).
-- [Cookbook](cookbook/index.md): a website, a reading list, long texts, a spreadsheet, a changing model, SQL and tests.
-- [The demo](demo.md): a small CV website, built from data files.
-- [Commands](commands.md), [Python reference](python-reference.md), [file formats](formats.md), and [problems and solutions](problems.md).
-- [Pre-commit and CI](ci.md): the git hooks and the GitHub Action that run the checks.
-- [Coding agents](agents.md): a skill that makes an agent check its own edits.
-- [How it works, and why](how-it-works.md), and [when to use something else](compare.md).
+- **New here?** The [quick start](start/index.md) is a model, a file and one command. The [tutorial](start/tutorial.md) goes on from there, to a CV on a website.
+- **Deciding whether it fits?** [The demo](start/demo.md) shows all of it in one project, and [when to use something else](start/compare.md) names the alternatives.
+- **Something to do?** There is a guide for each feature, from [designing your data](guides/design.md) to [git hooks and CI](guides/ci.md). The [cookbook](cookbook/index.md) solves whole problems, such as a reading list or a model that changes.
+- **A message you don't understand?** See [problems and solutions](guides/problems.md).
+- **Looking something up?** The reference has every [command](reference/commands.md), everything in [Python](reference/python.md), and the [file formats](reference/formats.md).
+- **Want to help?** [Contributing](contributing/index.md) has the setup and the rules.
 
 ## Every example runs
 
 Every file in these docs is kept in `tests/usage`, and included when the site is built. The test suite follows each page from top to bottom: it puts the files in a new folder, runs the commands and compares what they print. An example that stops working fails a test. Code that needs an outside service, such as a GitHub workflow, is the exception.
 
-Most pages use the project from [the demo](demo.md).
+Most pages use the project from [the demo](start/demo.md).

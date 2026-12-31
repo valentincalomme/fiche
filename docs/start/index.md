@@ -6,11 +6,13 @@ example: false
 
 Two small pieces give you checked data: a class that describes a record, and a file. Everything else in fiche builds on them, and you can add it when you need it.
 
-``` text
-uv add git+https://github.com/valentincalomme/fiche
+You need Python 3.11 or later.
+
+``` sh
+uv add fiche
 ```
 
-fiche isn't on PyPI yet. You need Python 3.11 or later, and access to the repository.
+`pip install fiche` works too.
 
 ## Describe a record
 
@@ -69,11 +71,11 @@ build/links.json: 2 records
 
 That is all fiche asks for. The rest is there for when a question comes up:
 
-- **Can my editor help?** `fiche vscode` sets up suggestions and errors: [Suggestions in VS Code](guides/editor.md).
-- **Can one record refer to another?** Declare it, and broken links are reported: [Links between collections](guides/links.md).
-- **How do I show this on a page?** [A website from your data](cookbook/website.md).
-- **The file is a mess.** `check --fix` sorts it and keeps your comments: [Keep files tidy](guides/tidy.md).
-- **YAML was the wrong choice.** `fiche convert` changes the format: [Change format or layout](guides/convert.md).
-- **What changed last month?** `fiche commit` writes messages that say it: [Commit messages](guides/commits.md).
-- **How do I stop mistakes from getting in?** [Pre-commit and CI](ci.md).
+- **Can my editor help?** `fiche vscode` sets up suggestions and errors: [Suggestions in VS Code](../guides/editor.md).
+- **Can one record refer to another?** Declare it, and broken links are reported: [Links between collections](../guides/links.md).
+- **How do I show this on a page?** [A website from your data](../cookbook/website.md).
+- **The file is a mess.** `check --fix` sorts it and keeps your comments: [Keep files tidy](../guides/tidy.md).
+- **YAML was the wrong choice.** `fiche convert` changes the format: [Change format or layout](../guides/convert.md).
+- **What changed last month?** `fiche commit` writes messages that say it: [Commit messages](../guides/commits.md).
+- **How do I stop mistakes from getting in?** [Git hooks and CI](../guides/ci.md).
 - **All of it in one project**: [the demo](demo.md).

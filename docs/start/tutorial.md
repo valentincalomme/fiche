@@ -8,11 +8,11 @@ This tutorial starts from an empty folder. You keep your projects in a file, lin
 
 ## 1. Install
 
-`fiche` isn't on PyPI yet, so install it from its repository, which you need access to:
+Make a project, and add `fiche` to it:
 
 ``` sh
 uv init cv && cd cv
-uv add git+https://github.com/valentincalomme/fiche
+uv add fiche
 ```
 
 Run the commands below with `uv run` in front, or activate the environment first.
@@ -156,7 +156,7 @@ projects: data/projects.yaml
 skills: skipped, only JSON, YAML and TOML files get editor support
 ```
 
-VS Code now suggests field names and the three values of `status`, and underlines a value that doesn't fit. YAML needs the Red Hat extension. The CSV file was skipped, because editors don't support schemas for CSV. [Suggestions in VS Code](guides/editor.md) has the details.
+VS Code now suggests field names and the three values of `status`, and underlines a value that doesn't fit. YAML needs the Red Hat extension. The CSV file was skipped, because editors don't support schemas for CSV. [Suggestions in VS Code](../guides/editor.md) has the details.
 
 ## 9. Put it on a page
 
@@ -183,7 +183,7 @@ $ grep "<strong>" site/index.html
 <p><strong>Photo sorter</strong>, since 2024</p>
 ```
 
-The projects are in the order of the file, so the latest comes first. Another site generator can read JSON instead: see [A website from your data](cookbook/website.md).
+The projects are in the order of the file, so the latest comes first. Another site generator can read JSON instead: see [A website from your data](../cookbook/website.md).
 
 ## 10. Make it impossible to publish a mistake
 
@@ -200,10 +200,10 @@ data/projects.yaml: record 3: status: Input should be 'planned', 'active' or 'fi
 $ git checkout -q data/projects.yaml
 ```
 
-The build stops, so the old site stays online. To find the mistake even earlier, run `fiche check` before every commit and on every pull request. [Pre-commit and CI](ci.md) shows how.
+The build stops, so the old site stays online. To find the mistake even earlier, run `fiche check` before every commit and on every pull request. [Git hooks and CI](../guides/ci.md) shows how.
 
 ## Where next
 
-- [Designing your data](design.md) collects the rules of thumb behind the choices above.
-- The [cookbook](cookbook/index.md) covers situations that come up in most projects, such as a reading list, long texts, or a model that changes.
+- [Designing your data](../guides/design.md) collects the rules of thumb behind the choices above.
+- The [cookbook](../cookbook/index.md) covers situations that come up in most projects, such as a reading list, long texts, or a model that changes.
 - [The demo](demo.md) is a finished version of this site, with certifications, links and notes.

@@ -8,7 +8,7 @@ class Link(Record, name="links", files="data/links/**/*.yaml", sort="title"):
     url: HttpUrl
 ```
 
-All records of a class together are a collection. This page is about the settings. [Designing your data](../design.md) helps you choose between them.
+All records of a class together are a collection. This page is about the settings. [Designing your data](design.md) helps you choose between them.
 
 ## Class arguments
 

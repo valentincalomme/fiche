@@ -37,7 +37,7 @@ changed data/planned.csv
 ['Belgium', 'Portugal']
 ```
 
-`data[Country]` would be an error here, because two collections hold countries. For the same reason, a [link](links.md#link-by-name) needs the name: `Ref("visited")`.
+`data[Country]` would be an error here, because two collections hold countries. For the same reason, a link [needs the name](links.md#link-by-name): `Ref("visited")`.
 
 A `Collection` takes the same settings as a `Record` class. It also has `key`, `generate` and `unique`, which name fields that the model doesn't mark. If you can change the model, mark them there with [`Key` and `Unique`](ids.md), which also work in a `BaseModel`.
 

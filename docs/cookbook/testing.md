@@ -48,4 +48,4 @@ $ python -m pytest -q -p no:cacheprovider tests
 ## Pitfalls
 
 - **Testing exact data.** `assert len(projects) == 2` fails with every new project. Test rules, not the current list.
-- **Only testing.** A test tells you later than a [hook](../ci.md) and shows less than `fiche check --format github` on a pull request. Use it for what those can't see.
+- **Only testing.** A test tells you later than a [hook](../guides/ci.md) and shows less than `fiche check --format github` on a pull request. Use it for what those can't see.

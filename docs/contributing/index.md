@@ -1,0 +1,64 @@
+---
+example: false
+---
+
+# Contribute
+
+Everything on this page is for people who want to change fiche. You don't need it to use fiche.
+
+Found a bug, or missing something? [Open an issue](https://github.com/valentincalomme/fiche/issues). Do that before you build something new too, so that you don't build what doesn't fit.
+
+## Set up
+
+You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems). [mise](https://mise.jdx.dev/getting-started.html) installs both, with the versions from `.config/mise.toml`. Python comes from uv.
+
+``` bash
+mise trust && mise install   # or install uv and just yourself
+just install                 # sets up .venv and the git hooks
+just check                   # runs the linters, type checker and tests
+```
+
+## Commands
+
+`just` lists every command. CI and the git hooks run the same ones, so a green `just ci` nearly always means a green pull request.
+
+| Command | What it does |
+| --- | --- |
+| `just check` | Linters, types and tests |
+| `just ci` | What CI runs, except for other systems and Python versions |
+| `just fix` | Fixes what the linters can fix, and formats everything |
+| `just test -k links` | Some of the tests, with any options for pytest |
+| `just test-on 3.14` | The tests on another version of Python |
+| `just test-lowest` | The tests with the oldest dependencies that `pyproject.toml` allows |
+| `just sync` | Puts the real output of every command into the documentation |
+| `just serve-docs` | Shows the documentation while you work on it |
+
+Each tool has its settings in `.config`, with the reasons next to them. `pyproject.toml` is only about the package.
+
+## Write code
+
+- **When a linter complains, change the code.** If the rule is wrong about a line, name the rule in a comment above that line, with the reason in a comment above that. `just lint` refuses an exception without one.
+- **A parameter asks for no more than the function uses**: `Iterable` or `Mapping`, not `list` or `dict`. What a function returns is precise.
+- **Explain a line that someone could "improve" by mistake**, in a comment.
+
+## Write tests
+
+- The name of a test says what fiche does, so that a failure explains itself.
+- Every line and branch is covered. If a test can't reach a line, remove the line.
+- A bug gets a test that fails because of it, before the fix.
+
+## Write documentation
+
+The test suite follows each page from top to bottom, in a new folder with a copy of `example/`. A page with `example: false` in its front matter starts with an empty folder.
+
+| Block | What happens |
+| --- | --- |
+| `python title="cv.py"` | The file is written. This works for any language. Keep its text in `tests/usage`, and include it. |
+| `console` | The lines that start with `$` run, and the output has to match |
+| `pycon` | A Python session, also compared |
+| `python` | The code has to run without errors |
+| Anything else, such as `bash`, `yaml` or `text` | Only shown |
+
+Write the `$` lines, and `just sync` fills in the output. Read the difference before you commit it: the command records what happens, and not what should happen.
+
+Tests also check that every command, option and public name is documented, that links between pages work, that each file in `tests/usage` is shown, and that each page is in the navigation.

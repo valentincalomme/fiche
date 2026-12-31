@@ -1,17 +1,17 @@
 # Designing your data
 
-A collection is all records of one class. The class decides what they look like and where they live. These are the rules of thumb behind the tutorial and the cookbook. No choice is final: fiche can [rename](guides/rename-delete.md), [convert](guides/convert.md) and [check](guides/tidy.md) later.
+A collection is all records of one class. The class decides what they look like and where they live. These are the rules of thumb behind the tutorial and the cookbook. No choice is final: fiche can [rename](rename-delete.md), [convert](convert.md) and [check](tidy.md) later.
 
 ## Collections
 
 - **One collection per kind of thing.** Projects, certifications and links are three collections. If half of the fields only apply to some of the records, you have two kinds.
 - **Plural, lowercase names:** `projects`, `links`. You type them in commands, and they become file names and table names.
-- **A thing that other records mention deserves a collection.** A skill that is only a word can stay a list of text. Once you want to spell it the same way everywhere, or give it a name and a page, make it a collection and [link](guides/links.md) to it.
+- **A thing that other records mention deserves a collection.** A skill that is only a word can stay a list of text. Once you want to spell it the same way everywhere, or give it a name and a page, make it a collection and [link to it](links.md).
 
 ## Fields
 
 - **Forbid unknown fields** with `extra="forbid"`. Otherwise a typo is ignored, and the field you meant keeps its default.
-- **Use the narrowest type.** `date` over `str`, `HttpUrl` over `str`, and `Literal["planned", "active"]` over free text. Each one is a check, a suggestion in your editor and a question that the [wizard](guides/add.md) can ask better.
+- **Use the narrowest type.** `date` over `str`, `HttpUrl` over `str`, and `Literal["planned", "active"]` over free text. Each one is a check, a suggestion in your editor and a question that the [wizard](add.md) can ask better.
 - **Require what you always know.** A field with a default is a field that people forget.
 - **Leave out what can be calculated.** Store the start date and not the number of years. A property on the model can work it out.
 - **Describe a field that needs explaining.** `Field(description=...)` shows up in the editor and in the wizard.
@@ -27,7 +27,7 @@ A collection is all records of one class. The class decides what they look like 
 - **Readable IDs over random ones.** You read and type them in links. `skills: [python]` says more than a UUID.
 - **An ID is a promise.** Pages and records refer to it, so don't change it because the name changed.
 
-[IDs and duplicates](guides/ids.md) has all the settings.
+[IDs and duplicates](ids.md) has all the settings.
 
 ## Files
 
@@ -37,7 +37,7 @@ A collection is all records of one class. The class decides what they look like 
 | Several files | A long list with a natural division, such as links by subject. The division is only for you: fiche doesn't store it. |
 | One file per record | Long texts, or records that several people edit at once |
 
-- **Start with one file.** Splitting it later is [one command](guides/convert.md).
+- **Start with one file.** Splitting it later is [one command](convert.md).
 - **Don't let a folder carry meaning.** If the subject matters, make it a field. Moving a file then never changes the data.
 
 ## Formats
@@ -50,7 +50,7 @@ A collection is all records of one class. The class decides what they look like 
 | Markdown | Records that are mostly text | One record per file |
 | JSON, JSON Lines | Data that a program writes | No comments |
 
-Each collection can have its own. [File formats](formats.md) has the exact rules.
+Each collection can have its own. [File formats](../reference/formats.md) has the exact rules.
 
 ## Links
 
@@ -60,4 +60,4 @@ Each collection can have its own. [File formats](formats.md) has the exact rules
 
 ## Changing the model
 
-Adding an optional field or a new allowed value is safe. Anything stricter can make old records invalid, and `fiche check` then lists which. The recipe [A model that changes](cookbook/changing-model.md) shows how to go about it.
+Adding an optional field or a new allowed value is safe. Anything stricter can make old records invalid, and `fiche check` then lists which. The recipe [A model that changes](../cookbook/changing-model.md) shows how to go about it.
