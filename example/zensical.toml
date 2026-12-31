@@ -2,9 +2,9 @@
 site_name = "My CV"
 docs_dir = "pages"
 nav = [
-  { "Projects" = "index.md" },
-  { "Certifications" = "certifications.md" },
-  { "Useful links" = "links.md" },
+    { "Projects" = "index.md" },
+    { "Certifications" = "certifications.md" },
+    { "Useful links" = "links.md" },
 ]
 
 [project.markdown_extensions]

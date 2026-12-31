@@ -1,48 +1,83 @@
+[build-system]
+requires = ["uv_build >= 0.14.0, < 0.15"]
+build-backend = "uv_build"
+
 [project]
 name = "fiche"
-version = "0.0.1"
-description = "Typed, validated collections of data files, defined by a Pydantic model and a glob."
+description = "Structured data in plain files, checked against your Pydantic models."
+authors = [{ name = "Valentin Calomme", email = "mail@valentincalomme.com" }]
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+version = "0.0.1"
+
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2", "pyyaml>=6"]
+dependencies = ["pydantic >= 2.11", "pyyaml>=6"]
+keywords = ["csv", "data", "git", "json", "markdown", "pydantic", "toml", "validation", "yaml"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Documentation = "https://valentincalomme.github.io/fiche/"
+Repository = "https://github.com/valentincalomme/fiche"
+Changelog = "https://github.com/valentincalomme/fiche/blob/main/CHANGELOG.md"
+Issues = "https://github.com/valentincalomme/fiche/issues"
 
 [project.scripts]
 fiche = "fiche.__main__:main"
 
-[tool.fiche]
-store = "example/cv.py"
-
 [dependency-groups]
-dev = ["pytest", "ruff", "ty", "types-pyyaml"]
+dev = [
+    { include-group = "docs" },
+    { include-group = "lint" },
+    { include-group = "test" },
+]
 docs = [
-    "zensical>=0.1.8",
+    "lychee-bin >= 0.24.2", # Finds dead links
+    "zensical >= 0.1.8",
+]
+lint = [
+    "actionlint-py >= 1.7.12.25", # Checks the workflows of GitHub
+    "ast-grep-cli >= 0.51.4", # Checks what Ruff has no rule for, see .config/ast-grep.yml
+    "commitizen >= 4.21.3",
+    "deptry >= 0.25.1", # Finds imports in the package that users don't have
+    "ruff >= 0.17.0",
+    "rumdl >= 0.4.5", # Checks and formats Markdown
+    "ryl >= 0.31.0", # Checks and formats YAML
+    "shellcheck-py >= 0.12.0.1", # Actionlint uses it for the scripts in workflows
+    "tombi >= 1.12.11", # Checks and formats TOML
+    "ty >= 1.5.0",
+    "types-pyyaml",
+    "zizmor >= 1.34.0", # Finds security problems in workflows
+]
+# Not part of dev, because only `just build` and `just release` need it.
+release = [
+    "bump-my-version >= 1.9.1",
+    "twine >= 7.0.0",
+]
+# Only this group is needed on every Python version, so keep it small.
+test = [
+    "prek >= 0.6.2",
+    "pytest >= 9.2.0", # Earlier versions want text in .config/pytest.toml where this one wants a number
+    "pytest-cov >= 7.0.0",
+    "pytest-xdist >= 3.6.1",
+    "towncrier >= 25.8.0",
+    "zensical >= 0.1.8", # The examples in the documentation build a website
 ]
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+[tool.uv.build-backend]
+source-include = ["CHANGELOG.md"]
 
-[tool.ruff]
-line-length = 100
-extend-exclude = ["*.md"]  # it would change the include lines in the docs
-
-[tool.ruff.lint]
-select = ["ANN", "B", "E", "F", "I", "UP"]
-ignore = ["ANN401"]  # values from data files can be anything until Pydantic has checked them
-
-[tool.ruff.lint.per-file-ignores]
-"tests/usage/**" = ["ANN"]  # short examples that the docs show
-
-[tool.ty.src]
-include = ["src", "tests", "example"]
-exclude = ["tests/usage"]
-
-[tool.ty.environment]
-root = ["src", "tests", "example"]  # else `import docs` finds the folder docs/
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-norecursedirs = ["usage"]  # files that the docs show, run by test_docs.py
-
-[tool.uv]
-default-groups = ["dev", "docs"]
+# The checks of this repository run on the data of the example
+[tool.fiche]
+store = "example/cv.py"

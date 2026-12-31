@@ -1,0 +1,6 @@
+# Added to the settings for all code
+extend = "../.config/ruff.toml"
+
+[lint.per-file-ignores]
+"fiche/__main__.py" = ["print"] # The command line
+"fiche/_wizard.py" = ["print"] # Asks questions in the terminal

@@ -1,0 +1,18 @@
+# Added to the settings for all code. The documentation shows these files, so they are short.
+extend = "../.config/ruff.toml"
+
+[lint]
+ignore = [
+    # Not a package
+    "implicit-namespace-package",
+    "undocumented-public-class",
+    "undocumented-public-function",
+    "undocumented-public-function",
+    "undocumented-public-module",
+
+    # Pydantic copies the default for each record
+    "mutable-class-default",
+
+    # It shows what it found
+    "print",
+]

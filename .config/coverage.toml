@@ -1,0 +1,12 @@
+# How `just test` measures which code the tests run.
+[run]
+branch = true
+source_pkgs = ["fiche"]
+# Many tests run the command line in a process of its own
+patch = ["subprocess"]
+parallel = true
+
+[report]
+fail_under = 100
+show_missing = true
+skip_covered = true

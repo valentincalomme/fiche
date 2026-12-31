@@ -1,0 +1,7 @@
+# Settings of the type checker. The justfile starts it with these.
+[src]
+include = ["src", "tests", "example"]
+exclude = ["tests/usage"] # Short examples, which import files that a test puts next to them
+
+[environment]
+root = ["src", "tests", "example"] # Otherwise `import docs` finds the folder docs/

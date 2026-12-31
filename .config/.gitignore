@@ -1,0 +1,5 @@
+# Settings of the tools that we develop with, in a file for each tool. mise, rumdl and Tombi
+# look here by themselves, and the justfile has the paths for the others.
+!/*.lock
+!/*.toml
+!/ast-grep.yml

@@ -1,4 +1,47 @@
-.venv/
-__pycache__/
-.*_cache/
-site/
+# Everything is ignored, and the lines below list what we do want to track. This way, no file
+# is added by accident. A new file or folder that git doesn't see needs a line here, or in the
+# .gitignore of its folder, which also says what belongs there.
+
+# Ignore everything
+*
+
+# Except for the .gitignore files of the folders listed below
+!.gitignore
+
+# Root folder files
+!/.gitattributes
+!/.pre-commit-config.yaml
+!/.pre-commit-hooks.yaml
+!/action.yml
+!/CHANGELOG.md
+!/CONTRIBUTING.md
+!/LICENSE
+!/justfile
+!/pyproject.toml
+!/README.md
+!/uv.lock
+!/zensical.toml
+
+# Folders. Git doesn't look inside any other folder, such as .venv, dist or site.
+!/.config/
+!/.github/
+!/changes/
+!/docs/
+!/example/
+!/src/
+!/tests/
+
+# The package. It has no .gitignore of its own, because that would end up in the wheel.
+!/src/**/
+!/src/**/*.py
+!/src/**/py.typed
+
+# Changes for the next release
+!/changes/*.md
+
+# Settings of Ruff for a folder
+!.ruff.toml
+
+# Documentation
+!/docs/**/
+!/docs/**/*.md
