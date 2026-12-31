@@ -79,4 +79,4 @@ To find records in the other direction, use a condition:
 ['Recipe site', 'Photo sorter']
 ```
 
-What happens to a link when its target goes away is up to `on_delete`. See [Rename and delete](rename-delete.md).
+What happens to a link when its target goes away is up to `on_delete`. See [Change and delete](rename-delete.md).

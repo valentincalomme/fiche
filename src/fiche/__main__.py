@@ -16,7 +16,7 @@ from fiche._changes import ChangesError, commit, describe, find_changes
 from fiche._collection import Collection, CollectionError, Problem, file_name
 from fiche._editor import EditorError, plan_editor_files, write_editor_files
 from fiche._fix import Change, FixError, plan, write
-from fiche._links import plan_delete, plan_prune, plan_rename
+from fiche._links import plan_delete, plan_prune, plan_rename, plan_set
 from fiche._move import MoveError, plan_convert, plan_import
 from fiche._record import Record
 from fiche._skill import SkillError, write_skill
@@ -40,6 +40,7 @@ def make_parser() -> argparse.ArgumentParser:
         ("add", "add a record, asking for its fields"),
         ("import", "add the records of another file"),
         ("convert", "change the format or layout of a collection's files"),
+        ("set", "change fields of a record"),
         ("rename", "change a record's key, and every link to it"),
         ("delete", "remove records, and what depends on them"),
         ("prune", "clean up after records that were removed by hand"),
@@ -78,12 +79,20 @@ def make_parser() -> argparse.ArgumentParser:
             )
         if name in ("sort", "populate"):
             command.add_argument("names", nargs="*", help="collections (default: all)")
-        if name in ("add", "import", "convert", "rename", "delete"):
+        if name in ("add", "import", "convert", "set", "rename", "delete"):
             command.add_argument("name", help="collection")
         if name == "add":
             command.add_argument("values", nargs="*", metavar="field=value")
             command.add_argument(
                 "--no-input", action="store_true", help="never ask, fail if a field is missing"
+            )
+        if name == "set":
+            command.add_argument("key")
+            command.add_argument(
+                "values",
+                nargs="+",
+                metavar="field=value",
+                help="without a value, the field is removed",
             )
         if name == "rename":
             command.add_argument("old")
@@ -128,6 +137,7 @@ def make_parser() -> argparse.ArgumentParser:
             "add",
             "import",
             "convert",
+            "set",
             "rename",
             "delete",
             "prune",
@@ -164,6 +174,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     more = {
         "check": "files",
         "add": "values",
+        "set": "values",
         "sort": "names",
         "populate": "names",
         "delete": "keys",
@@ -192,6 +203,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             _import(store, args)
         elif args.command == "convert":
             _convert(store, store_path, args)
+        elif args.command == "set":
+            _set(store, args)
         elif args.command == "rename":
             return _rename(store, args)
         elif args.command in ("delete", "prune"):
@@ -291,6 +304,22 @@ def _add(store: Store, args: argparse.Namespace) -> int:
     write(addition.changes)
     print(f"added {record[file_name(collection.model, collection.key)]} to {_near(path)}")
     return 0
+
+
+def _set(store: Store, args: argparse.Namespace) -> None:
+    removed = [
+        name
+        for name, equals, value in (v.partition("=") for v in args.values)
+        if equals and not value
+    ]
+    given = [v for v in args.values if v.removesuffix("=") not in removed]
+    values = read_fields(store, args.name, given)
+    setting = plan_set(store, args.name, args.key, values, removed)
+    if not setting.changes:
+        print("nothing to change")
+    _apply(setting.changes, args.dry_run)
+    for problem in setting.unused:
+        print(f"after this, {problem}")
 
 
 def _rename(store: Store, args: argparse.Namespace) -> int:

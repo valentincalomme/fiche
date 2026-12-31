@@ -86,6 +86,15 @@ def test_rename_moves_a_file_named_after_the_record(store: Store, tmp_path: Path
         plan_rename(store, "people", "rob", "../rob")
 
 
+def test_rename_and_delete_a_markdown_record(tmp_path: Path) -> None:
+    (tmp_path / "ann.md").write_text("---\nid: ann\n---\n")
+    (tmp_path / "bob.md").write_text("---\nid: bob\n---\n")
+    notes = Store(people=Collection(Person, "*.md", root=tmp_path, key="id"))
+    write(plan_rename(notes, "people", "ann", "eve").changes)
+    write(plan_delete(notes, "people", ["bob"]).changes)
+    assert [p.name for p in tmp_path.iterdir()] == ["eve.md"]
+
+
 def test_rename_refusals(store: Store) -> None:
     for new, message in (("new", "already has"), ("old", "already called")):
         with pytest.raises(MoveError, match=message):
