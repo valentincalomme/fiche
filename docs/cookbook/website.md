@@ -6,9 +6,9 @@ The same list should appear on a page and stay usable elsewhere, and a mistake i
 
 ``` console
 $ fiche export build/data
+build/data/skills.json: 2 records
 build/data/projects.json: 2 records
 build/data/certifications.json: 2 records
-build/data/skills.json: 2 records
 build/data/links.json: 3 records
 build/data/notes.json: 1 record
 $ head -n 8 build/data/projects.json

@@ -10,7 +10,7 @@ A collection is all records of one class. The class decides what they look like 
 
 ## Fields
 
-- **Forbid unknown fields** with `extra="forbid"`. Otherwise a typo is ignored, and the field you meant keeps its default.
+- **Keep unknown fields an error,** as they are in a `Record`. Otherwise a typo is ignored, and the field you meant keeps its default.
 - **Use the narrowest type.** `date` over `str`, `HttpUrl` over `str`, and `Literal["planned", "active"]` over free text. Each one is a check, a suggestion in your editor and a question that the [wizard](add.md) can ask better.
 - **Require what you always know.** A field with a default is a field that people forget.
 - **Leave out what can be calculated.** Store the start date and not the number of years. A property on the model can work it out.

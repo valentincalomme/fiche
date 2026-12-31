@@ -187,3 +187,30 @@ def test_links_in_a_model_that_contains_itself(tmp_path: Path) -> None:
         parts=Collection(Part, "parts.yaml", root=tmp_path),
     )
     assert messages(store) == ["parts.yaml, record 1, parts.1.skill: 'b' is not in skills"]
+
+
+def test_ref_takes_a_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    class Person(BaseModel):
+        id: str
+
+    class Task(BaseModel):
+        who: Annotated[list[str], Ref(Person)]
+
+    (tmp_path / "people.yaml").write_text("- id: ann\n")
+    (tmp_path / "tasks.yaml").write_text("- who: [ann, bob]\n")
+    tasks = Collection(Task, "tasks.yaml")
+    store = Store(people=Collection(Person, "people.yaml", key="id"), tasks=tasks)
+    with pytest.raises(CollectionError, match=r"who.1: 'bob' is not in people"):
+        store.load()
+    with pytest.raises(TypeError, match="tasks refers to Person, but no collection in this store"):
+        Store(tasks=tasks)
+    with pytest.raises(TypeError, match="tasks refers to 'people', which has no key"):
+        Store(people=Collection(Person, "people.yaml"), tasks=tasks)
+
+
+def test_ref_needs_a_model_or_a_name() -> None:
+    wrong: Any = 3
+    with pytest.raises(TypeError, match="takes a model or the name"):
+        Ref(wrong)

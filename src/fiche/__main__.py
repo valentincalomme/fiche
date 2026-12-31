@@ -9,7 +9,7 @@ import tomllib
 import traceback
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeGuard
+from typing import TYPE_CHECKING
 
 from fiche import __version__
 from fiche._changes import ChangesError, commit, describe, find_changes
@@ -18,14 +18,14 @@ from fiche._editor import EditorError, write_editor_files
 from fiche._fix import Change, FixError, plan, write
 from fiche._links import plan_delete, plan_prune, plan_rename
 from fiche._move import MoveError, plan_convert, plan_import
-from fiche._record import Record, settings_of
+from fiche._record import Record
 from fiche._skill import SkillError, write_skill
 from fiche._sqlite import SqliteError
 from fiche._store import Store
 from fiche._wizard import add, read_fields, show
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -53,9 +53,9 @@ def make_parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name, help=text)
         command.add_argument(
             "--store",
-            type=Path,
-            help="Python file that defines the collections "
-            "(default: store in [tool.fiche] of ./pyproject.toml)",
+            metavar="FILE[:NAME]",
+            help="Python file that defines the collections, and which store to use if it has "
+            "several, such as data.py:dev (default: store in [tool.fiche] of ./pyproject.toml)",
         )
         if name == "check":
             command.add_argument(
@@ -157,10 +157,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         getattr(args, more[args.command]).extend(rest)
 
     try:
-        store_path = args.store or _configured_store()
-        store = _load_store(store_path)
+        store_path, chosen_store = _split(args.store or _configured_store())
+        stores = _load_stores(store_path, chosen_store)
     except (OSError, TypeError, ValueError) as error:
         parser.error(str(error))
+    # check and vscode are about all data, so that a hook can't miss any. The others change or
+    # copy one store, and guessing between prod and dev could change the wrong one.
+    if len(stores) > 1 and args.command not in ("check", "vscode"):
+        parser.error(_which(store_path, stores))
+    store = next(iter(stores.values()))
     if "name" in args and args.name not in store.collections:
         parser.error(f"no collection called {args.name}, only {', '.join(store.collections)}")
     try:
@@ -184,8 +189,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.dry_run and not args.fix:
                 parser.error("--dry-run goes with --fix")
             if args.fix:
-                _apply(plan(store.collections, {"keys", "sort", "defaults"}), args.dry_run)
-            problems = store.check()
+                for each in stores.values():
+                    _apply(plan(each.collections, {"keys", "sort", "defaults"}), args.dry_run)
+            problems = [p for each in stores.values() for p in each.check()]
             for problem in problems:
                 print(_github(problem) if args.format == "github" else _short(problem))
             return 1 if problems else 0
@@ -201,7 +207,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             tables = ", ".join(f"{n} ({len(r)})" for n, r in data.items())
             print(f"{args.database.as_posix()}: {tables}")
         elif args.command == "vscode":
-            print("\n".join(write_editor_files(store.collections, Path.cwd())))
+            collections = {
+                f"{which}.{name}" if len(stores) > 1 else name: collection
+                for which, each in stores.items()
+                for name, collection in each.collections.items()
+            }
+            print("\n".join(write_editor_files(collections, Path.cwd())))
         elif args.command == "skill":
             for path in write_skill(store.collections, store_path, Path.cwd()):
                 print(_near(path))
@@ -327,11 +338,8 @@ def _convert(store: Store, store_path: Path, args: argparse.Namespace) -> None:
     _apply(conversion.changes, args.dry_run)
     print(f"{_count(conversion.records)} {'to convert' if args.dry_run else 'converted'}")
     if conversion.new_pattern is not None:
-        collection = store.collections[args.name]
-        what = f'the pattern of {args.name} to "{conversion.new_pattern}"'
-        if collection.pattern_from_model:
-            what = f'files="{conversion.new_pattern}" on {collection.model.__name__}'
-        print(f"now set {what} in {store_path.as_posix()}")
+        pattern = f'the pattern of {args.name} to "{conversion.new_pattern}"'
+        print(f"now set {pattern} in {store_path.as_posix()}")
 
 
 def _count(records: int) -> str:
@@ -381,7 +389,7 @@ def _apply(changes: Sequence[Change], dry_run: bool) -> None:
         write(changes)
 
 
-def _configured_store() -> Path:
+def _configured_store() -> str:
     config = Path("pyproject.toml")
     settings = tomllib.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
     path = settings.get("tool", {}).get("fiche", {}).get("store")
@@ -391,11 +399,27 @@ def _configured_store() -> Path:
         raise ValueError(
             'pass --store FILE.py, or add this to pyproject.toml:\n[tool.fiche]\nstore = "FILE.py"'
         )
-    return Path(path)
+    return path
 
 
-def _load_store(path: Path) -> Store:
-    """Run a Python file and return its Store, or one made of its collections and Record classes."""
+def _split(store: str) -> tuple[Path, str | None]:
+    """The file, and the name of a store in it: "data.py:dev" is dev in data.py."""
+    file, colon, name = store.rpartition(":")
+    # The colon in C:\data.py is part of the path
+    return (Path(file), name) if colon and name.isidentifier() else (Path(store), None)
+
+
+def _which(path: Path, stores: Iterable[str]) -> str:
+    names = list(stores)
+    file = path.as_posix()
+    return f"{file} has {' and '.join(names)}, choose one with --store {file}:{names[0]}"
+
+
+def _load_stores(path: Path, chosen: str | None) -> dict[str, Store]:
+    """Run a Python file and return its stores by name, or only the chosen one.
+
+    Without any, there is one made of the file's collections.
+    """
     spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None or not path.is_file():
         raise ValueError(f"{path.as_posix()} is not a Python file")
@@ -409,28 +433,40 @@ def _load_store(path: Path) -> Store:
         raise ValueError(_load_error(path, error)) from error
 
     loose = {k: v for k, v in vars(module).items() if isinstance(v, Collection)}
-    models = {k: v for k, v in vars(module).items() if _has_files(v)}
-    stores = [v for v in vars(module).values() if isinstance(v, Store)]
-    if len(stores) > 1:
-        raise ValueError(f"{path.as_posix()} defines more than one Store")
+    stores = {k: v for k, v in vars(module).items() if isinstance(v, Store)}
+    if chosen is not None and chosen not in stores:
+        raise ValueError(f"{path.as_posix()} has no Store called {chosen}")
     if not stores:
-        if not loose and not models:
-            raise ValueError(f"{path.as_posix()} defines no Store, Collection or Record with files")
-        return Store(*models.values(), **{k.lower(): v for k, v in loose.items()})
-    (store,) = stores
-    included = {id(c) for c in store.collections.values()}
+        if not loose:
+            raise ValueError(f"{path.as_posix()} defines no Store or Collection")
+        return {"store": Store(**{k.lower(): v for k, v in loose.items()})}
+    every = [c for store in stores.values() for c in store.collections.values()]
     for name, collection in loose.items():
-        if id(collection) not in included:
+        if not any(collection is c for c in every):
             raise ValueError(
                 f"{path.as_posix()}: {name} is not in the Store, so it would not be checked"
             )
-    covered = {c.model for c in store.collections.values()}
-    for name, model in models.items():
-        if model not in covered and model.__module__ == module.__name__:
+    models = [c.model for c in every]
+    for name, value in vars(module).items():
+        # A class that others extend is a base, and one from elsewhere can be there for its type
+        if (
+            isinstance(value, type)
+            and issubclass(value, Record)
+            and value.__module__ == module.__name__
+            and not any(issubclass(model, value) for model in models)
+        ):
             raise ValueError(
-                f"{path.as_posix()}: {name} is not in the Store, so it would not be checked"
+                f"{path.as_posix()}: {name} is not in a Store, so it would not be checked. "
+                "Register it, or extend BaseModel if it's only a part of a record."
             )
-    return store
+    if chosen is not None:
+        return {chosen: stores[chosen]}
+    # A store with two names is still one store
+    return {k: v for k, v in stores.items() if k == _first_name(stores, v)}
+
+
+def _first_name(stores: Mapping[str, Store], store: Store) -> str:
+    return next(name for name, other in stores.items() if other is store)
 
 
 def _load_error(path: Path, error: Exception) -> str:
@@ -453,10 +489,6 @@ def _load_error(path: Path, error: Exception) -> str:
             "With uv, use `uv run fiche`, and not `uvx fiche`."
         )
     return f"{_near(file)}{f', line {line}' if line else ''}: {text}"
-
-
-def _has_files(value: object) -> TypeGuard[type[Record]]:
-    return isinstance(value, type) and issubclass(value, Record) and "files" in settings_of(value)
 
 
 if __name__ == "__main__":

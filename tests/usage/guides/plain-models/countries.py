@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from fiche import Collection, Store
+from fiche import Store
 
 
 class Country(BaseModel):
@@ -8,7 +8,6 @@ class Country(BaseModel):
     name: str
 
 
-store = Store(
-    visited=Collection(Country, "data/visited.csv", key="code"),
-    planned=Collection(Country, "data/planned.csv", key="code", sort="name"),
-)
+store = Store("data")
+store.add(Country, "visited.csv", key="code")
+store.add(Country, "planned.csv", key="code", sort="name")

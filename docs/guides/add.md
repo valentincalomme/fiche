@@ -63,10 +63,14 @@ index dd3cf95..251d146 100644
 If a collection has one file, new records go there. Otherwise, say where with `--file`, or choose a place for all new records:
 
 ``` python
-class Link(Record, files="links/**/*.yaml", new_records="links/inbox.yaml"): ...
+@store.collection("links/**/*.yaml", new_records="links/inbox.yaml")
+class Link(Record):
+    title: str
 
 
-class Project(Record, files="projects/*.yaml", new_records="projects/{id}.yaml"): ...
+@store.collection("projects/*.yaml", new_records="projects/{id}.yaml")
+class Project(Record):
+    id: Annotated[str, Key()]
 ```
 
 The second form gives each record a file of its own, named after its ID. You can use any field in the name.
@@ -96,7 +100,7 @@ changed data/links/python.yaml
 
 - `--at bookmarks` reads the records under a top-level entry of a JSON, YAML or TOML file.
 - An import is all or nothing. One invalid record stops it.
-- If the model ignores unknown fields, the import leaves them out and tells you which. With `extra="forbid"`, they're an error until you map them.
+- A field that the class doesn't have is an error until you map it. If the class has `extra="ignore"`, the import leaves such fields out and tells you which.
 - Records that you already have can be skipped, but not updated.
 
 !!! warning "Importing the same file twice"

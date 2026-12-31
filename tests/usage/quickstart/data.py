@@ -4,11 +4,11 @@ from pydantic import HttpUrl
 
 from fiche import Record, Store, Unique
 
+store = Store()
 
-class Link(Record, name="links", files="links.yaml", extra="forbid"):
+
+@store.collection("links.yaml")
+class Link(Record):
     title: str
     url: Annotated[HttpUrl, Unique()]
     tags: list[str] = []
-
-
-store = Store(Link)

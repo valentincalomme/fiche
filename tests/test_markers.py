@@ -123,3 +123,15 @@ def test_a_named_type_can_hold_a_marker() -> None:
     # ty: ignore[invalid-type-alias-type]
     name: Any = TypeAliasType("Id", Annotated[str, Key()])
     assert Collection(create_model("M", id=(name, ...)), "*").key == "id"
+
+
+def test_a_type_that_is_not_defined_yet() -> None:
+    class Early(BaseModel):
+        # That it doesn't exist is the point
+        # ty: ignore[unresolved-reference]
+        # For Ruff too
+        # ruff: ignore[undefined-name]
+        later: "Later"
+
+    with pytest.raises(TypeError, match="Early uses Later, which isn't defined yet"):
+        Collection(Early, "*")

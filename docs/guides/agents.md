@@ -27,9 +27,9 @@ They are defined in `cv.py`.
 
 | Collection | Files | Model | Rules |
 | --- | --- | --- | --- |
+| skills | `data/skills.yaml` | `Skill` in `cv.py` | `id` is the ID; another record must refer to each one |
 | projects | `data/projects/**/*.yaml` | `Project` in `cv.py` | `id` is the ID, generated if left out |
 | certifications | `data/certifications.csv` | `Certification` in `cv.py` | `id` is the ID |
-| skills | `data/skills.yaml` | `Skill` in `cv.py` | `id` is the ID; another record must refer to each one |
 | links | `data/links/**/*.yaml` | `Link` in `cv.py` | no repeated `url` |
 | notes | `data/notes/*.md` | `Note` in `cv.py` | the text below the front matter is `content` |
 ```

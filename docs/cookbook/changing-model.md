@@ -61,7 +61,7 @@ $ perl -pi -e 's/^( *)category:/$1topic:/' data/links/*.yaml
 $ fiche check --store links.py
 ```
 
-`extra="forbid"` does the work here. It reports each record that still has the old name.
+A `Record` doesn't accept unknown fields, so each record that still has the old name is reported.
 
 ``` console
 $ git commit -qam "Rename category to topic"

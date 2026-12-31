@@ -21,7 +21,8 @@ nav = [
             { "IDs and duplicates" = "guides/ids.md" },
             { "Links between collections" = "guides/links.md" },
             { "Markdown files" = "guides/markdown.md" },
-            { "Plain Pydantic models" = "guides/plain-models.md" },
+            { "Models from elsewhere" = "guides/plain-models.md" },
+            { "Prod and dev data" = "guides/stores.md" },
         ] },
         { "Change your data" = [
             { "Add and import" = "guides/add.md" },

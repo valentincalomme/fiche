@@ -27,13 +27,21 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ## How data is described
 
-### `Record` is the main way
+### A decorator connects a model to its files
 
-*Decided.* A class says what a record looks like and where its files are. A plain Pydantic model with a `Collection` works too, for models that you can't change. The price is two ways to say the same thing, so the documentation uses `Record` everywhere but on [one page](../guides/plain-models.md).
+*Decided.* A model knows nothing about files. `@store.collection` registers it, as in FastAPI. In an earlier trial version, class arguments of `Record` said where the files were. Two ways to say the same thing would have been harder to learn, so those are gone. The price is that a module with models has to be imported before its collections exist.
 
-### You list the classes in a `Store`
+### Models extend `Record`
 
-*Working choice.* fiche could find every `Record` by itself, but then an import would decide what gets checked. A class with files that isn't in the store is an error, so that nobody forgets one.
+*Decided.* It says that the class is about records in files. Unlike Pydantic's `BaseModel`, it rejects unknown fields, because in a file they are usually typos. It also lets fiche report a class that you forgot to register, which is a working choice. A store still takes any `BaseModel`, for models from elsewhere.
+
+### The folder belongs to the store
+
+*Decided.* The same models can then read prod or dev data: `store.at("data/dev")`. A store for each, with a decorator for each, was rejected, because the two could drift apart.
+
+### With several stores, only checks cover all
+
+*Working choice.* `check` and `vscode` use every store in the file, so that nothing goes unchecked. Commands that change or copy data ask which one you mean, because a wrong guess could change prod.
 
 ## How files are changed
 

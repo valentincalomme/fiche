@@ -6,7 +6,7 @@ How many projects use each skill? Which skills appear only in finished projects?
 
 ``` console
 $ fiche sqlite build/cv.db
-build/cv.db: projects (2), certifications (2), skills (2), links (3), notes (1)
+build/cv.db: skills (2), projects (2), certifications (2), links (3), notes (1)
 ```
 
 Every collection becomes a table of a new [SQLite](https://sqlite.org) database. It only goes one way: the files stay the source, and the database is rebuilt each time. Changes made in it are lost, so keep it out of Git.

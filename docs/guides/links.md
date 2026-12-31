@@ -3,12 +3,11 @@
 Mark a field with `Ref` to say that it holds the key of a record of another class:
 
 ``` python
-class Task(Record, name="tasks", files="data/tasks.yaml"):
+@store.collection("tasks.yaml")
+class Task(Record):
     title: str
     project: Annotated[str, Ref(Project)]
 
-
-store = Store(Project, Skill, Task)
 ```
 
 The other class needs a [`Key`](ids.md), and has to be in the same `Store`.
@@ -25,11 +24,11 @@ Links also work inside nested models, in the values of a dictionary, and from a 
 
 ## Link by name
 
-`Ref("projects")` does the same with the `name` of the class. You need it when the class can't be used:
+`Ref("projects")` does the same with the `name` of the collection. You need it when the class can't be used:
 
 - A record refers to others of its own kind, because the class doesn't exist yet while Python reads it.
 - Two models refer to each other, so one of them isn't defined yet.
-- [Several collections](plain-models.md) share the model. `Ref(Project)` is then an error, because it doesn't say which one.
+- [Several collections](plain-models.md#share-a-model) share the model. `Ref(Project)` is then an error, because it doesn't say which one.
 
 ## Broken links
 
@@ -48,7 +47,8 @@ The first problem is the broken link. The second appears because nothing uses th
 ## Records that must be used
 
 ``` python
-class Skill(Record, name="skills", files="data/skills.yaml", must_be_referenced=True):
+@store.collection("skills.yaml", must_be_referenced=True)
+class Skill(Record):
     id: Annotated[str, Key()]
     name: str
 ```

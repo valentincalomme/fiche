@@ -10,7 +10,7 @@ Exports and the SQLite database only go one way. They can be deleted and made ag
 
 The same class checks the files, sets up your editor, asks the questions in the wizard and gives Python its types. A rule is written once, in Python, and not in a separate schema language.
 
-You name each class in a `Store`. fiche doesn't keep a hidden list of every class that Python happened to read, so you can see what is checked.
+You register each class on a `Store` of your own. fiche doesn't look for classes by itself, so the line above a class shows that it's checked.
 
 ## Written values are yours
 

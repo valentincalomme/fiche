@@ -5,7 +5,7 @@ from typing import Annotated, Any
 import pytest
 from pydantic import BaseModel, BeforeValidator
 
-from fiche import Collection, Key, Record, Ref, Store
+from fiche import Collection, Key, Ref, Store
 from fiche.__main__ import main
 from fiche._files import dump, edit, parse
 from fiche._fix import write
@@ -234,7 +234,7 @@ def test_commands_ask_first(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr("fiche.__main__._load_store", lambda path: store)
+    monkeypatch.setattr("fiche.__main__._load_stores", lambda path, chosen: {"store": store})
     command = ["delete", "projects", "old", "--store", "x.py"]
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     assert main(command) == 1
@@ -260,19 +260,16 @@ def test_on_delete_is_checked() -> None:
 
 class TestFilesNamedAfterARecord:
     def test_a_pattern_for_new_records_names_the_file(self, tmp_path: Path) -> None:
-        class Page(
-            Record,
-            name="pages",
-            files="**/*.toml",
-            root=tmp_path,
-            new_records="{folder}/page-{id}.toml",
-        ):
+        pages = Store(tmp_path)
+
+        @pages.collection("**/*.toml", name="pages", new_records="{folder}/page-{id}.toml")
+        class Page(BaseModel):
             id: Annotated[str, Key()]
             folder: str
 
         (tmp_path / "x").mkdir()
         (tmp_path / "x" / "page-a.toml").write_text('id = "a"\nfolder = "x"\n')
-        write(plan_rename(Store(Page), "pages", "a", "b").changes)
+        write(plan_rename(pages, "pages", "a", "b").changes)
         assert (tmp_path / "x" / "page-b.toml").read_text() == 'id = "b"\nfolder = "x"\n'
         assert not (tmp_path / "x" / "page-a.toml").exists()
 
@@ -309,16 +306,20 @@ class TestDataThatIsTooHardToChange:
             else dict[str, Annotated[list[str], Ref("tags")]]
         )
 
-        class Tag(Record, name="tags", files="tags.yaml", root=tmp_path):
+        store = Store(tmp_path)
+
+        @store.collection("tags.yaml")
+        class Tag(BaseModel):
             id: Annotated[str, Key()]
 
-        class Item(Record, name="items", files="items.yaml", root=tmp_path):
+        @store.collection("items.yaml")
+        class Item(BaseModel):
             tags: Annotated[linked, BeforeValidator(read)]
 
         (tmp_path / "tags.yaml").write_text("- id: a\n- id: b\n")
         (tmp_path / "items.yaml").write_text(f"- tags: {raw}\n")
         with pytest.raises(MoveError, match="nothing was changed"):
-            plan_rename(Store(Tag, Item), "tags", "a", "c")
+            plan_rename(store, "tags", "a", "c")
 
     def test_a_file_with_something_else_is_not_removed(self, tmp_path: Path) -> None:
         (tmp_path / "me.yaml").write_text("version: 1\nperson:\n  id: ann\n")

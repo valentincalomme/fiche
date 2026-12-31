@@ -3,7 +3,8 @@
 A Markdown file is one record, made of its front matter. Set `body` to get the text below it in a field:
 
 ``` python
-class Note(Record, name="notes", files="notes/*.md", body="content"):
+@store.collection("notes/*.md", body="content")
+class Note(Record):
     title: str
     published: date
     content: str
@@ -16,7 +17,8 @@ Without `body`, the text is ignored. Checks, links and fixes work as in other fo
 `Headings` describes the headings that a text must have, in order:
 
 ``` python
-class Note(Record, name="notes", files="notes/*.md", body="content"):
+@store.collection("notes/*.md", body="content")
+class Note(Record):
     content: Annotated[str, Headings("# *", "*", "## What I learned")]
 ```
 
