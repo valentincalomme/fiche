@@ -48,7 +48,11 @@ class RewriteError(ValueError):
 def read_text(path: Path) -> str:
     # Keeps line endings as they are. The mark that Excel adds to CSVs stays too, so that
     # rewriting preserves it, and parse() drops it.
-    data = path.read_bytes()
+    return decode(path.read_bytes())
+
+
+def decode(data: bytes) -> str:
+    """The text of a file, or a ValueError that says where it isn't text."""
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -187,10 +191,15 @@ class _StrictLoader(yaml.SafeLoader):
         return node
 
 
+# PyYAML comes without its C code on some systems. It matters for the history of a record, which
+# reads every version of a file.
+_FastLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
 def _load_yaml(text: str, strict: bool) -> tuple[Any, yaml.Node | None]:
     """The data, and the node it was made from, which knows the lines."""
     # These are the steps of yaml.load(), which would need a second pass to find the lines.
-    loader = (_StrictLoader if strict else yaml.SafeLoader)(text)
+    loader = (_StrictLoader if strict else _FastLoader)(text)
     try:
         root = loader.get_single_node()
         return (None if root is None else loader.construct_document(root)), root

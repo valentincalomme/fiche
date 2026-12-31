@@ -30,7 +30,7 @@ A check lists everything that is wrong in every file, and not only the first mis
 
 ## Git keeps the history
 
-`fiche` doesn't store when a record was made or by whom. Git knows that, and a second copy could be wrong. With one file per record, `git log --follow FILE` shows its history.
+`fiche` doesn't store when a record was made or by whom. Git knows that, and a second copy could be wrong. `fiche log` only [reads it](history.md) and compares the records.
 
 ## Few dependencies
 

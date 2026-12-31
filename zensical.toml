@@ -30,6 +30,7 @@ nav = [
             { "Rename and delete" = "guides/rename-delete.md" },
             { "Change format or layout" = "guides/convert.md" },
             { "Commit messages" = "guides/commits.md" },
+            { "History of a record" = "guides/history.md" },
         ] },
         { "Use it with other tools" = [
             { "Use the data in Python" = "guides/python.md" },

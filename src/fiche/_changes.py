@@ -264,8 +264,7 @@ def _identifiers(entry: _Entry[Any], collection: Collection[Any]) -> list[Any]:
 
 
 def _field_changes(old: _Entry[Any], new: _Entry[Any]) -> list[FieldChange]:
-    assert new.record is not None
-    if old.record is not None:
+    if old.record is not None and new.record is not None:
         # Compare Python values, so that 5 and "5", or two orders of a set, are equal.
         names = [
             n
@@ -310,14 +309,22 @@ def _extract(top: Path, revision: str, target: Path) -> None:
 
 
 def _git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
+    # Git writes paths in UTF-8, also on Windows
+    return _git_bytes(cwd, *args, env=env).decode("utf-8", errors="replace")
+
+
+def _git_bytes(
+    cwd: Path, *args: str, env: Mapping[str, str] | None = None, stdin: bytes = b""
+) -> bytes:
     done = subprocess.run(
         ["git", *args],
         cwd=cwd,
         env=os.environ | (env or {}),
+        input=stdin,
         capture_output=True,
-        encoding="utf-8",  # Git writes paths in it, also on Windows
         check=False,
     )
     if done.returncode:
-        raise ChangesError(f"git {args[0]}: {(done.stderr or done.stdout).strip()}")
+        message = (done.stderr or done.stdout).decode("utf-8", errors="replace")
+        raise ChangesError(f"git {args[0]}: {message.strip()}")
     return done.stdout

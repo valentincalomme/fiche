@@ -57,6 +57,16 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Working choice.* Libraries that keep comments put them above the wrong record after sorting, when we tried two of them. So fiche moves blocks of text, reads the result back, and writes nothing if the records differ from what was meant. The price is that some files are refused, such as YAML with anchors in the place that has to change.
 
+## How history is read
+
+### The history follows the main line
+
+*Working choice.* `fiche log` counts a merge as one change, and doesn't look at the commits of the branch. Those happened next to the others, so one after the other they would show a record going back and forth. The price is that a merge is named, and not the commit in the branch.
+
+### Old records are not checked
+
+*Working choice.* The model changes over time, so most old records would be reported for no reason. The price is that a field with a new name looks like one that was removed and one that was added.
+
 ## How we work
 
 ### Existing tools with settings
