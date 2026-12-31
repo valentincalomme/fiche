@@ -37,8 +37,8 @@ class Change:
         lines = difflib.unified_diff(
             (self.old or "").splitlines(),
             (self.new or "").splitlines(),
-            "/dev/null" if self.old is None else str(self.path),
-            "/dev/null" if self.new is None else str(self.path),
+            "/dev/null" if self.old is None else self.path.as_posix(),
+            "/dev/null" if self.new is None else self.path.as_posix(),
             lineterm="",
         )
         return "\n".join(lines)
@@ -68,7 +68,9 @@ def plan(collections: Mapping[str, Collection[Any]], what: Container[str]) -> li
                 new[path] = rewrite(path, text, collection.at, additions, order)
                 result = list(parse(path, new[path], collection.at, collection.body))
             except (ValueError, csv.Error, yaml.YAMLError) as error:
-                raise FixError(f"{path}: can't be fixed automatically: {error}") from error
+                raise FixError(
+                    f"{path.as_posix()}: can't be fixed automatically: {error}"
+                ) from error
             _verify(collection, path, [entries[i] for i in order], [raw for _, raw in result])
     return [Change(path, old[path], text) for path, text in new.items()]
 
@@ -120,4 +122,4 @@ def _verify(
         )
         same = same and kept and collection._entry(raw, entry.source).record == entry.record
     if not same:
-        raise FixError(f"{path}: can't be fixed automatically without changing its data")
+        raise FixError(f"{path.as_posix()}: can't be fixed automatically without changing its data")

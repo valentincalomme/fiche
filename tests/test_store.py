@@ -134,7 +134,7 @@ def test_source(tmp_path: Path) -> None:
     (tmp_path / "a.yaml").write_text("[{id: one}, {id: two}]")
     records = Collection(Skill, "*.yaml", root=tmp_path, key="id").load()
     two = records.where(id="two")
-    assert str(two.source(two[0])) == f"{tmp_path / 'a.yaml'}, record 2"
+    assert str(two.source(two[0])) == f"{tmp_path.as_posix()}/a.yaml, record 2"
     assert records.source(records.get("two")) == two.source(two[0])
     with pytest.raises(KeyError):
         records.source(Skill(id="one"))
@@ -147,7 +147,7 @@ def test_a_broken_link_suggests_the_closest_key(tmp_path: Path) -> None:
         tasks="[{id: t, project_id: a, skills: [pyhton, cooking]}]",
         skills="[{id: python}, {id: markdown}]",
     )
-    place = f"{tmp_path / 'tasks.yaml'}: record 1: "
+    place = f"{tmp_path.as_posix()}/tasks.yaml: record 1: "
     assert [str(p) for p in store.check()] == [
         f"{place}skills.0: 'pyhton' is not in skills, did you mean 'python'?",
         f"{place}skills.1: 'cooking' is not in skills",

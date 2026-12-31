@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import types
@@ -186,7 +187,10 @@ def _edit(text: str) -> str:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "text.md"
         path.write_text(text, encoding="utf-8")
-        command = [editor] if os.name == "nt" else shlex.split(editor)
+        # On Windows, a backslash is part of a path, and the quotes around one stay on
+        words = [w.strip('"') for w in shlex.split(editor, posix=os.name != "nt")]
+        # `code` is a .cmd file there, which only runs with its full path
+        command = [shutil.which(words[0]) or words[0], *words[1:]]
         try:
             subprocess.run([*command, str(path)], check=True)
         except (OSError, subprocess.CalledProcessError) as error:

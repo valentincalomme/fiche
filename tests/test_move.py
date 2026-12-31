@@ -40,7 +40,8 @@ def items(root: Path, pattern: str, **settings: Any) -> Collection[Item]:
 
 @pytest.mark.parametrize(("start", "end"), list(itertools.permutations(LISTS, 2)))
 def test_convert_keeps_every_value(tmp_path: Path, start: str, end: str) -> None:
-    (tmp_path / f"x{start}").write_text(dump(Path(f"x{start}"), ITEMS, "items", None, many=True))
+    text = dump(Path(f"x{start}"), ITEMS, "items", None, many=True)
+    (tmp_path / f"x{start}").write_text(text, encoding="utf-8")
     before = items(tmp_path, f"*{start}")
     expected = [Item(**i) for i in ITEMS]
     assert list(before.load()) == expected
@@ -54,7 +55,8 @@ def test_convert_keeps_every_value(tmp_path: Path, start: str, end: str) -> None
 
 @pytest.mark.parametrize("suffix", [s for s in SUFFIXES if s not in (".csv", ".tsv", ".jsonl")])
 def test_convert_to_a_file_each_and_back(tmp_path: Path, suffix: str) -> None:
-    (tmp_path / "all.yaml").write_text(dump(Path("all.yaml"), ITEMS, None, None, many=True))
+    text = dump(Path("all.yaml"), ITEMS, None, None, many=True)
+    (tmp_path / "all.yaml").write_text(text, encoding="utf-8")
     whole = Collection(Item, "all.yaml", root=tmp_path, key="id")
     conversion = plan_convert(Store(items=whole), "items", into=f"each/{{id}}{suffix}")
     write(conversion.changes)

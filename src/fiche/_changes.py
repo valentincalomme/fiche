@@ -315,7 +315,7 @@ def _git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
         cwd=cwd,
         env=os.environ | (env or {}),
         capture_output=True,
-        text=True,
+        encoding="utf-8",  # Git writes paths in it, also on Windows
         check=False,
     )
     if done.returncode:

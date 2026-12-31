@@ -37,7 +37,9 @@ def write_editor_files(collections: Mapping[str, Collection[Any]], workspace: Pa
     for name, collection in collections.items():
         root = Path(os.path.relpath(collection.root, workspace)).as_posix()
         if root.startswith(".."):
-            raise EditorError(f"{name}: {collection.root} is outside {workspace}")
+            raise EditorError(
+                f"{name}: {collection.root.as_posix()} is outside {workspace.as_posix()}"
+            )
         globs = _globs_by_suffix((PurePosixPath(root) / collection.pattern).as_posix())
         path = f"{SCHEMAS}/{name}.json"
         if not globs:
@@ -117,7 +119,7 @@ def _merged_settings(
         else:
             wanted = {"json.schemas": json_schemas, "yaml.schemas": yaml_schemas}
             raise EditorError(
-                f"{path} has comments or isn't plain JSON, so it was left alone. "
+                f"{path.as_posix()} has comments or isn't plain JSON, so it was left alone. "
                 f"Add this to it yourself:\n{json.dumps(wanted, indent=2)}"
             )
     others = [
@@ -169,7 +171,9 @@ def _tombi_config(path: Path, schemas: Sequence[tuple[str, Sequence[str]]]) -> s
         or [s for s in entries if not _is_own(s)] != others
         or (sorted(own) != sorted(schemas))
     ):
-        raise EditorError(f"{path} has an entry under {SCHEMAS} that was edited, remove it first")
+        raise EditorError(
+            f"{path.as_posix()} has an entry under {SCHEMAS} that was edited, remove it first"
+        )
     return result
 
 

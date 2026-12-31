@@ -109,7 +109,9 @@ def plan_delete(store: Store, name: str, keys: Sequence[str]) -> Deletion:
     if changes.left:
         raise MoveError(
             "nothing was deleted, because these records still refer to it:\n"
-            + "\n".join(f"  {e.name} {e.label} ({e.path}): {e.reason}" for e in changes.left)
+            + "\n".join(
+                f"  {e.name} {e.label} ({e.path.as_posix()}): {e.reason}" for e in changes.left
+            )
         )
     return changes
 
@@ -315,13 +317,15 @@ def _planned(store: Store, entries: Entries, raws: Mapping[Place, Any]) -> dict[
             try:
                 if records == [None] and not holds_list(path, text, collection.at):
                     if others := other_entries(path, text, collection.at):
-                        raise MoveError(f"{path} also holds {', '.join(others)}")
+                        raise MoveError(f"{path.as_posix()} also holds {', '.join(others)}")
                     planned[path] = None
                     continue
                 text = edit(path, text, collection.at, collection.body, records)
                 planned[path] = _sorted(collection, path, text)
             except (ValueError, csv.Error, yaml.YAMLError) as error:
-                raise MoveError(f"{path}: can't be changed automatically: {error}") from error
+                raise MoveError(
+                    f"{path.as_posix()}: can't be changed automatically: {error}"
+                ) from error
     return planned
 
 

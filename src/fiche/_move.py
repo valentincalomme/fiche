@@ -73,7 +73,7 @@ def plan_import(
     try:
         found = list(parse(path, read_text(path), at, body))
     except (ValueError, OSError, csv.Error, yaml.YAMLError) as error:
-        raise MoveError(f"{path}: {error}") from error
+        raise MoveError(f"{path.as_posix()}: {error}") from error
 
     model = collection.model
     known = {file_name(model, f) for f in model.model_fields}
@@ -167,7 +167,7 @@ def _with_added(
         try:
             if one_each or path.suffix.lower() in (".md", ".markdown"):
                 if path.exists() or len(records) > 1:
-                    raise MoveError(f"{path} would hold more than one record")
+                    raise MoveError(f"{path.as_posix()} would hold more than one record")
                 planned[path] = dump(path, records, collection.at, collection.body, many=False)
                 continue
             if path.exists():
@@ -176,7 +176,7 @@ def _with_added(
                 text = dump(path, records, collection.at, collection.body, many=True)
             planned[path] = _sorted(collection, path, text)
         except (ValueError, csv.Error, yaml.YAMLError) as error:
-            raise MoveError(f"{path}: {error}") from error
+            raise MoveError(f"{path.as_posix()}: {error}") from error
     return planned
 
 
@@ -316,14 +316,18 @@ def plan_convert(
     for path in moved:
         others = other_entries(path, old[path], collection.at)
         if others:
-            raise MoveError(f"{path} also holds {', '.join(others)}, which would be lost")
+            raise MoveError(
+                f"{path.as_posix()} also holds {', '.join(others)}, which would be lost"
+            )
         if has_comments(path, old[path]) and not drop_comments:
-            raise MoveError(f"{path} has comments, which would be lost. Pass --drop-comments")
+            raise MoveError(
+                f"{path.as_posix()} has comments, which would be lost. Pass --drop-comments"
+            )
 
     planned: dict[Path, str | None] = dict.fromkeys(moved)
     for path, group in targets.items():
         if path.exists() and path not in moved:
-            raise MoveError(f"{path} already exists")
+            raise MoveError(f"{path.as_posix()} already exists")
         records = [
             _portable(collection, e, e.source.path.suffix.lower() not in (".csv", ".tsv"))
             for e in group
@@ -331,7 +335,7 @@ def plan_convert(
         try:
             planned[path] = dump(path, records, collection.at, collection.body, many[path])
         except ValueError as error:
-            raise MoveError(f"{path}: {error}") from error
+            raise MoveError(f"{path.as_posix()}: {error}") from error
 
     fits = all(
         matches(collection.pattern, p.relative_to(collection.root).as_posix()) for p in targets

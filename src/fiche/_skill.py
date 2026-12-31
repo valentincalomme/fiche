@@ -86,7 +86,9 @@ def write_skill(collections: Mapping[str, Collection[Any]], store: Path, here: P
     paths = [here / folder / NAME / "SKILL.md" for folder in FOLDERS]
     for path in paths:
         if path.exists() and MARK not in path.read_text(encoding="utf-8"):
-            raise SkillError(f"{path} was not written by this command, so it was left alone")
+            raise SkillError(
+                f"{path.as_posix()} was not written by this command, so it was left alone"
+            )
     for path in paths:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")

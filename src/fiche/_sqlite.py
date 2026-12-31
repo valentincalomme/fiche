@@ -34,7 +34,9 @@ def write_database(
     with_source: bool,
 ) -> None:
     if path.exists() and not _is_ours(path):
-        raise SqliteError(f"{path} exists and was not made by this command, so it was left alone")
+        raise SqliteError(
+            f"{path.as_posix()} exists and was not made by this command, so it was left alone"
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
         new = Path(folder) / "new.db"

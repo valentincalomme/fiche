@@ -43,7 +43,7 @@ class Source:
         return self.path, self.position
 
     def __str__(self) -> str:
-        return f"{self.path}, {self.position}"
+        return f"{self.path.as_posix()}, {self.position}"
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ class Problem:
     hint: str = ""  # apart from the message, since it depends on the other records
 
     def __str__(self) -> str:
-        text = ": ".join(p for p in (str(self.path), self.where, self.message) if p)
+        text = ": ".join(p for p in (self.path.as_posix(), self.where, self.message) if p)
         text += f", {self.hint}" if self.hint else ""
         return f"{text} (fixable)" if self.fixable else text
 
