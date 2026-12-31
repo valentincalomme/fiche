@@ -1,5 +1,6 @@
 """What the commands print and return when something is wrong, or unusual."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -243,6 +244,44 @@ class TestEditorFiles:
         monkeypatch.chdir(site / "elsewhere")
         assert main(["vscode", "--store", "../models.py"]) == 1
         assert "is outside" in capsys.readouterr().err
+
+
+class TestEditorCheck:
+    """`fiche vscode --check` is for a hook, since a changed model makes the schemas old."""
+
+    @pytest.mark.usefixtures("site")
+    def test_passes_after_writing(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert main(["vscode"]) == 0
+        capsys.readouterr()
+        assert main(["vscode", "--check"]) == 0
+        assert capsys.readouterr().out == "up to date\n"
+
+    def test_lists_what_is_missing_and_writes_nothing(
+        self, site: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["vscode", "--check"]) == 1
+        *files, hint = capsys.readouterr().out.splitlines()
+        assert ".vscode/settings.json: out of date" in files
+        assert hint == "run `fiche vscode` to update"
+        assert not (site / ".vscode").exists()
+
+    def test_finds_a_schema_that_differs_from_its_model(
+        self, site: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["vscode"]) == 0
+        schema = min((site / ".vscode/schemas").iterdir())
+        schema.write_text(schema.read_text().replace('"properties"', '"old"'))
+        capsys.readouterr()
+        assert main(["vscode", "--check"]) == 1
+        assert capsys.readouterr().out.splitlines()[0] == (
+            f".vscode/schemas/{schema.name}: out of date"
+        )
+
+    def test_ignores_how_json_is_laid_out(self, site: Path) -> None:
+        assert main(["vscode"]) == 0
+        for path in (site / ".vscode").rglob("*.json"):
+            path.write_text(json.dumps(json.loads(path.read_text()), indent=4))
+        assert main(["vscode", "--check"]) == 0
 
 
 def test_the_skill_names_the_rules_of_a_collection(

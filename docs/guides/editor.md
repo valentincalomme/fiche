@@ -24,7 +24,25 @@ Run it from the folder that you open in VS Code. Your editor then suggests field
 - `.vscode/settings.json` connects them to your files. Your other settings stay. If the file has comments, it's left alone, and the command prints what to add.
 - `tombi.toml` does the same for TOML files.
 
-Commit these files if other people edit the data too. Run the command again after you change a class.
+Commit these files if other people edit the data too.
+
+## After you change a class
+
+Run the command again, or your editor marks a new field as a mistake. `--check` tells you when that's needed. It writes nothing, and exits with 1 if a file is out of date:
+
+``` console
+$ fiche vscode --check
+up to date
+$ perl -pi -e 's/^class Skill\(Record\):/$&\n    level: int = 1/' cv.py
+$ fiche vscode --check
+.vscode/schemas/skills.json: out of date
+run `fiche vscode` to update
+$ fiche vscode > /dev/null
+$ fiche vscode --check
+up to date
+```
+
+If you commit the files, let a [git hook](ci.md#before-every-commit) or CI run `fiche vscode --check` too, next to `fiche check`. A new version of Pydantic can also change the schemas.
 
 ## What it can't see
 

@@ -23,10 +23,13 @@ class EditorError(Exception):
     pass
 
 
-def write_editor_files(collections: Mapping[str, Collection[Any]], workspace: Path) -> list[str]:
-    """Write a schema per collection and point the workspace at them.
+def plan_editor_files(
+    collections: Mapping[str, Collection[Any]], workspace: Path
+) -> tuple[dict[Path, str], list[str]]:
+    """Work out a schema per collection, and the settings that point the workspace at them.
 
-    Returns one line per collection saying what was set up.
+    Returns the text of each file that has to change, and one line per collection saying what
+    is set up.
     """
     json_schemas: list[dict[str, Any]] = []
     yaml_schemas: dict[str, list[str]] = {}
@@ -56,19 +59,25 @@ def write_editor_files(collections: Mapping[str, Collection[Any]], workspace: Pa
             toml_schemas.append((path, [toml_glob]))
         report.append(f"{name}: {', '.join(globs.values())}")
 
-    # Work everything out before writing, so a failure leaves nothing half done.
     settings_path = workspace / ".vscode" / "settings.json"
-    settings = _merged_settings(settings_path, json_schemas, yaml_schemas)
+    files = {workspace / path: schema for path, schema in schemas.items()}
+    files[settings_path] = _merged_settings(settings_path, json_schemas, yaml_schemas)
+    planned = {
+        path: json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        for path, data in files.items()
+        if not _holds(path, data)
+    }
     tombi_path = workspace / "tombi.toml"
     tombi = _tombi_config(tombi_path, toml_schemas)
-
-    (workspace / SCHEMAS).mkdir(parents=True, exist_ok=True)
-    for path, schema in schemas.items():
-        _write_json(workspace / path, schema)
-    _write_json(settings_path, settings)
     if tombi is not None:
-        tombi_path.write_text(tombi, encoding="utf-8")
-    return report
+        planned[tombi_path] = tombi
+    return planned, report
+
+
+def write_editor_files(files: Mapping[Path, str]) -> None:
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
 
 
 def file_schema(collection: Collection[Any]) -> dict[str, Any]:
@@ -185,5 +194,9 @@ def _is_own(schema: Mapping[str, Any]) -> bool:
     return str(schema.get("path", "")).startswith(f"{SCHEMAS}/")
 
 
-def _write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+def _holds(path: Path, data: Any) -> bool:
+    """Whether a file has this data. Its layout doesn't matter, since a formatter may change it."""
+    try:
+        return bool(json.loads(path.read_text(encoding="utf-8")) == data)
+    except (FileNotFoundError, ValueError):
+        return False
