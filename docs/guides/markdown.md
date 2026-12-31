@@ -35,6 +35,7 @@ class Note(Record):
 ``` console
 $ fiche check
 data/notes/pruning.md: front matter: content: '## What I learned' is missing
+1 problem found
 ```
 
 Headings inside code blocks and comments don't count. For rules about what a section contains, use a tool such as [mdschema](https://github.com/jackchuka/mdschema).

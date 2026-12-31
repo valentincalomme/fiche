@@ -17,6 +17,7 @@ The headings keep reports comparable: each has a problem and a result, and whate
 ``` console
 $ fiche check --store reports.py
 reports/photo-sorter.md: front matter: text: '## Result' is missing
+1 problem found
 ```
 
 "Outcome" is allowed as one of the headings in between, so the message only says what's missing. After you rename "Outcome" to "Result", the check passes.
@@ -24,6 +25,7 @@ reports/photo-sorter.md: front matter: text: '## Result' is missing
 ``` console
 $ perl -pi -e 's/## Outcome/## Result/' reports/photo-sorter.md
 $ fiche check --store reports.py
+1 collection, 1 record, no problems
 ```
 
 In a terminal, `fiche add reports` asks for the title and the date, and then opens your editor with the required headings in place.

@@ -191,9 +191,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.fix:
                 for each in stores.values():
                     _apply(plan(each.collections, {"keys", "sort", "defaults"}), args.dry_run)
-            problems = [p for each in stores.values() for p in each.check()]
+            checked = [each._check() for each in stores.values()]
+            problems = [p for found, _ in checked for p in found]
             for problem in problems:
                 print(_github(problem) if args.format == "github" else _short(problem))
+            if args.format == "text":
+                collections = sum(len(each.collections) for each in stores.values())
+                print(_summary(collections, sum(n for _, n in checked), len(problems)))
             return 1 if problems else 0
         elif args.command == "export":
             # Loads everything first, so that invalid data writes nothing.
@@ -342,8 +346,14 @@ def _convert(store: Store, store_path: Path, args: argparse.Namespace) -> None:
         print(f"now set {pattern} in {store_path.as_posix()}")
 
 
-def _count(records: int) -> str:
-    return "1 record" if records == 1 else f"{records} records"
+def _count(number: int, what: str = "record") -> str:
+    return f"{number} {what}{'' if number == 1 else 's'}"
+
+
+def _summary(collections: int, records: int, problems: int) -> str:
+    if problems:
+        return f"{_count(problems, 'problem')} found"
+    return f"{_count(collections, 'collection')}, {_count(records)}, no problems"
 
 
 def _near(path: Path) -> str:

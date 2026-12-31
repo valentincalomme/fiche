@@ -50,6 +50,7 @@ There are two mistakes in this file. Ask `fiche` to find them:
 $ fiche check
 data/projects.yaml: record 1 (line 1): status: Input should be 'planned', 'active' or 'finished'
 data/projects.yaml: record 2 (line 5): status: Field required
+2 problems found
 ```
 
 Every problem is listed at once, with its place. Correct both:
@@ -60,9 +61,10 @@ Every problem is listed at once, with its place. Correct both:
 
 ``` console
 $ fiche check
+1 collection, 2 records, no problems
 ```
 
-No output means that everything is valid. Save this state in Git:
+Everything is valid now. Save this state in Git:
 
 ``` console
 $ git add -A && git commit -q -m "Start my CV"
@@ -197,6 +199,7 @@ $ grep "record 3" build.log
   data/projects.yaml: record 3 (line 10): status: Input should be 'planned', 'active' or 'finished'
 $ fiche check
 data/projects.yaml: record 3 (line 10): status: Input should be 'planned', 'active' or 'finished'
+1 problem found
 $ git checkout -q data/projects.yaml
 ```
 

@@ -46,9 +46,17 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_check(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check"]) == 0
+    assert capsys.readouterr().out == "1 collection, 2 records, no problems\n"
     (repo / "data" / "a.yaml").write_text("- {id: one}\n")
     assert main(["check"]) == 1
-    assert "name: Field required" in capsys.readouterr().out
+    problem, summary = capsys.readouterr().out.splitlines()
+    assert problem.endswith("name: Field required")
+    assert summary == "1 problem found"
+
+
+def test_github_gets_no_summary(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check", "--format", "github"]) == 0
+    assert capsys.readouterr().out == ""
 
 
 def test_export(repo: Path) -> None:
