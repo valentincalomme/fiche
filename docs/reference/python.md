@@ -109,7 +109,7 @@ Marks a field whose values can't repeat in the collection. Empty values don't co
 skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 ```
 
-Marks a field as holding keys of another model's records. Instead of a model, it can take [the name of a collection](../guides/links.md#link-by-name). `on_delete` is `"restrict"` (default), `"cascade"` or `"clear"`. See [Rename and delete](../guides/rename-delete.md#say-what-a-deletion-does).
+Marks a field as holding keys of another model's records. Instead of a model, it can take [the name of a collection](../guides/links.md#link-by-name). `on_delete` is `"restrict"` (default), `"cascade"` or `"clear"`. See [Change and delete](../guides/rename-delete.md#say-what-a-deletion-does).
 
 ## `slug`
 

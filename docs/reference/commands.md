@@ -84,6 +84,16 @@ See [Add and import records](../guides/add.md).
 
 See [Change format or layout](../guides/convert.md).
 
+## `fiche set`
+
+`fiche set NAME KEY FIELD=VALUE [FIELD=VALUE ...]` changes fields of one record. `FIELD=` removes a field.
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | Show the change without writing it |
+
+See [Change and delete](../guides/rename-delete.md#change-a-field).
+
 ## `fiche rename`
 
 `fiche rename NAME OLD NEW` changes a record's key, every link to it, and its file name if that is the key.
@@ -102,7 +112,7 @@ See [Change format or layout](../guides/convert.md).
 | `--yes` | Don't ask first |
 | `--dry-run` | Show the changes without writing them |
 
-See [Rename and delete](../guides/rename-delete.md).
+See [Change and delete](../guides/rename-delete.md).
 
 ## `fiche prune`
 
