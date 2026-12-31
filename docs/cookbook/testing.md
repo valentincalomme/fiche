@@ -20,7 +20,7 @@ If a rule is about a single record, such as the last one here, a validator on th
 from pydantic import model_validator
 
 
-@store.collection("certifications.csv", name="certifications")
+@store.collection("certifications.csv")
 class Certification(BaseModel):
     issued: date
     expires: date | None = None

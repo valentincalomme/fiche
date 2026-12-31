@@ -8,7 +8,7 @@ Everything is imported from `fiche`. Names that start with an underscore may cha
 store = Store("data")
 
 
-@store.collection("books/*.yaml", name="books", sort="title")
+@store.collection("books/*.yaml", sort="title")
 class Book(BaseModel):
     title: str
 ```
@@ -29,7 +29,7 @@ Takes the folder with the data, which is the current one by default.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `pattern` | | Which files hold the records, relative to the folder of the store |
-| `name` | The name of the class | What the collection is called: `reading_list` for `ReadingList` |
+| `name` | From `pattern` | [What the collection is called](../guides/collections.md#the-name-of-a-collection), such as `links` for `links/*.yaml` |
 | `key` | `None` | The field that identifies a record, if the model has no [`Key`](#key) |
 | `generate` | `None` | How to make a missing key, if the model's `Key` doesn't say it: `slug`, `content_hash` or `uuid` |
 | `unique` | `()` | Fields whose combination can't repeat, or `True` for the whole record. It adds to the fields marked with [`Unique`](#unique). |

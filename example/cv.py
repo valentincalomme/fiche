@@ -13,13 +13,13 @@ class Entry(BaseModel, extra="forbid"):
     """What the classes below have in common."""
 
 
-@store.collection("skills.yaml", name="skills", must_be_referenced=True)
+@store.collection("skills.yaml", must_be_referenced=True)
 class Skill(Entry):
     id: Annotated[str, Key()]
     name: str
 
 
-@store.collection("projects/**/*.yaml", name="projects", sort="-started")
+@store.collection("projects/**/*.yaml", sort="-started")
 class Project(Entry):
     # Leave the ID out, and `fiche check --fix` adds it.
     id: Annotated[str, Key(slug("name"))]
@@ -30,7 +30,7 @@ class Project(Entry):
     skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = []
 
 
-@store.collection("certifications.csv", name="certifications")
+@store.collection("certifications.csv")
 class Certification(Entry):
     id: Annotated[str, Key()]
     name: str
@@ -39,7 +39,7 @@ class Certification(Entry):
     expires: date | None = None
 
 
-@store.collection("links/**/*.yaml", name="links", sort="title")
+@store.collection("links/**/*.yaml", sort="title")
 class Link(Entry):
     title: str
     url: Annotated[HttpUrl, Unique()]
@@ -47,7 +47,7 @@ class Link(Entry):
     tags: list[str] = []
 
 
-@store.collection("notes/*.md", name="notes", body="content")
+@store.collection("notes/*.md", body="content")
 class Note(Entry):
     title: str
     published: date

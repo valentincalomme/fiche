@@ -6,7 +6,7 @@ A class describes one kind of record, and a store says where the records are:
 store = Store("data")
 
 
-@store.collection("links/**/*.yaml", name="links", sort="title")
+@store.collection("links/**/*.yaml", sort="title")
 class Link(BaseModel):
     title: str
     url: HttpUrl
@@ -19,7 +19,7 @@ The class is an ordinary Pydantic model, and stays one: the decorator only regis
 | Setting | Meaning |
 | --- | --- |
 | `pattern`, the first one | [Which files](#which-files-belong-to-a-class) hold the records |
-| `name` | What the commands and messages call the collection. By default it's the name of the class, so `ReadingList` becomes `reading_list`. |
+| `name` | [What the commands and messages call the collection](#the-name-of-a-collection). You rarely need it. |
 | `sort`, `populate_defaults` | [How the files are kept](tidy.md) |
 | `new_records` | [Where new records go](add.md#where-new-records-go) |
 | `unique` | [What can't repeat](ids.md), for a combination of fields |
@@ -51,6 +51,19 @@ store = Store(Path("cv.py").parent / "data")  # in your own file, write __file__
 
 A pattern that matches nothing is reported as a problem, because it's usually a typo.
 
+## The name of a collection
+
+A collection is called after its file, or after its folder if there can be several files:
+
+| Pattern | Name |
+| --- | --- |
+| `skills.yaml` | `skills` |
+| `links/*.yaml` and `links/**/*.yaml` | `links` |
+| `side-projects.yaml` | `side_projects`, so that templates and SQL can use it |
+| `*.yaml` | That of the class: `reading_list` for `ReadingList` |
+
+The name stays the same if you change the format, or split a file into a folder with the same name. If two collections would get the same name, such as `skills.yaml` and `old/skills.yaml`, you get an error. Then set `name` for one of them.
+
 ## One file, many files, or one file per record
 
 A file that holds a list gives one record per item. A file that holds a single mapping is one record. You can mix both in one collection, and [convert](convert.md) between them later.
@@ -78,7 +91,7 @@ A list of links or e-mail addresses doesn't need field names. In a `.txt` file, 
 ```
 
 ``` python
-@store.collection("bookmarks.txt", name="bookmarks", sort="url")
+@store.collection("bookmarks.txt", sort="url")
 class Bookmark(BaseModel):
     url: Annotated[HttpUrl, Unique()]
 ```
@@ -99,7 +112,7 @@ If the records sit below a top-level entry, name it with `at`:
 ```
 
 ``` python
-@store.collection("tools.toml", name="tools", at="tools")
+@store.collection("tools.toml", at="tools")
 class Tool(BaseModel):
     id: Annotated[str, Key()]
     name: str
@@ -136,11 +149,11 @@ class Entry(BaseModel, extra="forbid"):
     name: str
 
 
-@store.collection("skills.yaml", name="skills")
+@store.collection("skills.yaml")
 class Skill(Entry): ...
 
 
-@store.collection("languages.yaml", name="languages", sort="name")
+@store.collection("languages.yaml", sort="name")
 class Language(Entry):
     level: str
 ```

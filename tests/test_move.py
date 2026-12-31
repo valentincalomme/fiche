@@ -295,11 +295,11 @@ def test_the_wizard_names_the_collection_of_a_linked_model(
 ) -> None:
     store = Store(tmp_path)
 
-    @store.collection("skills.yaml", name="skills")
+    @store.collection("skills.yaml")
     class Skill(BaseModel):
         id: Annotated[str, Key()]
 
-    @store.collection("tasks.yaml", name="tasks")
+    @store.collection("tasks.yaml")
     class Task(BaseModel):
         skill: Annotated[str, Ref(Skill)]
 

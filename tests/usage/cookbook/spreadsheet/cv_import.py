@@ -6,7 +6,6 @@ store = Store("data")
 store.add(
     Certification,
     "certifications.csv",
-    name="certifications",
     generate=slug("name"),
     unique="name",
 )

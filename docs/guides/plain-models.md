@@ -53,7 +53,7 @@ Both kinds of rules add up, but a setting can't contradict the model:
 
 ``` pycon
 >>> from cv import Skill
->>> store.add(Skill, "skills.yaml", name="skills", key="name")
+>>> store.add(Skill, "skills.yaml", key="name")
 Traceback (most recent call last):
     ...
 TypeError: key is 'name', but the Key of Skill is 'id'

@@ -7,7 +7,7 @@ from fiche import Store, Unique
 store = Store()
 
 
-@store.collection("links.yaml", name="links")
+@store.collection("links.yaml")
 class Link(BaseModel, extra="forbid"):
     title: str
     url: Annotated[HttpUrl, Unique()]

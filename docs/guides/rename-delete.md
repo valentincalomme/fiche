@@ -38,7 +38,7 @@ Commit a rename before you make other edits. [`fiche describe`](commits.md) can 
 The link decides what happens to the record that holds it, through `on_delete`:
 
 ``` python
-@store.collection("tasks.yaml", name="tasks")
+@store.collection("tasks.yaml")
 class Task(BaseModel):
     title: str
     project: Annotated[str, Ref(Project, on_delete="cascade")]

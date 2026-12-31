@@ -6,7 +6,7 @@ prod = Store("data/prod")
 dev = prod.at("data/dev")
 
 
-@prod.collection("links.yaml", name="links")
+@prod.collection("links.yaml")
 class Link(BaseModel, extra="forbid"):
     title: str
     url: HttpUrl

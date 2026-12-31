@@ -16,12 +16,12 @@ from fiche import Key, Ref, Store
 prod = Store("data/prod")
 dev = prod.at("data/dev")
 
-@prod.collection("projects/*.yaml", name="projects", sort="name")
+@prod.collection("projects/*.yaml", sort="name")
 class Project(BaseModel):
     name: str
     skills: Annotated[list[str], Ref("skills")] = []
 
-@prod.collection("skills.yaml", name="skills")
+@prod.collection("skills.yaml")
 class Skill(BaseModel):
     id: Annotated[str, Key()]
 """
@@ -44,29 +44,53 @@ class TestRegisteringAModel:
     def test_leaves_the_class_as_it_is(self, folder: Path) -> None:
         store = Store(folder / "data/prod")
 
-        @store.collection("skills.yaml", name="skills")
+        @store.collection("skills.yaml")
         class Skill(BaseModel):
             id: Annotated[str, Key()]
 
         assert Skill(id="git").id == "git"
         assert [s.id for s in store.load()[Skill]] == ["python"]
 
-    def test_calls_the_collection_after_the_class(self) -> None:
+    @pytest.mark.parametrize(
+        ("pattern", "name"),
+        [
+            ("skills.csv", "skills"),
+            ("cv/skills.csv", "skills"),
+            ("links/*.yaml", "links"),
+            ("links/**/*.yaml", "links"),
+            ("links/20*/*.yaml", "links"),
+            ("links/*", "links"),
+            pytest.param("side-projects.yaml", "side_projects", id="a name for templates and SQL"),
+            pytest.param("*.yaml", "reading_list", id="the class if there is no name"),
+        ],
+    )
+    def test_names_the_collection_after_its_file_or_folder(self, pattern: str, name: str) -> None:
         store = Store()
 
-        @store.collection("reading.csv")
+        @store.collection(pattern)
         class ReadingList(BaseModel):
             title: str
 
-        assert list(store.collections) == ["reading_list"]
+        assert list(store.collections) == [name]
+
+    def test_asks_for_a_name_if_two_files_have_the_same(self) -> None:
+        class Skill(BaseModel):
+            id: str
+
+        store = Store()
+        store.add(Skill, "skills.yaml")
+        with pytest.raises(TypeError, match="two collections are called 'skills', give one of"):
+            store.add(Skill, "old/skills.yaml")
+        store.add(Skill, "old/skills.yaml", name="old_skills")
+        assert list(store.collections) == ["skills", "old_skills"]
 
     def test_works_from_outside_for_a_model_that_several_collections_share(self) -> None:
         class Country(BaseModel):
             code: str
 
         store = Store("data")
-        store.add(Country, "visited.csv", name="visited")
-        store.add(Country, "planned.csv", name="planned", key="code")
+        store.add(Country, "visited.csv")
+        store.add(Country, "planned.csv", key="code")
         assert store.collections["visited"].key is None
         assert store.collections["planned"].key == "code"
         with pytest.raises(TypeError, match="two collections are called 'planned'"):
@@ -104,16 +128,16 @@ class TestRegisteringAModel:
             id: Annotated[str, Key()]
 
         Project.model_rebuild(_types_namespace={"Annotated": Annotated, "Ref": Ref, "Skill": Skill})
-        assert list(store.collections) == ["project", "skill"]
+        assert list(store.collections) == ["projects", "skills"]
 
     def test_reports_a_link_to_nothing_once_the_store_is_used(self) -> None:
         store = Store()
 
         @store.collection("projects.yaml")
         class Project(BaseModel):
-            skill: Annotated[str, Ref("skills")]
+            skill: Annotated[str, Ref("people")]
 
-        with pytest.raises(TypeError, match="project refers to 'skills', not in this store"):
+        with pytest.raises(TypeError, match="projects refers to 'people', not in this store"):
             store.check()
 
 
@@ -198,11 +222,11 @@ class TestAModelInTwoCollections:
         return Store(folder / "data/prod")
 
     def test_needs_the_name_of_one_of_them(self, folder: Path, store: Store) -> None:
-        @store.collection("skills.yaml", name="skills")
+        @store.collection("skills.yaml")
         class Skill(BaseModel):
             id: Annotated[str, Key()]
 
-        store.add(Skill, "old.csv", name="old")
+        store.add(Skill, "old.csv")
         (folder / "data/prod/old.csv").write_text("id\ncobol\n")
         data = store.load()
         assert data["old"][0] == Skill(id="cobol")
@@ -214,5 +238,5 @@ class TestAModelInTwoCollections:
             skill: Annotated[str, Ref(Skill)]
 
         store.add(Job, "jobs.yaml")
-        with pytest.raises(TypeError, match="job refers to Skill, used by skills and old: name"):
+        with pytest.raises(TypeError, match="jobs refers to Skill, used by skills and old: name"):
             store.load()

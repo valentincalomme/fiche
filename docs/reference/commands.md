@@ -15,7 +15,7 @@ store = "cv.py"
 
 They exit with 0 if all is well, 1 if the data has problems or nothing could be done, and 2 if the command itself was wrong.
 
-`NAME` is the `name` of a collection, such as `projects`.
+`NAME` is the [name of a collection](../guides/collections.md#the-name-of-a-collection), such as `projects`.
 
 ## `fiche check`
 

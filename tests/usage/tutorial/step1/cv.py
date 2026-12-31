@@ -8,7 +8,7 @@ from fiche import Key, Store
 store = Store("data")
 
 
-@store.collection("projects.yaml", name="projects")
+@store.collection("projects.yaml")
 class Project(BaseModel, extra="forbid"):
     id: Annotated[str, Key()]
     name: str

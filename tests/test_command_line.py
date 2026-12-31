@@ -21,11 +21,11 @@ HERE = Path(__file__).parent
 """
 MODELS = """
 store = Store(HERE)
-@store.collection("skills.yaml", name="skills", sort="id", must_be_referenced=True)
+@store.collection("skills.yaml", sort="id", must_be_referenced=True)
 class Skill(BaseModel):
     id: Annotated[str, Key()]
 
-@store.collection("projects/*.yaml", name="projects")
+@store.collection("projects/*.yaml")
 class Project(BaseModel):
     id: Annotated[str, Key(slug("name"))]
     name: str

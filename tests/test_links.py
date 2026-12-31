@@ -308,11 +308,11 @@ class TestDataThatIsTooHardToChange:
 
         store = Store(tmp_path)
 
-        @store.collection("tags.yaml", name="tags")
+        @store.collection("tags.yaml")
         class Tag(BaseModel):
             id: Annotated[str, Key()]
 
-        @store.collection("items.yaml", name="items")
+        @store.collection("items.yaml")
         class Item(BaseModel):
             tags: Annotated[linked, BeforeValidator(read)]
 

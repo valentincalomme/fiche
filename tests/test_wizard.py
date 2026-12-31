@@ -31,7 +31,7 @@ class TestQuestions:
     ) -> None:
         store = Store(tmp_path)
 
-        @store.collection("items.yaml", name="items")
+        @store.collection("items.yaml")
         class Item(BaseModel):
             title: str = Field(description="Shown on the page.")
 
@@ -44,7 +44,7 @@ class TestQuestions:
     ) -> None:
         store = Store(tmp_path)
 
-        @store.collection("items.yaml", name="items")
+        @store.collection("items.yaml")
         class Item(BaseModel):
             level: Level
             size: Annotated[Literal["s", "m"], Field()] | None = None
@@ -59,11 +59,11 @@ class TestQuestions:
     ) -> None:
         store = Store(tmp_path)
 
-        @store.collection("skills.yaml", name="skills")
+        @store.collection("skills.yaml")
         class Skill(BaseModel):
             id: Annotated[str, Key()]
 
-        @store.collection("items.yaml", name="items")
+        @store.collection("items.yaml")
         class Item(BaseModel):
             skill: Annotated[str, Ref(Skill)]
 
@@ -77,11 +77,11 @@ class TestQuestions:
     ) -> None:
         store = Store(tmp_path)
 
-        @store.collection("skills.yaml", name="skills")
+        @store.collection("skills.yaml")
         class Skill(BaseModel):
             id: Annotated[str, Key()]
 
-        @store.collection("items.yaml", name="items")
+        @store.collection("items.yaml")
         class Item(BaseModel):
             skill: Annotated[str, Ref(Skill)] | None = None
 
@@ -93,7 +93,7 @@ class TestQuestions:
     ) -> None:
         store = Store(tmp_path)
 
-        @store.collection("items.yaml", name="items")
+        @store.collection("items.yaml")
         class Item(BaseModel):
             stars: int
 
@@ -106,7 +106,7 @@ class TestQuestions:
     ) -> None:
         store = Store(tmp_path)
 
-        @store.collection("items.yaml", name="items")
+        @store.collection("items.yaml")
         class Item(BaseModel):
             start: int
             end: int
@@ -214,7 +214,7 @@ class TestEditor:
 def test_arguments_that_do_not_fit(tmp_path: Path, argument: str, message: str) -> None:
     store = Store(tmp_path)
 
-    @store.collection("items.yaml", name="items")
+    @store.collection("items.yaml")
     class Item(BaseModel):
         stars: int
 

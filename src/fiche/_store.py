@@ -6,7 +6,7 @@ import difflib
 import re
 import types
 from dataclasses import dataclass, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -52,6 +52,8 @@ if TYPE_CHECKING:
     from fiche._generate import Generator
 
 M = TypeVar("M", bound=BaseModel)
+
+WILDCARD = re.compile(r"[*?\[]")
 
 
 @dataclass(frozen=True)
@@ -169,7 +171,7 @@ class Store:
 
     store = Store("data")
 
-    @store.collection("skills.csv", name="skills", sort="name")
+    @store.collection("skills.csv", sort="name")
     class Skill(BaseModel): ...
 
     `store.at("other/folder")` is a store with the same collections and other files.
@@ -203,7 +205,8 @@ class Store:
     ) -> Callable[[type[M]], type[M]]:
         """Register the class below this, whose records are in the files that match `pattern`.
 
-        The class stays as it is. Without `name`, the collection is called after it.
+        The class stays as it is. Without `name`, the collection is called after its file or folder:
+        "links" for links.yaml and for links/*.yaml.
         """
 
         def register(model: type[M]) -> type[M]:
@@ -223,9 +226,9 @@ class Store:
         """Do what `collection` does, for a model that is defined elsewhere."""
         if not _is_model(model):
             raise TypeError(f"{model!r} is not a Pydantic model")
-        name = name or _name_of(model)
+        name = name or _name_of(pattern, model)
         if name in self._given or name in self._registered:
-            raise TypeError(f"two collections are called {name!r}")
+            raise TypeError(f"two collections are called {name!r}, give one of them a name=")
         registration = _Registration(model, pattern, settings)
         if _is_defined(model):
             # So that a wrong setting is an error on the line that has it
@@ -318,8 +321,19 @@ class Store:
         return entries, problems
 
 
-def _name_of(model: type[BaseModel]) -> str:
-    """What a collection without a name is called: "reading_list" for ReadingList."""
+def _name_of(pattern: str, model: type[BaseModel]) -> str:
+    """What a collection without a name is called.
+
+    That is the name of its file, or of the folder if there can be several: "links" for both
+    links.yaml and links/*.yaml. A pattern such as *.yaml has neither, so the class names it.
+    """
+    *folders, file = PurePosixPath(pattern).parts
+    fixed = [part for part in folders if not WILDCARD.search(part)]
+    if not WILDCARD.search(file):
+        fixed.append(PurePosixPath(file).stem)
+    if fixed:
+        # Templates and SQL can use such a name without quotes
+        return re.sub(r"\W+", "_", fixed[-1])
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", model.__name__).lower()
 
 

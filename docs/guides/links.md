@@ -3,7 +3,7 @@
 Mark a field with `Ref` to say that it holds the key of a record of another class:
 
 ``` python
-@store.collection("tasks.yaml", name="tasks")
+@store.collection("tasks.yaml")
 class Task(BaseModel):
     title: str
     project: Annotated[str, Ref(Project)]
@@ -47,7 +47,7 @@ The first problem is the broken link. The second appears because nothing uses th
 ## Records that must be used
 
 ``` python
-@store.collection("skills.yaml", name="skills", must_be_referenced=True)
+@store.collection("skills.yaml", must_be_referenced=True)
 class Skill(BaseModel):
     id: Annotated[str, Key()]
     name: str

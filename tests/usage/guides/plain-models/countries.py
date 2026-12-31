@@ -9,5 +9,5 @@ class Country(BaseModel):
 
 
 store = Store("data")
-store.add(Country, "visited.csv", name="visited", key="code")
-store.add(Country, "planned.csv", name="planned", key="code", sort="name")
+store.add(Country, "visited.csv", key="code")
+store.add(Country, "planned.csv", key="code", sort="name")
