@@ -118,6 +118,8 @@ def parse(
         data, root = _load_yaml(text, strict)
     else:
         data = _load(suffix, text, strict)
+    if suffix in (".yaml", ".yml") and _is_blank(data, at):
+        return
     if at is not None:
         if not isinstance(data, dict) or at not in data:
             raise ValueError(f"no top-level entry {at!r}")
@@ -132,6 +134,13 @@ def parse(
         # Every problem with a file is a ValueError
         # ruff: ignore[type-check-without-type-error]
         raise ValueError(f"expected a list or a mapping, found {type(data).__name__}")
+
+
+def _is_blank(data: Any, at: str | None) -> bool:
+    """Whether a YAML file has nothing, or only comments, where its records belong."""
+    if at is not None and isinstance(data, dict) and at in data:
+        data = data[at]
+    return data is None
 
 
 def _load(suffix: str, text: str, strict: bool = True) -> Any:
@@ -313,7 +322,7 @@ def dump(
     if suffix not in (".yaml", ".yml"):
         raise RewriteError(f"unsupported file type {suffix!r}, use one of {', '.join(SUFFIXES)}")
     column = 0 if at is None else 2
-    start = "" if at is None else _yaml_field(at, None, 0).split(":")[0] + ":\n"
+    start = _yaml_start(at)
     if many:
         return start + ("".join(_yaml_item(r, column) for r in records) or " " * column + "[]\n")
     fields = "".join(_yaml_field(k, v, column) for k, v in records[0].items())
@@ -361,6 +370,8 @@ def holds_list(path: Path, text: str, at: str | None) -> bool:
     if suffix in (".csv", ".tsv", ".jsonl", ".txt"):
         return True
     data = _load(suffix, _normal(text))
+    if _is_blank(data, at):
+        return True
     return isinstance(data if at is None else data[at], list)
 
 
@@ -369,7 +380,7 @@ def other_entries(path: Path, text: str, at: str | None) -> list[str]:
     suffix = path.suffix.lower()
     if at is None or suffix in (".csv", ".tsv", ".jsonl", ".txt"):
         return []
-    return [str(name) for name in _load(suffix, _normal(text)) if name != at]
+    return [str(name) for name in _load(suffix, _normal(text)) or () if name != at]
 
 
 def has_comments(path: Path, text: str) -> bool:
@@ -686,6 +697,10 @@ def _yaml_field(name: str, value: Any, column: int) -> str:
     return re.sub(r"\n(?=[^\n])", "\n" + indent, text) + indent
 
 
+def _yaml_start(at: str | None) -> str:
+    return "" if at is None else _yaml_field(at, None, 0).split(":")[0] + ":\n"
+
+
 def _yaml_item(record: Mapping[str, Any], column: int) -> str:
     """A record as an item of a list."""
     fields = "".join(_yaml_field(k, v, column + 2) for k, v in record.items())
@@ -694,12 +709,12 @@ def _yaml_item(record: Mapping[str, Any], column: int) -> str:
 
 def _append_yaml(text: str, at: str | None, records: Sequence[Mapping[str, Any]]) -> str:
     root, nodes = _yaml_records(text, at)
-    empty = root is None or (isinstance(root, yaml.ScalarNode) and root.value == "")
+    empty = root is None or root.tag == "tag:yaml.org,2002:null"
     if empty or (isinstance(root, yaml.SequenceNode) and not root.value):
         column = 0 if at is None else 2
         items = "".join(_yaml_item(r, column) for r in records)
         if root is None:
-            return _ended(text) + items
+            return _ended(text) + _yaml_start(at) + items
         before = text[: root.start_mark.index].rstrip(" ")
         after = text[root.end_mark.index :]
         return _ended(before) + items + after.lstrip(" ").removeprefix("\n")
