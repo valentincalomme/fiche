@@ -81,16 +81,16 @@ def _all_or_nothing(database: sqlite3.Connection) -> Generator[None]:
     # A record can be written before the one it refers to
     (deferred,) = _first_row(database, "PRAGMA defer_foreign_keys")
     database.execute("PRAGMA defer_foreign_keys = ON")
+    end = (f"PRAGMA defer_foreign_keys = {deferred}", "RELEASE fiche")
     try:
         yield
     except BaseException:
         if database.in_transaction:  # SQLite already ended it if the disk is full, for example
-            database.execute("ROLLBACK TO fiche")
+            for sql in ("ROLLBACK TO fiche", *end):
+                database.execute(sql)
         raise
-    finally:
-        if database.in_transaction:
-            database.execute(f"PRAGMA defer_foreign_keys = {deferred}")
-            database.execute("RELEASE fiche")
+    for sql in end:
+        database.execute(sql)
 
 
 def _first_row(database: sqlite3.Connection, sql: str) -> Any:
