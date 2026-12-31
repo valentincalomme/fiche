@@ -46,7 +46,19 @@ Other rules are not carried over, because SQLite can't check them in the same wa
 
 `--with-source` adds the columns `_file` and `_position`.
 
-From Python, use `store.load().to_sqlite("build/cv.db")`.
+## From Python
+
+`to_sqlite` takes the same path. It also takes an open connection, for a database that only exists in memory:
+
+``` pycon
+>>> database = sqlite3.connect(":memory:")
+>>> store.load().to_sqlite(database)
+>>> database.execute("SELECT name FROM skills").fetchall()
+[('Python',), ('Markdown',)]
+>>> database.close()
+```
+
+That adds the tables to what the database already has. If one of them exists, you get an error and nothing changes. [A database for your tests](test-database.md) shows how to use this.
 
 ## Pitfalls
 

@@ -72,6 +72,7 @@ test = [
     "pytest >= 9.2.0", # Earlier versions want text in .config/pytest.toml where this one wants a number
     "pytest-cov >= 7.0.0",
     "pytest-xdist >= 3.6.1",
+    "sqlmodel >= 0.0.24", # The documentation fills tables made with it
     "towncrier >= 25.8.0",
     "zensical >= 0.1.8", # The examples in the documentation build a website
 ]

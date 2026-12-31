@@ -1,4 +1,5 @@
 import sqlite3
+from collections.abc import Generator
 from contextlib import closing
 from datetime import date
 from decimal import Decimal
@@ -216,6 +217,60 @@ def test_other_files_are_not_replaced(tmp_path: Path) -> None:
         with pytest.raises(SqliteError):
             data.to_sqlite(tmp_path / name)
         assert (tmp_path / name).read_bytes() == before
+
+
+class TestAnOpenDatabase:
+    """A test often wants a new database that only exists in memory."""
+
+    @pytest.fixture
+    def database(self) -> Generator[sqlite3.Connection]:
+        with closing(sqlite3.connect(":memory:")) as database:
+            yield database
+
+    def test_gets_the_tables(self, tmp_path: Path, database: sqlite3.Connection) -> None:
+        make(tmp_path).load().to_sqlite(database)
+        assert database.execute("SELECT id FROM projects").fetchall() == [("x",), ("y",)]
+        assert not database.in_transaction, "the tables should be committed"
+
+    def test_can_check_references_and_return_rows_in_its_own_way(
+        self, tmp_path: Path, database: sqlite3.Connection
+    ) -> None:
+        database.execute("PRAGMA foreign_keys = ON")
+        database.row_factory = lambda _, row: {"values": row}
+        make(tmp_path).load().to_sqlite(database)  # projects come before the skills they refer to
+        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+            database.execute("UPDATE projects SET parent = 'gone'")
+
+    def test_leaves_a_transaction_to_the_one_who_started_it(
+        self, tmp_path: Path, database: sqlite3.Connection
+    ) -> None:
+        database.execute("BEGIN")
+        make(tmp_path).load().to_sqlite(database)
+        database.rollback()
+        assert database.execute("SELECT name FROM sqlite_schema").fetchall() == []
+
+    def test_stays_as_it_was_if_a_table_exists(
+        self, tmp_path: Path, database: sqlite3.Connection
+    ) -> None:
+        database.execute("CREATE TABLE skills (mine)")
+        with pytest.raises(SqliteError, match='table "skills" already exists'):
+            make(tmp_path).load().to_sqlite(database)
+        assert database.execute("SELECT name FROM sqlite_schema").fetchall() == [("skills",)]
+
+    def test_says_when_it_is_full(self, tmp_path: Path, database: sqlite3.Connection) -> None:
+        """SQLite can end the transaction itself, and undoing it again would hide the reason."""
+        database.execute("PRAGMA max_page_count = 12")
+        store = make(tmp_path)
+        (tmp_path / "links.csv").write_text(f"url,group\nu,{'long' * 20_000}\n")
+        with pytest.raises(SqliteError, match="full"):
+            store.load().to_sqlite(database)
+        assert database.execute("SELECT name FROM sqlite_schema").fetchall() == []
+
+    def test_is_not_a_path(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        data = make(tmp_path).load()
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(SqliteError, match=r"to_sqlite\(sqlite3.connect"):
+            data.to_sqlite(":memory:")
 
 
 class Tree(BaseModel):

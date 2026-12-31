@@ -51,6 +51,7 @@ nav = [
         { "Things that expire" = "cookbook/expiry.md" },
         { "A model that changes" = "cookbook/changing-model.md" },
         { "Questions in SQL" = "cookbook/sql.md" },
+        { "A database for your tests" = "cookbook/test-database.md" },
         { "Testing" = "cookbook/testing.md" },
     ] },
     { "Reference" = [

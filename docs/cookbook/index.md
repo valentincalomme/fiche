@@ -11,6 +11,7 @@ Some situations come up in almost every project that keeps data in files. Each r
 | [Things that expire](expiry.md) | Which certifications are still valid, and which end soon? |
 | [A model that changes](changing-model.md) | How do I add, rename or tighten a field when I already have data? |
 | [Questions in SQL](sql.md) | How do I count, join and group? |
+| [A database for your tests](test-database.md) | How do I fill a small database for each test? |
 | [Testing](testing.md) | How do I check a rule that covers more than one record? |
 
 The recipes use the project from [the demo](../start/demo.md).
