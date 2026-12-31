@@ -51,7 +51,7 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### `check --fix` only sorts and adds
 
-*Decided.* It sorts records, fills in missing IDs and writes defaults. It never deletes or changes a value that someone wrote. Commands that do are separate, and ask first.
+*Decided.* It sorts records, fills in missing IDs and writes defaults. It never deletes or changes a value that someone wrote. Commands that do are separate, and ask first. `fiche set` doesn't ask, because you typed the exact change yourself (a working choice).
 
 ### Text is edited, and not written again
 

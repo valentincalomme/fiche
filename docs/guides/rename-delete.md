@@ -1,10 +1,36 @@
-# Rename and delete
+# Change and delete
 
-You can edit files by hand and let `check` find the links that broke. These commands do both in one step.
+You can edit files by hand and let `check` find what is wrong. These commands do both in one step.
+
+## Change a field
+
+``` console
+$ fiche set projects recipe-site status=finished skills=python
+changed data/projects/personal.yaml
+after this, id: 'markdown' is not used by any record
+$ git diff -U0
+diff --git a/data/projects/personal.yaml b/data/projects/personal.yaml
+index 741ec5a..421c78f 100644
+--- a/data/projects/personal.yaml
++++ b/data/projects/personal.yaml
+@@ -4 +4 @@
+-  status: active
++  status: finished
+@@ -6 +6 @@
+-  skills: [python, markdown]
++  skills: [python]
+```
+
+- Write values as in [`fiche add`](add.md#one-record-without-questions).
+- `skills=` without a value removes the field, so that it gets its default.
+- Nothing is written if a value doesn't fit the model, or a link leads nowhere.
+- You can only change records of collections with a [`Key`](ids.md), and one record at a time.
+- In [Markdown](markdown.md) files, you can change the fields at the top, but not the text below them.
 
 ## Change an ID
 
 ``` console
+$ git checkout -q .
 $ fiche rename projects recipe-site recipes --yes
 notes Keeping a CV in Git: project -> recipes
 changed data/projects/personal.yaml

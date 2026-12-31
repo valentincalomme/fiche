@@ -118,7 +118,8 @@ def _project(*, example: bool) -> Generator[None]:
 
 def _forget_modules() -> None:
     """So that the next import reads the file of this page, and not one of another test."""
-    for name in ("countries", "cv", "data", "keys", "links", "reading", "reports"):
+    names = ("countries", "cv", "data", "keys", "links", "people", "reading", "reports")
+    for name in names:
         sys.modules.pop(name, None)
 
 

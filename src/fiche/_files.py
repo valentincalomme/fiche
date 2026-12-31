@@ -261,7 +261,8 @@ def edit(
     """Change values that are in a file, or remove records, and leave the rest as it is.
 
     `records` has the new raw record for each one in the file, or None to remove it. Fields
-    can't be added. The caller must check the result by parsing it.
+    can't be added to a record, only to data inside one of its fields. The caller must check
+    the result by parsing it.
     """
     old = [found.raw for found in parse(path, text, at, body)]
     kept = [i for i, record in enumerate(records) if record is not None]
@@ -274,7 +275,11 @@ def edit(
     elif suffix == ".jsonl":
         lines = [line for line in result.split("\n") if line.strip()]
         result = "".join(
-            (lines[i] if records[i] == old[i] else json.dumps(records[i], ensure_ascii=False))
+            (
+                lines[i]
+                if records[i] == old[i]
+                else json.dumps(_plain(records[i]), ensure_ascii=False)
+            )
             + "\n"
             for i in kept
         )
@@ -285,7 +290,7 @@ def edit(
             raise RewriteError("JSON with comments or trailing commas can only be read for now")
         data = json.loads(result)
         holder = data if at is None else data[at]
-        new = [records[i] for i in kept] if isinstance(holder, list) else records[0]
+        new = _plain([records[i] for i in kept] if isinstance(holder, list) else records[0])
         result = str(_json_style(result)(new if at is None else {**data, at: new}))
     elif suffix == ".toml":
         result = _edit_toml(result, at, records, old)
@@ -378,6 +383,8 @@ def holds_list(path: Path, text: str, at: str | None) -> bool:
     suffix = path.suffix.lower()
     if suffix in (".csv", ".tsv", ".jsonl", ".txt"):
         return True
+    if suffix in (".md", ".markdown"):
+        return False
     data = _load(suffix, _normal(text))
     if _is_blank(data, at):
         return True
@@ -406,6 +413,10 @@ def has_comments(path: Path, text: str) -> bool:
         text = text[start:stop]
     elif suffix not in (".yaml", ".yml"):
         return False
+    return _yaml_has_comments(text)
+
+
+def _yaml_has_comments(text: str) -> bool:
     end = 0
     for token in yaml.scan(text, Loader=yaml.SafeLoader):
         if "#" in text[end : token.start_mark.index]:
@@ -681,21 +692,25 @@ class _Dumper(yaml.SafeDumper):
 
 
 def _write_text(dumper: _Dumper, value: str) -> yaml.ScalarNode:
-    style = "|" if "\n" in value else None
+    # PyYAML writes a block of only empty lines in a way that it can't read
+    style = None if "\n" not in value else "|" if value.strip() else '"'
     return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
 
 
 _Dumper.add_representer(str, _write_text)
 
 
-def _yaml_field(name: str, value: Any, column: int) -> str:
-    """`name: value`, ending where the next field at this column can start."""
+def _yaml_field(name: str, value: Any, column: int, *, block: bool = False) -> str:
+    """`name: value`, ending where the next field at this column can start.
+
+    With `block`, a list has a line for each item, instead of only when it holds nested data.
+    """
     if not isinstance(value, (date, datetime)):
         value = _plain(value)
     text = yaml.dump(
         {name: value},
         Dumper=_Dumper,
-        default_flow_style=False if isinstance(value, str) else None,
+        default_flow_style=False if block or isinstance(value, str) else None,
         allow_unicode=True,
         width=10**9,
         sort_keys=False,
@@ -778,12 +793,15 @@ def _yaml_edits(text: str, node: Any, old: Any, new: Any) -> Iterator[tuple[int,
                 if re.search(r"^\s*#", text[key.end_mark.index : end], re.MULTILINE):
                     raise RewriteError(f"{name} has a comment that would be lost")
                 yield key.end_mark.index, end, ": []\n"
-            else:
-                yield from _yaml_edits(text, value, old[name], new[name])
+            elif old[name] != new[name]:
+                yield from _yaml_value_edits(text, node, key, value, old[name], new[name])
     elif isinstance(node, yaml.SequenceNode) and isinstance(new, list):
         if len(new) == len(old):
             for item, before, after in zip(node.value, old, new, strict=True):
                 yield from _yaml_edits(text, item, before, after)
+            return
+        if new[: len(old)] == old:
+            yield _yaml_items_after(text, node, new[len(old) :])
             return
         left = list(new)
         kept = [bool(left) and left[0] == item and left.pop(0) is not left for item in old]
@@ -794,9 +812,68 @@ def _yaml_edits(text: str, node: Any, old: Any, new: Any) -> Iterator[tuple[int,
         start, end = node.start_mark.index, node.end_mark.index
         if text[start : start + 1] in ("&", "!"):
             raise RewriteError("a value uses an anchor or tag")
-        yield start, end, _yaml_scalar(new, node.style)
+        # Nothing is written for an empty value, and then the name is right before it
+        gap = " " if start == end else ""
+        yield start, end, gap + _yaml_scalar(new, node.style)
     else:
         raise RewriteError("can't change this value")
+
+
+def _yaml_value_edits(
+    text: str, node: yaml.MappingNode, key: Any, value: Any, old: Any, new: Any
+) -> list[tuple[int, int, str]]:
+    """Change the value of a field with small edits, or else write the whole field again."""
+    lines = isinstance(new, str) and "\n" in new and not node.flow_style
+    try:
+        edits = list(_yaml_edits(text, value, old, new))
+    except RewriteError:
+        whole = _yaml_whole_field(text, node, key, value, new)
+        if whole is None:
+            raise
+        return [whole]
+    # A text of several lines would get \n in it, which is hard to read
+    whole = _yaml_whole_field(text, node, key, value, new) if lines else None
+    return edits if whole is None else [whole]
+
+
+def _yaml_whole_field(
+    text: str, node: yaml.MappingNode, key: Any, value: Any, new: Any
+) -> tuple[int, int, str] | None:
+    """The edit that writes a field again, or None if that would lose something."""
+    start, column = key.start_mark.index, key.start_mark.column
+    collection = isinstance(value, yaml.CollectionNode)
+    inline = node.flow_style or (collection and value.flow_style)
+    end = value.end_mark.index if inline else _line_end(text, _last_line(text, value))
+    own = " " * column + text[start:end]
+    linked = (yaml.AnchorToken, yaml.AliasToken, yaml.TagToken)
+    if any(isinstance(t, linked) for t in yaml.scan(own, Loader=yaml.SafeLoader)):
+        return None
+    # The scanner takes a comment behind the sign of a block of text as a part of it
+    sign = isinstance(value, yaml.ScalarNode) and value.style in ("|", ">")
+    if _yaml_has_comments(own) or (sign and "#" in own.partition("\n")[0]):
+        return None
+    if inline:
+        return value.start_mark.index, end, _yaml_scalar(new, None)
+    field = _yaml_field(key.value, new, column, block=collection).rstrip(" ")
+    if isinstance(new, list) and isinstance(value, yaml.SequenceNode):
+        # Items may be further to the right than the name, or right below it
+        shift = " " * (value.start_mark.column - column)
+        field = re.sub(r"\n(?=[^\n])", "\n" + shift, field)
+    return start, end, field
+
+
+def _yaml_items_after(text: str, node: yaml.SequenceNode, items: Sequence[Any]) -> Any:
+    """The edit that adds items at the end of a list."""
+    if node.flow_style:
+        if text[node.start_mark.index] != "[":
+            raise RewriteError("a list uses an anchor or tag")
+        place = node.value[-1].end_mark.index if node.value else node.start_mark.index + 1
+        added = ", ".join(_yaml_scalar(item, None) for item in items)
+        return place, place, f", {added}" if node.value else added
+    place = _line_end(text, _last_line(text, node))
+    indent = " " * node.start_mark.column
+    lines = "".join(f"{indent}- {_yaml_scalar(item, None)}\n" for item in items)
+    return place, place, lines if text[:place].endswith("\n") else "\n" + lines
 
 
 def _yaml_scalar(value: Any, style: str | None) -> str:
@@ -804,8 +881,17 @@ def _yaml_scalar(value: Any, style: str | None) -> str:
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, str) and style == "'" and "\n" not in value:
         return "'" + value.replace("'", "''") + "'"
+    if not isinstance(value, (date, datetime)):
+        value = _plain(value)
     # Written as in [a, b], which is right outside of brackets too.
-    text = yaml.dump([value], Dumper=_Dumper, default_flow_style=True, allow_unicode=True)
+    text = yaml.dump(
+        [value],
+        Dumper=_Dumper,
+        default_flow_style=True,
+        allow_unicode=True,
+        width=10**9,
+        sort_keys=False,
+    )
     return text.strip()[1:-1]
 
 

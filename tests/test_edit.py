@@ -134,6 +134,18 @@ class TestChangingYaml:
                 SHARED.replace("3", "4"),
                 id="a field next to an alias",
             ),
+            pytest.param("- a:\n  b: 2\n", {"a": 1, "b": 2}, "- a: 1\n  b: 2\n", id="no value"),
+            pytest.param("- a: |\n    old\n", {"a": "new"}, "- a: new\n", id="a block of text"),
+            pytest.param(
+                "- a: old\n", {"a": "one\ntwo\n"}, "- a: |\n    one\n    two\n", id="to a block"
+            ),
+            pytest.param(
+                "- a: old # why\n",
+                {"a": "one\ntwo"},
+                '- a: "one\\ntwo" # why\n',
+                id="no block if it would lose a comment",
+            ),
+            pytest.param("- a: old\n", {"a": "\n"}, '- a: "\\n"\n', id="only an empty line"),
         ],
     )
     def test_the_rest_stays_as_it_is(self, text: str, record: Any, expected: str) -> None:
@@ -144,14 +156,14 @@ class TestChangingYaml:
         [
             pytest.param("- <<: {a: 1}\n  b: 2\n", {"a": 1, "b": 3}, "uses <<", id="merged fields"),
             pytest.param("- a: 1\n  b: 2\n", {"b": 3}, "at once", id="change and remove a field"),
-            pytest.param(
-                "- a: [1, 2, 3]\n", {"a": [9, 8]}, "at once", id="change and remove an item"
-            ),
             pytest.param(SHARED, {"a": "one", "b": "two", "c": 3}, "b is an alias", id="an alias"),
             pytest.param(SHARED, {"a": "two", "b": "one", "c": 3}, "anchor or tag", id="an anchor"),
             pytest.param(SHARED, {"a": "one", "c": 3}, "an alias", id="remove an alias"),
             pytest.param("- a:\n    # why\n    - 1\n", {"a": []}, "would be lost", id="a comment"),
-            pytest.param("- a: |\n    text\n", {"a": "new"}, "can't change", id="a block of text"),
+            pytest.param(
+                "- a: | # why\n    text\n", {"a": "new"}, "can't change", id="a comment at a block"
+            ),
+            pytest.param("- a: &x [1]\n  b: *x\n", {"a": [1, 2], "b": [1]}, "tag", id="a list"),
             pytest.param("- {a: 1, b: 2 # c\n  }\n", {"a": 1}, "# sign", id="a comment in braces"),
             pytest.param("- a: 1\n  b: 2\n", {}, "nothing would be left", id="remove every field"),
             pytest.param(
@@ -168,6 +180,36 @@ class TestChangingYaml:
     def test_what_is_too_hard_is_refused(self, text: str, record: Any, message: str) -> None:
         with pytest.raises(RewriteError, match=message):
             changed("a.yaml", text, record)
+
+
+class TestChangingYamlLists:
+    @pytest.mark.parametrize(
+        ("text", "items", "expected"),
+        [
+            pytest.param("- a: [1, 2,]\n", [1, 2, 3], "- a: [1, 2, 3,]\n", id="more in brackets"),
+            pytest.param("- a: []\n", [1, 2], "- a: [1, 2]\n", id="the first in brackets"),
+            pytest.param("- a: [1, 2, 3]\n", [9, 8], "- a: [9, 8]\n", id="others in brackets"),
+            pytest.param(
+                "- a: [1]\n", [2, "x, y"], "- a: [2, 'x, y']\n", id="an item with a comma"
+            ),
+            pytest.param(
+                "- a:\n    - 1 # one\n  b: 2\n",
+                [1, 2],
+                "- a:\n    - 1 # one\n    - 2\n  b: 2\n",
+                id="more lines keep the comments",
+            ),
+            pytest.param("- a:\n  - 1", [1, 2], "- a:\n  - 1\n  - 2\n", id="no final line break"),
+            pytest.param(
+                "- a:\n    - 1\n    - 2\n  b: 2\n",
+                [3],
+                "- a:\n    - 3\n  b: 2\n",
+                id="other lines are as far to the right",
+            ),
+        ],
+    )
+    def test_keep_their_style(self, text: str, items: list[Any], expected: str) -> None:
+        rest = {"b": 2} if "b: 2" in text else {}
+        assert changed("a.yaml", text, {"a": items, **rest}) == expected
 
 
 class TestChangingToml:

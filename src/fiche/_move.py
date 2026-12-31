@@ -378,5 +378,10 @@ def _refuse(problems: Sequence[Problem], reason: str) -> None:
 
 def _compare(expected: Sequence[_Entry[Any]], result: Sequence[_Entry[Any]]) -> None:
     """Make sure that no record is lost or changed."""
-    if Counter(freeze(e.record) for e in expected) != Counter(freeze(e.record) for e in result):
+    # An invalid record has nothing but its raw data
+    before, after = (
+        Counter(freeze(e.raw if e.record is None else e.record) for e in entries)
+        for entries in (expected, result)
+    )
+    if before != after:
         raise MoveError("the new files would not hold the same data, so nothing was changed")

@@ -1,9 +1,10 @@
-"""Change or remove records that others refer to, and keep the links right."""
+"""Change or remove records, and keep the links between them right."""
 
 from __future__ import annotations
 
 import copy
 import csv
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
@@ -11,13 +12,29 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from fiche._changes import _label
-from fiche._collection import Collection, _Entry, by_file, file_name, freeze
-from fiche._files import edit, holds_list, other_entries, read_text
+from fiche._collection import Collection, Problem, _Entry, by_file, file_name, freeze
+from fiche._files import edit, holds_list, other_entries, read_text, rewrite
 from fiche._fix import Change
-from fiche._move import MoveError, _as_file_name, _compare, _home, _refuse, _sorted
+from fiche._move import (
+    MoveError,
+    _as_file_name,
+    _compare,
+    _home,
+    _portable,
+    _refuse,
+    _sorted,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Hashable, Iterator, Mapping, MutableMapping, Sequence
+    from collections.abc import (
+        Callable,
+        Hashable,
+        Iterable,
+        Iterator,
+        Mapping,
+        MutableMapping,
+        Sequence,
+    )
     from pathlib import Path
 
     from fiche._store import Loc, Store
@@ -41,6 +58,12 @@ class Effect:
 class Renaming:
     changes: list[Change]
     linked: list[Effect]
+
+
+@dataclass(frozen=True)
+class Setting:
+    changes: list[Change]
+    unused: list[str]  # problems with records that nothing refers to after this
 
 
 @dataclass(frozen=True)
@@ -95,6 +118,97 @@ def plan_rename(store: Store, name: str, old: str, new: str) -> Renaming:
         planned |= {path: None, target: text}
     _check(store, entries, raws, planned)
     return Renaming(_changes(planned), linked)
+
+
+def plan_set(
+    store: Store, name: str, key: str, values: Mapping[str, Any], removed: Sequence[str] = ()
+) -> Setting:
+    """Plan to change fields of one record, by their names in the file, and remove others.
+
+    Works on a record that is invalid too, if it's valid after this.
+    """
+    collection = store.collections[name]
+    fields = {file_name(collection.model, f): f for f in collection.model.model_fields}
+    for written in [*values, *removed]:
+        if written not in fields:
+            raise MoveError(f"{name} has no field {written!r}, only {', '.join(fields)}")
+        if fields[written] == collection.key:
+            raise MoveError(f"{written} is the key, change it with `fiche rename {name} {key} NEW`")
+        if fields[written] == collection.body:
+            raise MoveError(f"{written} is the text below the front matter, edit that in the file")
+    entries, before = store._read()
+    place = _find(store, entries, name, key)
+    entry = entries[name][place[1]]
+    if entry.generated is not None:
+        raise MoveError(f"{key!r} is not in its file yet, add it with `fiche check --fix`")
+
+    raw = {n: v for n, v in entry.raw.items() if n not in removed}
+    changed = collection._entry({**raw, **values}, entry.source)
+    if changed.record is None:
+        raise MoveError("nothing was changed:\n" + "\n".join(f"  {e}" for e in changed.errors))
+    typed = _portable(collection, changed, typed=False)
+    for written in values:
+        new, old = (getattr(e.record, fields[written], None) for e in (changed, entry))
+        if entry.record is None or written not in raw or new != old:
+            raw[written] = typed[written]
+    # Without this, `check` would ask to write the default of a field that was just removed
+    defaults = collection._missing_defaults(changed, everything=collection.populate_defaults)
+    raw |= {n: v for n, v in defaults.items() if n in removed}
+    if raw == entry.raw:
+        return Setting([], [])
+
+    path = entry.source.path
+    planned: dict[Path, str | None] = {path: _with_fields(collection, entries[name], entry, raw)}
+    changed = collection._entry(raw, entry.source)
+    target = _renamed_file(collection, entry, changed, key, key) if entry.record else None
+    if target not in (None, path):
+        if target.exists():
+            raise MoveError(f"{target.as_posix()} already exists")
+        planned = {path: None, target: planned[path]}
+
+    after, problems = store._read(planned, unused=False)
+    _refuse(_new_ones(problems, before), "nothing was changed")
+    _compare([changed if e is entry else e for e in entries[name]], after[name])
+    unused = [p.message for p in _new_ones(store._read(planned)[1], before)]
+    return Setting(_changes(planned), unused)
+
+
+def _new_ones(problems: Iterable[Problem], before: Iterable[Problem]) -> list[Problem]:
+    """The problems that weren't there before, also if the file has another name now."""
+    known = Counter(p.message for p in before)
+    result = []
+    for problem in problems:
+        if known[problem.message]:
+            known[problem.message] -= 1
+        else:
+            result.append(problem)
+    return result
+
+
+def _with_fields(
+    collection: Collection[Any], entries: Sequence[_Entry[Any]], entry: _Entry[Any], raw: Any
+) -> str:
+    """The text of a record's file after its fields became those of `raw`."""
+    path = entry.source.path
+    group = by_file(entries)[path]
+    number = next(i for i, other in enumerate(group) if other is entry)
+    raws = [other.raw for other in group]
+    text = read_text(path)
+    body = collection._text_field(path)
+    try:
+        # In steps, because one edit can't change, remove and add fields of the same record
+        for step in (
+            {n: raw.get(n, v) for n, v in entry.raw.items()},
+            {n: raw[n] for n in entry.raw if n in raw},
+        ):
+            raws[number] = step
+            text = edit(path, text, collection.at, body, raws)
+        added: list[dict[str, Any]] = [{} for _ in group]
+        added[number] = {n: v for n, v in raw.items() if n not in entry.raw}
+        text = rewrite(path, text, collection.at, added, range(len(group)))
+        return _sorted(collection, path, text)
+    except (ValueError, csv.Error, yaml.YAMLError) as error:
+        raise MoveError(f"{path.as_posix()}: can't be changed automatically: {error}") from error
 
 
 def plan_delete(store: Store, name: str, keys: Sequence[str]) -> Deletion:
@@ -224,12 +338,10 @@ def _read_valid(store: Store, *, need_files: bool = False) -> Entries:
 
 
 def _find(store: Store, entries: Entries, name: str, key: str) -> Place:
-    field = store.collections[name].key
+    model, field = store.collections[name].model, store.collections[name].key
     if field is None:
         raise MoveError(f"{name} has no key to find a record by")
-    found = [
-        p for p in _places(entries, name) if _text(getattr(_at(entries, p).record, field)) == key
-    ]
+    found = [p for p in _places(entries, name) if _text(_at(entries, p).value(model, field)) == key]
     if len(found) != 1:
         raise MoveError(f"{name} has {'several records' if found else 'no record'} {key!r}")
     return found[0]
