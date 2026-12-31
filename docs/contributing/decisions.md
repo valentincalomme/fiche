@@ -59,7 +59,7 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### The visual editor is a local web page
 
-*Working choice.* It works in every browser with Python's own web server. A terminal app would need a new dependency, and an extension for VS Code would be a second project in another language. The page is plain JavaScript without a build step, and only shows what the server tells it. The price is that its tests need a browser, so they run apart from the others.
+*Working choice.* It works in every browser with Python's own web server. A terminal app would need a new dependency, and an extension for VS Code would be a second project in another language. The page is plain JavaScript without a framework, and only shows what the server tells it. The price is that its tests need a browser, so they run apart from the others.
 
 ## How history is read
 
@@ -77,6 +77,10 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided* for prek, ty and just, and for uv and Zensical. A tool that others maintain is better than a script of our own.
 
+### Biome for the web files
+
+*Working choice.* [Biome](https://biomejs.dev) checks and formats HTML, CSS and JavaScript with one program. The linters that are on PyPI don't check CSS, and the others need Node.js. The price is that Biome is not on PyPI either, so its version is in `.config/mise.toml` and not in `uv.lock`, and Dependabot doesn't update it. `just upgrade` does.
+
 ### Every example runs
 
 *Decided.* The documentation shows files from `tests/usage`, and the tests run its commands and compare the output. The price is that a small change in a message can change many pages, which `just sync` does.
@@ -90,3 +94,7 @@ These choices shape fiche. Read the one that touches your change before you star
 *Decided.* `just build` runs [slimify](https://github.com/valentincalomme/slimify), so that people don't download what only we need. It's also a way to try out slimify on a real package. `slimify.toml` says what goes: the comments, and the docstrings of private code. Public docstrings stay, because editors show them. The price is that the installed code differs from the repository, so `just build` compares what both wheels offer, and fails if anything is missing.
 
 Slimify's action also runs in CI, and its hook checks the wheel before each push, to try out both. They have versions of their own, so a test compares those with `uv.lock`.
+
+### The wheel has a minified page
+
+*Working choice.* slimify only changes Python, so `just build` minifies the files of `fiche edit` before it makes the wheel. The source distribution keeps the readable ones. The price is that people get other files than the ones in the repository, so `just build` also runs the browser tests on the wheel.

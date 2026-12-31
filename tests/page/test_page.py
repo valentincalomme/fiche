@@ -1,6 +1,7 @@
 """What people see and can do on the page of `fiche edit`, in a real browser.
 
-`just test-page` runs this, and fails if any part of page.js didn't run. The answers of the
+`just test-page` runs this, and fails if any part of page.js didn't run, or if a style in page.css
+was for nothing on the page. `just build` runs it on the minified page. The answers of the
 server are tested in test_server.py, which needs no browser.
 """
 
@@ -19,7 +20,7 @@ from pydantic import Field
 from fiche import Key, Record, Ref, Store, Unique
 from fiche._server import EditServer
 
-SCRIPT = Path(__file__).parents[2] / "src/fiche/_page/page.js"
+PAGE = Path(__file__).parents[2] / "src/fiche/_page"
 PROJECTS = """\
 - id: site # short
   name: Site
@@ -58,12 +59,17 @@ class Note(Record):
     text: str
 
 
-# Which parts of page.js ran, for each time that a browser loaded it
+# The parts of a file that were used and those that weren't, for each time a browser loaded it
 Loads = MutableSequence[list[dict[str, Any]]]
 
 
 @pytest.fixture(scope="session")
-def loads() -> Loads:
+def scripts() -> Loads:
+    return []
+
+
+@pytest.fixture(scope="session")
+def styles() -> Loads:
     return []
 
 
@@ -105,7 +111,7 @@ def server(folder: Path) -> Generator[EditServer]:
 
 
 @pytest.fixture
-def page(browser: Browser, server: EditServer, loads: Loads) -> Generator[Page]:
+def page(browser: Browser, server: EditServer, scripts: Loads, styles: Loads) -> Generator[Page]:
     context = browser.new_context(base_url=server.url)
     context.set_default_timeout(5000)
     page = context.new_page()
@@ -114,9 +120,19 @@ def page(browser: Browser, server: EditServer, loads: Loads) -> Generator[Page]:
     session = context.new_cdp_session(page)
     session.send("Profiler.enable")
     session.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+    session.send("DOM.enable")
+    session.send("CSS.enable")
+    session.send("CSS.startRuleUsageTracking")
     yield page
     found = session.send("Profiler.takePreciseCoverage")["result"]
-    loads += [script["functions"] for script in found if script["url"].endswith("/page.js")]
+    scripts += [
+        [part for function in script["functions"] for part in function["ranges"]]
+        for script in found
+        if script["url"].endswith("/page.js")
+    ]
+    # Only page.css is here, because the styles of the browser itself are not tracked
+    rules = session.send("CSS.stopRuleUsageTracking")["ruleUsage"]
+    styles.append([{**rule, "count": int(rule["used"])} for rule in rules])
     context.close()
     assert errors == []
 
@@ -341,26 +357,31 @@ class TestLeaving:
         expect(page.get_by_role("heading")).to_have_text("projects")
 
 
-def parts_that_never_ran(source: str, loads: Loads) -> Iterator[str]:
-    """Each piece of the script that ran in none of the browsers, with its line."""
+def unused(name: str, loads: Loads) -> Iterator[str]:
+    """Each piece of a file that none of the browsers used, with its line."""
+    source = (PAGE / name).read_text(encoding="utf-8")
     ran = [False] * len(source)
-    for functions in loads:
+    for parts in loads:
         this = [False] * len(source)
         # From the outside to the inside, because an inner part can differ from what is around it
-        ranges = [part for function in functions for part in function["ranges"]]
-        for part in sorted(ranges, key=lambda r: (r["startOffset"], -r["endOffset"])):
-            start, end = part["startOffset"], part["endOffset"]
+        for part in sorted(parts, key=lambda r: (r["startOffset"], -r["endOffset"])):
+            start, end = int(part["startOffset"]), int(part["endOffset"])
             this[start:end] = [part["count"] > 0] * (end - start)
         ran = [a or b for a, b in zip(ran, this, strict=True)]
     marks = "".join("+" if done else "-" for done in ran)
     for match in re.finditer(r"-+", marks):
         text = source[match.start() : match.end()].strip()
         if re.search(r"\w", text):
-            yield f"line {source.count(chr(10), 0, match.start()) + 1}: {text}"
+            yield f"{name}, line {source.count(chr(10), 0, match.start()) + 1}: {text}"
 
 
-# This has to be the last test, because it is about all others
-def test_every_part_of_the_script_ran(loads: Loads) -> None:
-    assert loads, "run all of `just test-page`, because this is about the other tests"
-    missed = list(parts_that_never_ran(SCRIPT.read_text(encoding="utf-8"), loads))
-    assert missed == [], "test these, or remove them"
+class TestEverythingIsUsed:
+    """These have to be the last tests, because they are about all others."""
+
+    def test_every_part_of_the_script_ran(self, scripts: Loads) -> None:
+        assert scripts, "run all of `just test-page`, because this is about the other tests"
+        assert list(unused("page.js", scripts)) == [], "test these, or remove them"
+
+    def test_every_style_was_for_something(self, styles: Loads) -> None:
+        assert styles, "run all of `just test-page`, because this is about the other tests"
+        assert list(unused("page.css", styles)) == [], "show these in a test, or remove them"

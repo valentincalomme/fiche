@@ -1,0 +1,59 @@
+// Biome checks and formats the web files, as Ruff does with Python. `just lint` runs it.
+// This is not in .config, because Biome and its extensions for editors only look here.
+{
+  // Only look at the files that .gitignore lets through, so not in site or .venv
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  // Other tools take care of Markdown and YAML
+  "files": { "includes": ["**/*.css", "**/*.html", "**/*.js", "biome.jsonc"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "html": {
+    // Biome only checks HTML after we ask for it
+    "experimentalFullSupportEnabled": true,
+    "formatter": { "enabled": true },
+    "linter": { "enabled": true }
+  },
+  "linter": {
+    // Every rule is on, also the new ones after an upgrade of Biome. With the preset "all", many
+    // would only give advice, which doesn't fail. If one is wrong about a line, use a comment
+    // that starts with biome-ignore. Turn it off below only if it doesn't fit at all.
+    "rules": {
+      "a11y": "error",
+      "complexity": "error",
+      "correctness": "error",
+      "performance": "error",
+      "security": "error",
+      "style": "error",
+      "suspicious": "error"
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            // A limit on these leads to worse code, for the same reason as in ruff.toml
+            "noExcessiveCognitiveComplexity": "off",
+            "noExcessiveLinesPerFunction": "off",
+            "useMaxParams": "off",
+            // "Not this and not that" is how people say it
+            "useSimplifiedLogicExpression": "off"
+          },
+          "correctness": {
+            // Only for Qwik, a framework that we don't use
+            "useQwikValidLexicalScope": "off"
+          },
+          "style": {
+            "noExcessiveLinesPerFile": "off",
+            // The colours are named once, in variables, where a hex colour is clear enough
+            "noHexColors": "off",
+            // The few numbers here explain themselves, such as the rows of a text field
+            "noMagicNumbers": "off",
+            // One that fits on a line is easier to read than an if with an else
+            "noTernary": "off"
+          }
+        }
+      }
+    }
+  ]
+}

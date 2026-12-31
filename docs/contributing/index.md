@@ -12,10 +12,10 @@ Could the bug help someone do harm? Then [report it privately](https://github.co
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems). [mise](https://mise.jdx.dev/getting-started.html) installs both, with the versions from `.config/mise.toml`. Python comes from uv. The tests of `fiche edit` use the Chrome or Chromium on your computer. If you have neither, run `uv run playwright install chromium`.
+You need [uv](https://docs.astral.sh/uv/), [just](https://just.systems) and [Biome](https://biomejs.dev). [mise](https://mise.jdx.dev/getting-started.html) installs all three, with the versions from `.config/mise.toml`. Python comes from uv. The tests of `fiche edit` use the Chrome or Chromium on your computer. If you have neither, run `uv run playwright install chromium`.
 
 ``` bash
-mise trust && mise install   # or install uv and just yourself
+mise trust && mise install   # or install uv, just and Biome yourself
 just install                 # sets up .venv and the git hooks
 just check                   # runs the linters, type checker and tests
 ```
@@ -36,18 +36,19 @@ just check                   # runs the linters, type checker and tests
 | `just sync` | Puts the real output of every command into the documentation |
 | `just serve-docs` | Shows the documentation while you work on it |
 
-Each tool has its settings in `.config`, with the reasons next to them. `slimify.toml` and `zensical.toml` are at the top, because their tools look there. `pyproject.toml` is only about the package.
+Each tool has its settings in `.config`, with the reasons next to them. `biome.jsonc`, `slimify.toml` and `zensical.toml` are at the top, because their tools look there. `pyproject.toml` is only about the package.
 
 ## Write code
 
 - **When a linter complains, change the code.** If the rule is wrong about a line, name the rule in a comment above that line, with the reason in a comment above that. `just lint` refuses an exception without one.
 - **A parameter asks for no more than the function uses**: `Iterable` or `Mapping`, not `list` or `dict`. What a function returns is precise.
+- **The page of `fiche edit` follows the same rules.** Biome checks and formats its HTML, CSS and JavaScript, as Ruff does with Python. You work on the readable files, and only the wheel gets minified ones.
 - **Explain a line that someone could "improve" by mistake**, in a comment.
 
 ## Write tests
 
 - The name of a test says what fiche does, so that a failure explains itself.
-- Every line and branch is covered, in Python and in the script of `fiche edit`. If a test can't reach a line, remove the line.
+- Every line and branch is covered, in Python and in the script of `fiche edit`, and every style of its page is used. If a test can't reach a line, remove the line.
 - Coverage says that a line ran, and not that it was right. So a test also needs the values that could break it.
 - A bug gets a test that fails because of it, before the fix.
 
