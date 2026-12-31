@@ -9,14 +9,14 @@ inputs:
     default: "."
   python-version:
     description: Python version to use.
-    default: "3.13"
+    default: "3.14"
   requirements:
     description: Other packages that your models import, separated by spaces.
     default: ""
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v7
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
     - shell: bash
