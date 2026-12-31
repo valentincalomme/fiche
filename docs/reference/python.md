@@ -2,6 +2,20 @@
 
 Everything is imported from `fiche`. Names that start with an underscore may change at any time.
 
+## `Record`
+
+``` python
+class Address(BaseModel):
+    city: str
+
+
+class Person(Record, extra="forbid"):
+    name: str
+    address: Address
+```
+
+The base class for your models. It does what a Pydantic `BaseModel` does, and takes the same settings. The commands report a `Record` that isn't on a store. A store also takes models that extend `BaseModel`.
+
 ## `Store`
 
 ``` python
@@ -9,7 +23,7 @@ store = Store("data")
 
 
 @store.collection("books/*.yaml", sort="title")
-class Book(BaseModel):
+class Book(Record):
     title: str
 ```
 

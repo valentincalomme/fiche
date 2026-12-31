@@ -4,6 +4,7 @@ from fiche._collection import Collection, CollectionError, Problem, Records, Sou
 from fiche._generate import content_hash, slug, uuid
 from fiche._headings import Headings
 from fiche._markers import Key, Unique
+from fiche._record import Record
 from fiche._store import Ref, Store, StoreData
 from fiche._version import __version__
 
@@ -13,6 +14,7 @@ __all__ = [
     "Headings",
     "Key",
     "Problem",
+    "Record",
     "Records",
     "Ref",
     "Source",

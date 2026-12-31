@@ -39,7 +39,7 @@ The link decides what happens to the record that holds it, through `on_delete`:
 
 ``` python
 @store.collection("tasks.yaml")
-class Task(BaseModel):
+class Task(Record):
     title: str
     project: Annotated[str, Ref(Project, on_delete="cascade")]
 ```

@@ -64,12 +64,12 @@ If a collection has one file, new records go there. Otherwise, say where with `-
 
 ``` python
 @store.collection("links/**/*.yaml", new_records="links/inbox.yaml")
-class Link(BaseModel):
+class Link(Record):
     title: str
 
 
 @store.collection("projects/*.yaml", new_records="projects/{id}.yaml")
-class Project(BaseModel):
+class Project(Record):
     id: Annotated[str, Key()]
 ```
 

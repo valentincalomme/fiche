@@ -34,7 +34,7 @@ $ sed -n '/^store/,/^    content/p' cv.py
 store = Store(Path(__file__).parent / "data")
 
 
-class Entry(BaseModel, extra="forbid"):
+class Entry(Record, extra="forbid"):
     """What the classes below have in common."""
 
 

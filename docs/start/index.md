@@ -20,7 +20,7 @@ uv add fiche
 --8<-- "tests/usage/quickstart/data.py"
 ```
 
-The class says what a record looks like. It's an ordinary [Pydantic](https://docs.pydantic.dev) model, so all types and validators work. The line above it registers the class on the `store`, and says which files hold such records. `Unique()` says that a URL can't appear twice, and `extra="forbid"` turns a misspelled field into an error.
+The class says what a record looks like. A `Record` is a [Pydantic](https://docs.pydantic.dev) model, so all of its types and validators work. The line above it registers the class on the `store`, and says which files hold such records. `Unique()` says that a URL can't appear twice, and `extra="forbid"` turns a misspelled field into an error.
 
 ## Write some
 

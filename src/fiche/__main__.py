@@ -18,6 +18,7 @@ from fiche._editor import EditorError, write_editor_files
 from fiche._fix import Change, FixError, plan, write
 from fiche._links import plan_delete, plan_prune, plan_rename
 from fiche._move import MoveError, plan_convert, plan_import
+from fiche._record import Record
 from fiche._skill import SkillError, write_skill
 from fiche._sqlite import SqliteError
 from fiche._store import Store
@@ -444,6 +445,19 @@ def _load_stores(path: Path, chosen: str | None) -> dict[str, Store]:
         if not any(collection is c for c in every):
             raise ValueError(
                 f"{path.as_posix()}: {name} is not in the Store, so it would not be checked"
+            )
+    models = [c.model for c in every]
+    for name, value in vars(module).items():
+        # A class that others extend is a base, and one from elsewhere can be there for its type
+        if (
+            isinstance(value, type)
+            and issubclass(value, Record)
+            and value.__module__ == module.__name__
+            and not any(issubclass(model, value) for model in models)
+        ):
+            raise ValueError(
+                f"{path.as_posix()}: {name} is not in a Store, so it would not be checked. "
+                "Register it, or extend BaseModel if it's only a part of a record."
             )
     if chosen is not None:
         return {chosen: stores[chosen]}

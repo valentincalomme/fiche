@@ -37,15 +37,15 @@ Describe a record, in `data.py`:
 ```python
 from typing import Annotated
 
-from pydantic import BaseModel, HttpUrl
+from pydantic import HttpUrl
 
-from fiche import Store, Unique
+from fiche import Record, Store, Unique
 
 store = Store()
 
 
 @store.collection("links.yaml")
-class Link(BaseModel, extra="forbid"):
+class Link(Record, extra="forbid"):
     title: str
     url: Annotated[HttpUrl, Unique()]
     tags: list[str] = []

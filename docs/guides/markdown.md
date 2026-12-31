@@ -4,7 +4,7 @@ A Markdown file is one record, made of its front matter. Set `body` to get the t
 
 ``` python
 @store.collection("notes/*.md", body="content")
-class Note(BaseModel):
+class Note(Record):
     title: str
     published: date
     content: str
@@ -18,7 +18,7 @@ Without `body`, the text is ignored. Checks, links and fixes work as in other fo
 
 ``` python
 @store.collection("notes/*.md", body="content")
-class Note(BaseModel):
+class Note(Record):
     content: Annotated[str, Headings("# *", "*", "## What I learned")]
 ```
 

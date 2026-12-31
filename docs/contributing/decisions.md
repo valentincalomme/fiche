@@ -29,7 +29,11 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### A decorator connects a model to its files
 
-*Decided.* A model is a plain Pydantic class that knows nothing about files. `@store.collection` registers it, as in FastAPI. An earlier trial version had a base class for this, `Record`. Two ways to say the same thing would have been harder to learn, so it's gone. The price is that a module with models has to be imported before its collections exist, and that fiche can't tell when you forgot to register a class.
+*Decided.* A model knows nothing about files. `@store.collection` registers it, as in FastAPI. In an earlier trial version, class arguments of `Record` said where the files were. Two ways to say the same thing would have been harder to learn, so those are gone. The price is that a module with models has to be imported before its collections exist.
+
+### Models extend `Record`
+
+*Decided.* `Record` adds nothing to Pydantic's `BaseModel`, but reads better: it says that the class is about records in files. It also lets fiche report a class that you forgot to register. That check is a working choice. A store still takes any `BaseModel`, for models from elsewhere.
 
 ### The folder belongs to the store
 

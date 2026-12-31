@@ -1,15 +1,13 @@
 from datetime import date
 from typing import Annotated
 
-from pydantic import BaseModel
-
-from fiche import Headings, Key, Store, slug
+from fiche import Headings, Key, Record, Store, slug
 
 store = Store("reports")
 
 
 @store.collection("*.md", name="reports", body="text", new_records="{id}.md")
-class Report(BaseModel, extra="forbid"):
+class Report(Record, extra="forbid"):
     id: Annotated[str, Key(slug("title"))]
     title: str
     finished: date

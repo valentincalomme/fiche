@@ -6,7 +6,7 @@
 - **You can't change it,** because it comes from another package.
 - **It's used elsewhere** and shouldn't know about files.
 
-`store.add` registers such a model from the outside.
+`store.add` registers such a model from the outside. It doesn't have to be a `Record`: any Pydantic model works, also with `@store.collection`.
 
 ## Share a model
 

@@ -21,7 +21,7 @@ from pydantic import model_validator
 
 
 @store.collection("certifications.csv")
-class Certification(BaseModel):
+class Certification(Record):
     issued: date
     expires: date | None = None
 

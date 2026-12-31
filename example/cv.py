@@ -2,14 +2,14 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import Field, HttpUrl
 
-from fiche import Headings, Key, Ref, Store, Unique, slug
+from fiche import Headings, Key, Record, Ref, Store, Unique, slug
 
 store = Store(Path(__file__).parent / "data")
 
 
-class Entry(BaseModel, extra="forbid"):
+class Entry(Record, extra="forbid"):
     """What the classes below have in common."""
 
 

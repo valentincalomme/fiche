@@ -1,15 +1,13 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel
-
-from fiche import Key, Store
+from fiche import Key, Record, Store
 
 store = Store("data")
 
 
 @store.collection("projects.yaml")
-class Project(BaseModel, extra="forbid"):
+class Project(Record, extra="forbid"):
     id: Annotated[str, Key()]
     name: str
     status: Literal["planned", "active", "finished"]

@@ -1,14 +1,14 @@
 from typing import Annotated
 
-from pydantic import BaseModel, HttpUrl
+from pydantic import HttpUrl
 
-from fiche import Store, Unique
+from fiche import Record, Store, Unique
 
 store = Store("data")
 
 
 @store.collection("links/*.yaml")
-class Link(BaseModel, extra="forbid"):
+class Link(Record, extra="forbid"):
     title: str
     url: Annotated[HttpUrl, Unique()]
     topic: str

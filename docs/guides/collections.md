@@ -7,12 +7,12 @@ store = Store("data")
 
 
 @store.collection("links/**/*.yaml", sort="title")
-class Link(BaseModel):
+class Link(Record):
     title: str
     url: HttpUrl
 ```
 
-The class is an ordinary Pydantic model, and stays one: the decorator only registers it. Its records together are a collection. This page is about the settings of a collection. [Designing your data](design.md) helps you choose between them.
+A `Record` is a Pydantic model. The decorator only registers it, and leaves the class as it is. Its records together are a collection. This page is about the settings of a collection. [Designing your data](design.md) helps you choose between them.
 
 ## Settings
 
@@ -92,7 +92,7 @@ A list of links or e-mail addresses doesn't need field names. In a `.txt` file, 
 
 ``` python
 @store.collection("bookmarks.txt", sort="url")
-class Bookmark(BaseModel):
+class Bookmark(Record):
     url: Annotated[HttpUrl, Unique()]
 ```
 
@@ -113,7 +113,7 @@ If the records sit below a top-level entry, name it with `at`:
 
 ``` python
 @store.collection("tools.toml", at="tools")
-class Tool(BaseModel):
+class Tool(Record):
     id: Annotated[str, Key()]
     name: str
 ```
@@ -127,7 +127,7 @@ A TOML file with several records always needs this, because TOML has no list wit
 
 ## Stricter or looser models
 
-Anything that Pydantic can do works, including nested models, validators and aliases.
+A `Record` does everything that a Pydantic `BaseModel` does, including nested models, validators and aliases.
 
 - Use `extra="forbid"`, so that a misspelled field is an error. Pydantic ignores unknown fields by default.
 - Give a field a `description`. It appears in your editor and in the [wizard](add.md).
@@ -135,7 +135,7 @@ Anything that Pydantic can do works, including nested models, validators and ali
 
 ``` python
 @store.collection("trips.yaml")
-class Trip(BaseModel, extra="forbid"):
+class Trip(Record, extra="forbid"):
     start: str = Field(alias="from", description="Where it began.")
 ```
 
@@ -144,7 +144,7 @@ class Trip(BaseModel, extra="forbid"):
 A class inherits the fields of its parent, and Pydantic's own settings. A parent that isn't registered is only a base for others:
 
 ``` python
-class Entry(BaseModel, extra="forbid"):
+class Entry(Record, extra="forbid"):
     id: Annotated[str, Key()]
     name: str
 
@@ -168,6 +168,8 @@ The commands read the store from the Python file in `pyproject.toml`, or from `-
 [tool.fiche]
 store = "cv.py"
 ```
+
+A `Record` in that file that isn't on a store is an error, so that you can't forget one. For a part of a record, such as an address in a nested field, extend Pydantic's `BaseModel` instead.
 
 Are your classes in several files? Python then has to import each of them, or their collections are missing. Import them in the file that the commands read.
 

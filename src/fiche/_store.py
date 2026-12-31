@@ -172,7 +172,7 @@ class Store:
     store = Store("data")
 
     @store.collection("skills.csv", sort="name")
-    class Skill(BaseModel): ...
+    class Skill(Record): ...
 
     `store.at("other/folder")` is a store with the same collections and other files.
 

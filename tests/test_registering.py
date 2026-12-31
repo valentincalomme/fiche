@@ -240,3 +240,31 @@ class TestAModelInTwoCollections:
         store.add(Job, "jobs.yaml")
         with pytest.raises(TypeError, match="jobs refers to Skill, used by skills and old: name"):
             store.load()
+
+
+class TestARecord:
+    CODE = DATA.replace("(BaseModel)", "(Record)").replace("Key,", "Key, Record,")
+
+    def test_works_like_any_other_model(self, folder: Path) -> None:
+        (folder / "data.py").write_text(self.CODE)
+        assert main(["check"]) == 0
+
+    def test_that_is_on_no_store_is_an_error(
+        self, folder: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (folder / "data.py").write_text(self.CODE + "\nclass Forgotten(Record): ...\n")
+        with pytest.raises(SystemExit):
+            main(["check"])
+        assert "data.py: Forgotten is not in a Store" in capsys.readouterr().err
+
+    def test_can_be_a_base_for_others(self, folder: Path) -> None:
+        text = self.CODE.replace("Skill(Record)", "Skill(Base)")
+        (folder / "data.py").write_text(
+            text.replace("\n@prod", "\nclass Base(Record): ...\n\n@prod", 1)
+        )
+        assert main(["check"]) == 0
+
+    def test_can_come_from_a_module_that_has_its_own_store(self, folder: Path) -> None:
+        (folder / "shared.py").write_text("from fiche import Record\nclass A(Record): ...\n")
+        (folder / "data.py").write_text("from shared import A\n" + self.CODE)
+        assert main(["check"]) == 0

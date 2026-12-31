@@ -14,13 +14,13 @@ It never deletes a record or changes a value that you wrote.
 
 ``` python
 @store.collection("links/**/*.yaml", sort=["category", "title"])
-class Link(BaseModel):
+class Link(Record):
     title: str
     category: str
 
 
 @store.collection("projects/**/*.yaml", sort="-started")
-class Project(BaseModel):
+class Project(Record):
     name: str
     started: date
 ```
@@ -60,7 +60,7 @@ If you later change a default in the model, old records that rely on it change t
 
 ``` python
 @store.collection("links/**/*.yaml", populate_defaults=True)
-class Link(BaseModel):
+class Link(Record):
     title: str
     tags: list[str] = []
 ```
@@ -81,7 +81,7 @@ $ fiche populate links --dry-run
 A default that differs each time, such as today's date, always has to be written down. Otherwise the record would change every time it's loaded.
 
 ``` python
-class Entry(BaseModel):
+class Entry(Record):
     text: str
     added: date = Field(default_factory=date.today)
 ```
