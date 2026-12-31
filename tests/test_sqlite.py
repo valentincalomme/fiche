@@ -2,11 +2,12 @@ import sqlite3
 from contextlib import closing
 from datetime import date
 from decimal import Decimal
+from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from fiche import Collection, Ref, Store
 from fiche._sqlite import SqliteError
@@ -75,7 +76,7 @@ def test_tables(tmp_path: Path) -> None:
     "sql",
     [
         "INSERT INTO skills VALUES ('a')",
-        "INSERT INTO links (url) VALUES ('u')",
+        "INSERT INTO links VALUES ('u', '')",
         "UPDATE projects SET parent = 'gone'",
         "INSERT INTO projects_skills VALUES ('x', 9, 'gone')",
     ],
@@ -84,6 +85,94 @@ def test_rules_become_constraints(tmp_path: Path, sql: str) -> None:
     make(tmp_path).load().to_sqlite(tmp_path / "data.db")
     with pytest.raises(sqlite3.IntegrityError):
         query(tmp_path / "data.db", sql)
+
+
+class Color(Enum):
+    RED = "red"
+    BLUE = "sailor's blue"
+
+
+class Grade(Enum):
+    GOOD = "good"
+    UNKNOWN = None
+
+
+class Cat(BaseModel):
+    kind: Literal["cat"]
+
+
+class Dog(BaseModel):
+    kind: Literal["dog"]
+
+
+class Toy(BaseModel):
+    id: str
+    name: str
+    owner: Annotated[Cat | Dog, Field(discriminator="kind")]
+    maker: str | None = None
+    shop: Annotated[str, Field(default=None)]
+    extra: Any = None
+    status: Literal["new", "used"] = "new"
+    grade: Grade = Grade.UNKNOWN
+    color: Color | None = None
+    sealed: Literal[True] = True
+    stars: Annotated[int, Field(ge=1, le=5)] = 3
+    weight: Annotated[float, Field(gt=0, lt=2.5)] | None = None
+    shift: Annotated[int, Field(ge=10)] | Annotated[int, Field(le=-10)] = 10
+
+
+class TestRulesOfAField:
+    """Code under test can't write what the model would refuse."""
+
+    @pytest.fixture
+    def path(self, tmp_path: Path) -> Path:
+        (tmp_path / "toys.yaml").write_text("- {id: bear, name: Bear, owner: {kind: cat}}\n")
+        store = Store(toys=Collection(Toy, "toys.yaml", root=tmp_path, key="id"))
+        store.load().to_sqlite(tmp_path / "toys.db")
+        return tmp_path / "toys.db"
+
+    @pytest.mark.parametrize("field", ["id", "name", "owner", "status", "stars"])
+    def test_a_required_value_can_not_be_empty(self, path: Path, field: str) -> None:
+        message = f"NOT NULL constraint failed: toys.{field}"
+        with pytest.raises(sqlite3.IntegrityError, match=message):
+            query(path, f"UPDATE toys SET {field} = NULL")
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "maker",
+            pytest.param("shop", id="only the default is None"),
+            pytest.param("extra", id="anything is allowed"),
+            pytest.param("grade", id="None is one of the fixed values"),
+            pytest.param("color", id="fixed values"),
+            pytest.param("weight", id="limits"),
+        ],
+    )
+    def test_an_optional_value_can_be_empty(self, path: Path, field: str) -> None:
+        query(path, f"UPDATE toys SET {field} = NULL")
+
+    @pytest.mark.parametrize(
+        ("field", "allowed", "refused"),
+        [
+            pytest.param("status", "'used'", "'lost'", id="Literal"),
+            pytest.param("grade", "'good'", "'bad'", id="Enum with None"),
+            pytest.param("color", "'sailor''s blue'", "'green'", id="Enum"),
+            pytest.param("sealed", "1", "0", id="a boolean"),
+            pytest.param("stars", "1", "0", id="ge"),
+            pytest.param("stars", "5", "6", id="le"),
+            pytest.param("weight", "0.1", "0", id="gt"),
+            pytest.param("weight", "2.4", "2.5", id="lt"),
+        ],
+    )
+    def test_only_accepts_what_the_model_does(
+        self, path: Path, field: str, allowed: str, refused: str
+    ) -> None:
+        query(path, f"UPDATE toys SET {field} = {allowed}")
+        with pytest.raises(sqlite3.IntegrityError, match=f'CHECK constraint failed: \\("{field}" '):
+            query(path, f"UPDATE toys SET {field} = {refused}")
+
+    def test_has_no_limits_when_they_differ_by_kind_of_value(self, path: Path) -> None:
+        query(path, "UPDATE toys SET shift = 0")
 
 
 class Page(BaseModel):

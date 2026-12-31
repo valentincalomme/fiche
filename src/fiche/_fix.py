@@ -44,17 +44,25 @@ class Change:
         return "\n".join(lines)
 
 
-def plan(collections: Mapping[str, Collection[Any]], what: Container[str]) -> list[Change]:
+def plan(
+    collections: Mapping[str, Collection[Any]],
+    what: Container[str],
+    files: Container[Path] | None = None,
+) -> list[Change]:
     """Work out the new text of every file that needs a change.
 
     what: "keys" adds missing keys, "sort" orders records, "defaults" writes defaults where
     the collection asks for it, and "populate" writes them all. Raises FixError, before
     anything is written, if a file can't be changed safely.
+    files: the resolved paths of the files that may change, or None for all. The others are
+    still read, because a new key must not exist in any of them.
     """
     old: dict[Path, str] = {}
     new: dict[Path, str] = {}
     for collection in collections.values():
         for path, entries in by_file(collection._read()[0]).items():
+            if files is not None and path.resolve() not in files:
+                continue
             additions = [_additions(collection, e, what) for e in entries]
             records = [e.record for e in entries if e.record is not None]
             order = list(range(len(entries)))

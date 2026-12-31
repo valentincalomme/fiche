@@ -53,6 +53,20 @@ projects:
 - `-m` adds a note about why, which only you can know.
 - Invalid data isn't committed.
 
+## Encrypted files
+
+A tool such as [git-crypt](https://github.com/AGWA/git-crypt) encrypts files in Git and leaves them readable on your computer. Git doesn't encrypt commit messages, so for those files the message only has counts, without IDs, names or values:
+
+``` text
+Update people: 1 added, 1 changed
+
+people:
+1 added, 1 changed in encrypted files
+```
+
+- fiche hides the records of every file that has a `filter` in `.gitattributes`, except for Git LFS. It can't tell what other filters do.
+- Your own note and the name of the collection are still readable.
+
 ## Describe a branch
 
 `--since` compares with any commit or branch, for example for the text of a pull request:

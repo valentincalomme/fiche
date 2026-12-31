@@ -44,6 +44,26 @@ up to date
 
 If you commit the files, let a [git hook](ci.md#before-every-commit) or CI run `fiche vscode --check` too, next to `fiche check`. A new version of Pydantic can also change the schemas.
 
+## Tidy a file when you save it
+
+VS Code can't run a command on save by itself. The [Run on Save](https://marketplace.visualstudio.com/items?itemName=emeraldwalk.RunOnSave) extension can. Add this to `.vscode/settings.json`, with the folder of your own data in `match`:
+
+``` json
+"emeraldwalk.runonsave": {
+  "commands": [
+    {
+      "match": "[\\\\/]data[\\\\/]",
+      "cmd": "uv run fiche check --fix \"${file}\"",
+      "autoShowOutputPanel": "error"
+    }
+  ]
+}
+```
+
+Each save now sorts the records of that file, and adds missing IDs and defaults, [where the collection asks for it](tidy.md). Your other files stay as they are. If the file has a problem that fiche can't fix, the output panel opens and shows it.
+
+Without uv, leave out `uv run`, and install fiche where VS Code can find it.
+
 ## What it can't see
 
 An editor only knows the schema. It can't find duplicates, broken links, missing headings, or anything that a Python validator checks. [`fiche check`](ci.md) finds those.
