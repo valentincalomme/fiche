@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from fiche._store import field_ref, target_name
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from fiche._collection import Collection, Records
 
@@ -73,10 +73,10 @@ def _create(
     schema = collection.model.model_json_schema(by_alias=False, mode="serialization")
     if "$ref" in schema:  # a model that contains itself
         schema = {**schema["$defs"][schema["$ref"].rsplit("/", 1)[1]], "$defs": schema["$defs"]}
-    parts = []
-    for field in collection.model.model_fields:
-        column = f"{_name(field)} {_column_type(schema['properties'][field], schema)}".rstrip()
-        parts.append(column + (" PRIMARY KEY" if field == collection.key else ""))
+    parts = [
+        _column(field, schema["properties"][field], schema, field == collection.key)
+        for field in collection.model.model_fields
+    ]
     if with_source:
         parts += ['"_file" TEXT', '"_position" TEXT']
     # Like `unique`, SQLite allows repeats where one of the values is empty.
@@ -155,16 +155,65 @@ def _target(collections: Mapping[str, Collection[Any]], name: str) -> str:
     return f"REFERENCES {_name(name)} ({_name(key)})"
 
 
-def _column_type(schema: Mapping[str, Any], root: Mapping[str, Any]) -> str:
-    """A column type, or none if the field can hold several kinds of values."""
+def _column(field: str, schema: Mapping[str, Any], root: Mapping[str, Any], is_key: bool) -> str:
+    kinds = _alternatives(schema, root)
+    # Pydantic doesn't check defaults, so `name: str = None` can be empty as well
+    optional = schema.get("default", ...) is None or any(map(_can_be_null, kinds))
+    parts = [_name(field), _column_type(kinds)]
+    if is_key:
+        parts.append("PRIMARY KEY")
+    if not optional:
+        parts.append("NOT NULL")  # also for a key, because SQLite allows empty ones
+    # With one pair of parentheses, SQLite's error has only the name of the column and not the rule
+    parts += [f"CHECK (({condition}))" for condition in _conditions(field, kinds)]
+    return " ".join(filter(None, parts))
+
+
+def _alternatives(schema: Mapping[str, Any], root: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The kinds of values that a field can hold, such as text and null."""
     if "$ref" in schema:
-        return _column_type(root["$defs"][schema["$ref"].rsplit("/", 1)[1]], root)
-    if "anyOf" in schema:
-        kinds = {_column_type(s, root) for s in schema["anyOf"] if s.get("type") != "null"}
-        return kinds.pop() if len(kinds) == 1 else ""
+        return _alternatives(root["$defs"][schema["$ref"].rsplit("/", 1)[1]], root)
+    options = schema.get("anyOf") or schema.get("oneOf")
+    return [a for option in options for a in _alternatives(option, root)] if options else [schema]
+
+
+def _can_be_null(kind: Mapping[str, Any]) -> bool:
+    if "enum" in kind:
+        return None in kind["enum"]
+    return kind.get("type", "null") == "null"  # without a type, it can be anything
+
+
+def _column_type(kinds: Iterable[Mapping[str, Any]]) -> str:
+    """A column type, or none if the field can hold several kinds of values."""
     names = {"integer": "INTEGER", "boolean": "INTEGER", "number": "REAL"}
     names |= {"string": "TEXT", "array": "TEXT", "object": "TEXT"}
-    return names.get(schema.get("type", ""), "")
+    found = {names.get(k.get("type", ""), "") for k in kinds if k.get("type") != "null"}
+    return found.pop() if len(found) == 1 else ""
+
+
+def _conditions(field: str, kinds: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The rules that SQL can express exactly. All of them accept an empty value."""
+    filled = [kind for kind in kinds if kind.get("type") != "null"]
+    if len(filled) != 1:  # each kind has rules of its own
+        return []
+    (kind,) = filled
+    result = []
+    values = kind.get("enum", [kind["const"]] if "const" in kind else [])
+    if values:
+        # With NULL in the list, SQLite would accept every value
+        shown = ", ".join(_literal(_value(value)) for value in values if value is not None)
+        result.append(f"{_name(field)} IN ({shown})")
+    if kind.get("type") in ("integer", "number"):
+        limits = {"minimum": ">=", "exclusiveMinimum": ">"}
+        limits |= {"maximum": "<=", "exclusiveMaximum": "<"}
+        result += [f"{_name(field)} {sign} {kind[k]!r}" for k, sign in limits.items() if k in kind]
+    return result
+
+
+def _literal(value: str | float) -> str:
+    if isinstance(value, str):
+        return "'" + value.replace("'", "''") + "'"
+    return repr(int(value) if isinstance(value, bool) else value)
 
 
 def _value(value: Any) -> Any:
