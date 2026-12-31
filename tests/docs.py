@@ -136,7 +136,7 @@ def _run(command: str) -> str:
             "PYTHONDONTWRITEBYTECODE": "1",
             "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",
         },
-        stdin=subprocess.DEVNULL,
+        input="",  # DEVNULL counts as a terminal on Windows, so fiche would ask questions
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         encoding="utf-8",
