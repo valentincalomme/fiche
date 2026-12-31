@@ -1,7 +1,9 @@
 # test_docs.py runs every example in the documentation, with the code in docs.py. The other
 # files each test one subject.
-# usage/ has the files that the documentation shows.
+# page/ tests the page of `fiche edit` in a browser, and usage/ has the files that the documentation shows.
 !/*.py
+!/page/
+!/page/*.py
 !/usage/
 !/usage/**
 __pycache__/

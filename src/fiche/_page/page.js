@@ -56,7 +56,7 @@ async function open() {
     if (key !== undefined && !record) say(`${chosen} has no record ${key}`, true);
   } catch (error) {
     main.replaceChildren();
-    say(error.message ?? String(error), true);
+    say(error.message, true);
   }
 }
 
@@ -109,8 +109,7 @@ function form(collection, record) {
   });
   result.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const values = changes();
-    if (same(values, {})) return;
+    const values = changes(); // never empty, because the button is off then, and so is Enter
     save.disabled = true;
     errors.forEach((error) => error.replaceChildren());
     const before = Object.fromEntries(Object.keys(values).map((n) => [n, record.values[n]]));
@@ -124,7 +123,7 @@ function form(collection, record) {
     } catch (error) {
       save.disabled = false;
       say(error.message, true);
-      Object.entries(error.fields).forEach(([name, text]) => errors.get(name)?.append(text));
+      Object.entries(error.fields).forEach(([name, text]) => errors.get(name).append(text));
     }
     scrollTo(0, 0);
   });

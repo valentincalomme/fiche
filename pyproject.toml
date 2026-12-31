@@ -38,9 +38,14 @@ fiche = "fiche.__main__:main"
 
 [dependency-groups]
 dev = [
+    { include-group = "browser" },
     { include-group = "docs" },
     { include-group = "lint" },
     { include-group = "test" },
+]
+# Apart from test, because its compiled parts come later for a new Python version.
+browser = [
+    "playwright >= 1.50", # Opens the page of `fiche edit`
 ]
 docs = [
     "lychee-bin >= 0.24.2", # Finds dead links

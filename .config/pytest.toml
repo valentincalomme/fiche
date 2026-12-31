@@ -1,7 +1,10 @@
 # The recipes in the justfile start pytest with these settings.
 [pytest]
 testpaths = ["tests"]
-norecursedirs = ["usage"] # Files that the documentation shows, which test_docs.py runs
+norecursedirs = [
+    "page", # Needs a browser, so `just test-page` runs it
+    "usage", # Files that the documentation shows, which test_docs.py runs
+]
 # Unknown settings and marks are errors, and so are two cases of a test with the same name.
 # A test that is expected to fail, but passes, is a failure.
 strict = true

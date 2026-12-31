@@ -12,7 +12,7 @@ Could the bug help someone do harm? Then [report it privately](https://github.co
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems). [mise](https://mise.jdx.dev/getting-started.html) installs both, with the versions from `.config/mise.toml`. Python comes from uv.
+You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems). [mise](https://mise.jdx.dev/getting-started.html) installs both, with the versions from `.config/mise.toml`. Python comes from uv. The tests of `fiche edit` use the Chrome or Chromium on your computer. If you have neither, run `uv run playwright install chromium`.
 
 ``` bash
 mise trust && mise install   # or install uv and just yourself
@@ -29,6 +29,7 @@ just check                   # runs the linters, type checker and tests
 | `just check` | Linters, types and tests |
 | `just ci` | What CI runs, except for other systems and Python versions |
 | `just fix` | Fixes what the linters can fix, and formats everything |
+| `just test-page` | The tests of the page of `fiche edit`, in a browser |
 | `just test -k links` | Some of the tests, with any options for pytest |
 | `just test-on 3.14` | The tests on another version of Python |
 | `just test-lowest` | The tests with the oldest dependencies that `pyproject.toml` allows |
@@ -46,7 +47,8 @@ Each tool has its settings in `.config`, with the reasons next to them. `slimify
 ## Write tests
 
 - The name of a test says what fiche does, so that a failure explains itself.
-- Every line and branch is covered. If a test can't reach a line, remove the line.
+- Every line and branch is covered, in Python and in the script of `fiche edit`. If a test can't reach a line, remove the line.
+- Coverage says that a line ran, and not that it was right. So a test also needs the values that could break it.
 - A bug gets a test that fails because of it, before the fix.
 
 ## Write documentation

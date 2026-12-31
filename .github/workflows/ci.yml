@@ -34,6 +34,10 @@ jobs:
       - name: Check that the tests cover all code
         run: just test
 
+      # Ubuntu's runners have Chrome
+      - name: Check that the tests cover the page of fiche edit
+        run: just test-page
+
       - name: Check the changes for the changelog
         run: just changes
 

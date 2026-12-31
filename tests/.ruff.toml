@@ -38,3 +38,5 @@ ignore = [
 [lint.per-file-ignores]
 # Also a script, which goes on with the next page after any error and prints it
 "docs.py" = ["catch-exception-or-base-exception", "print"]
+# A folder with a single file, which nothing imports
+"page/*" = ["implicit-namespace-package"]

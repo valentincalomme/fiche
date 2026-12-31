@@ -11,7 +11,8 @@ upcoming := "3.16"
 # Runs in an environment of its own, and leaves .venv and uv.lock as they are
 
 isolated := "uv run --isolated --no-default-groups --group test"
-pytest := "pytest -c .config/pytest.toml --rootdir . --cov-config .config/coverage.toml -n auto --dist worksteal"
+pytest_settings := "pytest -c .config/pytest.toml --rootdir ."
+pytest := pytest_settings + " --cov-config .config/coverage.toml -n auto --dist worksteal"
 
 # Without --dir, towncrier looks for the changes in .config
 
@@ -38,7 +39,7 @@ upgrade:
 
 # Run the linters, type checker and tests
 [group("check")]
-check: lint typecheck test
+check: lint typecheck test test-page
 
 # Run what CI runs, except for the other systems and Python versions
 [group("check")]
@@ -103,6 +104,11 @@ check-message file:
 [group("test")]
 test *args:
     uv run {{ pytest }} {{ if args == "" { "--cov" } else { "" } }} {{ args }}
+
+# Test the page of `fiche edit` in Chrome or Chromium, and that all of its script runs
+[group("test")]
+test-page *args:
+    uv run {{ pytest_settings }} tests/page {{ args }}
 
 # Run the tests on one Python version, such as 3.14
 [group("test")]

@@ -1,0 +1,366 @@
+"""What people see and can do on the page of `fiche edit`, in a real browser.
+
+`just test-page` runs this, and fails if any part of page.js didn't run. The answers of the
+server are tested in test_server.py, which needs no browser.
+"""
+
+import re
+import shutil
+import threading
+from collections.abc import Generator, Iterator, MutableSequence
+from datetime import date
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+import pytest
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+from pydantic import Field
+
+from fiche import Key, Record, Ref, Store, Unique
+from fiche._server import EditServer
+
+SCRIPT = Path(__file__).parents[2] / "src/fiche/_page/page.js"
+PROJECTS = """\
+- id: site # short
+  name: Site
+  status: active
+  started: 2026-02-01
+  skills: [python]
+  tags: [web]
+- id: tool
+  name: Tool
+  status: finished
+"""
+
+
+class Skill(Record):
+    id: Annotated[str, Key()]
+
+
+class Project(Record):
+    id: Annotated[str, Key()]
+    name: str = Field(description="Shown on the page.")
+    status: Literal["active", "finished"]
+    started: date | None = None
+    skills: Annotated[list[str], Ref(Skill)] = Field(default=[])
+    tags: list[str] = Field(default=[])
+    stars: int = 3
+    client: dict[str, str] | None = None
+    about: str = ""
+
+
+class Link(Record):
+    url: Annotated[str, Unique()]
+
+
+class Note(Record):
+    title: Annotated[str, Key()]
+    text: str
+
+
+# Which parts of page.js ran, for each time that a browser loaded it
+Loads = MutableSequence[list[dict[str, Any]]]
+
+
+@pytest.fixture(scope="session")
+def loads() -> Loads:
+    return []
+
+
+@pytest.fixture(scope="session")
+def browser() -> Generator[Browser]:
+    names = ("google-chrome", "google-chrome-stable", "chrome", "chromium", "chromium-browser")
+    # Without any, Playwright uses the one from `playwright install chromium`
+    installed = next(filter(None, map(shutil.which, names)), None)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=installed)
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "skills.yaml").write_text("- id: python\n- id: git\n")
+    # It refers to git, so that every skill is used
+    (tmp_path / "projects.yaml").write_text(PROJECTS + "  skills: [git]\n")
+    (tmp_path / "links.yaml").write_text("- url: https://example.com\n")
+    (tmp_path / "note.md").write_text("---\ntitle: Pruning\n---\nIn winter.\n")
+    return tmp_path
+
+
+@pytest.fixture
+def server(folder: Path) -> Generator[EditServer]:
+    store = Store(folder)
+    store.add(Project, "projects.yaml", name="projects")
+    store.add(Skill, "skills.yaml", must_be_referenced=True)
+    store.add(Link, "links.yaml")
+    store.add(Note, "*.md", name="notes", body="text")
+    with EditServer(store) as server:
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+        thread.start()
+        yield server
+        server.shutdown()
+        thread.join()
+
+
+@pytest.fixture
+def page(browser: Browser, server: EditServer, loads: Loads) -> Generator[Page]:
+    context = browser.new_context(base_url=server.url)
+    context.set_default_timeout(5000)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    session = context.new_cdp_session(page)
+    session.send("Profiler.enable")
+    session.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+    yield page
+    found = session.send("Profiler.takePreciseCoverage")["result"]
+    loads += [script["functions"] for script in found if script["url"].endswith("/page.js")]
+    context.close()
+    assert errors == []
+
+
+def row(page: Page, text: str) -> Any:
+    return page.get_by_role("row").filter(has_text=text)
+
+
+def save(page: Page) -> None:
+    page.get_by_role("button", name="Save").click()
+
+
+def message(page: Page) -> Any:
+    return page.get_by_role("status")
+
+
+class TestLooking:
+    def test_starts_with_the_first_collection(self, page: Page) -> None:
+        page.goto("/")
+        expect(page.get_by_role("heading")).to_have_text("projects")
+        expect(page).to_have_title("projects - fiche")
+        expect(page.get_by_role("navigation").get_by_role("link")).to_have_text(
+            ["projects 2", "skills 2", "links 1", "notes 1"]
+        )
+        expect(page.locator("[aria-current=page]")).to_have_text("projects 2")
+        expect(row(page, "Site").get_by_role("cell")).to_have_text(
+            ["site", "Site", "active", "2026-02-01", "python", "web", "", "", ""]
+        )
+
+    def test_a_click_opens_a_collection_and_then_a_record(self, page: Page) -> None:
+        page.goto("/")
+        page.get_by_role("link", name="notes").click()
+        page.get_by_role("link", name="Pruning").click()
+        expect(page).to_have_title("Pruning - fiche")
+        page.get_by_role("link", name="Back to notes").click()
+        expect(page.get_by_role("heading")).to_have_text("notes")
+
+    def test_a_collection_without_a_key_has_no_forms(self, page: Page) -> None:
+        page.goto("/#links")
+        expect(page.get_by_text("You can only look at these here.")).to_be_visible()
+        expect(page.get_by_role("main").get_by_role("link")).to_have_count(0)
+
+    def test_problems_are_next_to_their_record(self, page: Page, folder: Path) -> None:
+        text = (folder / "projects.yaml").read_text()
+        (folder / "projects.yaml").write_text(text.replace("finished", "done"))
+        page.goto("/")
+        problem = "status: Input should be 'active' or 'finished'"
+        expect(row(page, "Tool")).to_contain_text(problem)
+        page.get_by_role("link", name="tool").click()
+        expect(page.get_by_role("main")).to_contain_text(problem)
+
+    def test_a_file_that_can_not_be_read_is_named(self, page: Page, folder: Path) -> None:
+        (folder / "skills.yaml").write_text("- id: [")
+        page.goto("/#skills")
+        expect(page.get_by_role("main")).to_contain_text("skills.yaml: while parsing")
+
+    def test_an_address_that_leads_nowhere_says_so(self, page: Page) -> None:
+        page.goto("/#projects/page")
+        expect(message(page)).to_have_text("projects has no record page")
+        page.goto("/#pages")
+        expect(message(page)).to_have_text("no collection called pages")
+
+    def test_says_when_the_command_was_stopped(self, page: Page, server: EditServer) -> None:
+        page.goto("/")
+        page.route(f"{server.url}collections", lambda route: route.abort())
+        page.get_by_role("link", name="notes").click()
+        expect(message(page)).to_contain_text("Is it still running in your terminal?")
+
+
+class TestAForm:
+    def test_shows_what_to_fill_in(self, page: Page) -> None:
+        page.goto("/#projects/site")
+        expect(page.get_by_label("name")).to_have_accessible_description(
+            "Shown on the page. Required."
+        )
+        expect(page.get_by_label("stars")).to_have_accessible_description("If empty: 3.")
+        expect(page.get_by_label("tags")).to_have_accessible_description("One on each line.")
+        expect(page.get_by_label("client")).to_have_accessible_description(
+            re.compile(r"Written as YAML")
+        )
+
+    def test_does_not_offer_to_change_a_key_or_the_text_of_a_file(self, page: Page) -> None:
+        page.goto("/#notes/Pruning")
+        expect(page.get_by_text("Change it with fiche rename")).to_be_visible()
+        expect(page.get_by_text("Change this text in the file.")).to_be_visible()
+        expect(page.get_by_role("textbox")).to_have_count(0)
+
+    def test_saves_every_kind_of_field(self, page: Page, folder: Path) -> None:
+        page.goto("/#projects/site")
+        page.get_by_label("name").fill("My site")
+        page.get_by_label("status").select_option("finished")
+        page.get_by_label("started").fill("2026-03-01")
+        page.get_by_label("git").check()
+        page.get_by_label("tags").fill("web\n\n food, drinks ")
+        page.get_by_label("stars").fill("5")
+        page.get_by_label("client").fill("{city: Ghent}")
+        save(page)
+        expect(message(page)).to_have_text("Saved in projects.yaml. You can now commit it.")
+        assert (
+            (folder / "projects.yaml")
+            .read_text()
+            .startswith(
+                "- id: site # short\n"
+                "  name: My site\n"
+                "  status: finished\n"
+                "  started: 2026-03-01\n"
+                "  skills: [python, git]\n"
+                "  tags: [web, 'food, drinks']\n"
+                "  stars: 5\n"
+                "  client: {city: Ghent}\n"
+            )
+        )
+
+    def test_an_emptied_field_is_removed(self, page: Page, folder: Path) -> None:
+        page.goto("/#projects/site")
+        page.get_by_label("started").fill("")
+        page.get_by_label("tags").fill("")
+        page.get_by_label("python").uncheck()
+        save(page)
+        expect(message(page)).to_contain_text("Saved in projects.yaml.")
+        # It also says that this leaves a skill without a use
+        expect(message(page)).to_contain_text("After this, id: 'python' is not used by any record.")
+        text = (folder / "projects.yaml").read_text()
+        assert text.startswith("- id: site # short\n  name: Site\n  status: active\n- id: tool\n")
+
+    def test_can_only_be_saved_after_a_change(self, page: Page) -> None:
+        page.goto("/#projects/site")
+        button = page.get_by_role("button", name="Save")
+        expect(button).to_be_disabled()
+        page.get_by_label("name").fill("Page")
+        expect(button).to_be_enabled()
+        page.get_by_label("name").fill("Site")
+        expect(button).to_be_disabled()
+
+    def test_another_way_to_write_a_value_changes_nothing(self, page: Page, folder: Path) -> None:
+        text = (folder / "projects.yaml").read_text() + "  stars: 5\n"
+        (folder / "projects.yaml").write_text(text)
+        page.goto("/#projects/tool")
+        page.get_by_label("stars").fill("05")
+        save(page)
+        expect(message(page)).to_have_text("Nothing had to change.")
+        assert (folder / "projects.yaml").read_text() == text
+
+    def test_explains_a_wrong_value_at_its_field(self, page: Page, folder: Path) -> None:
+        page.goto("/#projects/site")
+        page.get_by_label("name").fill("")
+        page.get_by_label("status").select_option("")
+        page.get_by_label("stars").fill("many")
+        save(page)
+        expect(message(page)).to_have_text("Nothing was saved. Look at name, status, stars.")
+        expect(page.get_by_text("This field is required")).to_have_count(2)
+        expect(page.get_by_text("Input should be a valid integer")).to_be_visible()
+        expect(page.get_by_role("button", name="Save")).to_be_enabled()
+        assert (folder / "projects.yaml").read_text().startswith(PROJECTS)
+
+    def test_a_long_text_has_room(self, page: Page, folder: Path) -> None:
+        with (folder / "projects.yaml").open("a") as file:
+            file.write("  about: |\n    One\n    Two\n")
+        page.goto("/#projects/tool")
+        assert page.get_by_label("about").evaluate("box => [box.tagName, box.rows]") == [
+            "TEXTAREA",
+            4,
+        ]
+
+
+class TestAFormForAnInvalidRecord:
+    @pytest.fixture(autouse=True)
+    def invalid(self, folder: Path) -> None:
+        (folder / "projects.yaml").write_text(
+            "- id: site\n"
+            "  name: Site\n"
+            "  status: done\n"
+            "  started: next week\n"
+            "  skills: [rust]\n"
+            "- {id: tool, name: Tool, status: active, skills: python}\n"
+        )
+
+    def test_keeps_the_wrong_values_until_you_correct_them(self, page: Page, folder: Path) -> None:
+        page.goto("/#projects/site")
+        expect(page.get_by_label("status")).to_have_value("done")
+        expect(page.get_by_label("started")).to_have_value("next week")
+        expect(page.get_by_label("rust")).to_be_checked()
+        page.get_by_label("status").select_option("active")
+        page.get_by_label("started").fill("2026-03-01")
+        page.get_by_label("rust").uncheck()
+        page.get_by_label("git").check()
+        save(page)
+        expect(message(page)).to_contain_text("Saved in projects.yaml.")
+        assert "started: 2026-03-01\n  skills: [git]\n" in (folder / "projects.yaml").read_text()
+
+    def test_shows_a_list_that_was_written_as_a_text(self, page: Page) -> None:
+        page.goto("/#projects/tool")
+        expect(page.get_by_role("group", name="skills").get_by_role("textbox")).to_have_value(
+            "python"
+        )
+
+
+class TestLeaving:
+    def test_asks_to_do_it_twice_if_something_is_not_saved(self, page: Page) -> None:
+        page.goto("/#projects/site")
+        page.get_by_label("name").fill("Page")
+        page.get_by_role("link", name="Back to projects").click()
+        expect(message(page)).to_have_text(
+            "You have changes that are not saved. Leave again to lose them."
+        )
+        expect(page.get_by_label("name")).to_have_value("Page")
+        page.get_by_role("link", name="Back to projects").click()
+        expect(page.get_by_role("heading")).to_have_text("projects")
+        expect(message(page)).to_be_hidden()
+
+    def test_the_browser_asks_before_it_closes_the_page(self, page: Page) -> None:
+        page.goto("/#projects/site")
+        page.get_by_label("name").fill("Page")
+        with page.expect_event("dialog") as asked:
+            page.close(run_before_unload=True)
+        assert asked.value.type == "beforeunload"
+        asked.value.dismiss()
+
+    def test_is_free_when_nothing_changed(self, page: Page) -> None:
+        page.goto("/#projects/site")
+        page.get_by_role("link", name="Back to projects").click()
+        expect(page.get_by_role("heading")).to_have_text("projects")
+
+
+def parts_that_never_ran(source: str, loads: Loads) -> Iterator[str]:
+    """Each piece of the script that ran in none of the browsers, with its line."""
+    ran = [False] * len(source)
+    for functions in loads:
+        this = [False] * len(source)
+        # From the outside to the inside, because an inner part can differ from what is around it
+        ranges = [part for function in functions for part in function["ranges"]]
+        for part in sorted(ranges, key=lambda r: (r["startOffset"], -r["endOffset"])):
+            start, end = part["startOffset"], part["endOffset"]
+            this[start:end] = [part["count"] > 0] * (end - start)
+        ran = [a or b for a, b in zip(ran, this, strict=True)]
+    marks = "".join("+" if done else "-" for done in ran)
+    for match in re.finditer(r"-+", marks):
+        text = source[match.start() : match.end()].strip()
+        if re.search(r"\w", text):
+            yield f"line {source.count(chr(10), 0, match.start()) + 1}: {text}"
+
+
+# This has to be the last test, because it is about all others
+def test_every_part_of_the_script_ran(loads: Loads) -> None:
+    assert loads, "run all of `just test-page`, because this is about the other tests"
+    missed = list(parts_that_never_ran(SCRIPT.read_text(encoding="utf-8"), loads))
+    assert missed == [], "test these, or remove them"
