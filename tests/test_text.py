@@ -11,7 +11,7 @@ from fiche._files import RewriteError, append
 from fiche._fix import plan, write
 from fiche._links import plan_delete, plan_rename
 from fiche._move import MoveError, plan_convert, plan_import
-from fiche._skill import write_skill
+from fiche._skill import _rules
 
 
 class Link(BaseModel):
@@ -117,5 +117,4 @@ class TestMoving:
 
 
 def test_the_skill_tells_agents_to_leave_out_the_field_name(tmp_path: Path) -> None:
-    paths = write_skill({"tags": tags(tmp_path)}, tmp_path / "store.py", tmp_path)
-    assert "each line is one value, without a field name" in paths[0].read_text(encoding="utf-8")
+    assert "each line is one value, without a field name" in _rules(tags(tmp_path))
