@@ -8,11 +8,15 @@
   --good: light-dark(#1b6e3c, #7fd8a0);
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
-  font: 16px/1.5 system-ui, sans-serif;
+  font:
+    16px / 1.5 system-ui,
+    sans-serif;
 }
 
 header {
@@ -30,6 +34,10 @@ nav {
   gap: 0.25rem;
 }
 
+a {
+  color: var(--accent);
+}
+
 nav a {
   padding: 0.25rem 0.75rem;
   border-radius: 6px;
@@ -37,7 +45,9 @@ nav a {
   text-decoration: none;
 }
 
-nav a:hover { background: var(--soft); }
+nav a:hover {
+  background: var(--soft);
+}
 
 nav a[aria-current] {
   background: var(--soft);
@@ -45,21 +55,46 @@ nav a[aria-current] {
   font-weight: 600;
 }
 
-nav span, .quiet { color: var(--quiet); font-weight: 400; }
+nav span,
+.quiet {
+  color: var(--quiet);
+  font-weight: 400;
+}
 
-main, #message { max-width: 80rem; margin: 1.5rem auto; padding: 0 1.5rem; }
+main,
+#message {
+  max-width: 80rem;
+  margin: 1.5rem auto;
+  padding: 0 1.5rem;
+}
 
-#message { margin-bottom: 0; color: var(--good); white-space: pre-line; }
+#message {
+  margin-bottom: 0;
+  color: var(--good);
+  white-space: pre-line;
+}
 
-#message.bad, .bad { color: var(--bad); }
+#message.bad,
+.bad {
+  color: var(--bad);
+}
 
-h1 { margin: 0 0 0.5rem; font-size: 1.4rem; }
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+}
 
-.scroll { overflow-x: auto; }
+.scroll {
+  overflow-x: auto;
+}
 
-table { width: 100%; border-collapse: collapse; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
 
-th, td {
+th,
+td {
   max-width: 20rem;
   padding: 0.5rem 0.75rem;
   overflow: hidden;
@@ -69,19 +104,37 @@ th, td {
   white-space: nowrap;
 }
 
-th { color: var(--quiet); font-size: 0.875rem; font-weight: 500; }
+th {
+  color: var(--quiet);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
 
-tbody tr:hover { background: var(--soft); }
+tbody tr:hover {
+  background: var(--soft);
+}
 
-a { color: var(--accent); }
+form {
+  max-width: 42rem;
+}
 
-form { max-width: 42rem; }
+fieldset,
+.field {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+}
 
-fieldset, .field { margin: 0 0 1.25rem; padding: 0; border: 0; }
+label,
+legend {
+  display: block;
+  padding: 0;
+  font-weight: 600;
+}
 
-label, legend { display: block; padding: 0; font-weight: 600; }
-
-label.option { font-weight: 400; }
+label.option {
+  font-weight: 400;
+}
 
 .options {
   max-height: 16rem;
@@ -91,7 +144,14 @@ label.option { font-weight: 400; }
   border-radius: 6px;
 }
 
-.field > input, .field > select, .field > textarea {
+textarea {
+  /* biome-ignore lint/suspicious/useBaseline: a browser without it ignores this */
+  resize: vertical;
+}
+
+.field > input,
+.field > select,
+.field > textarea {
   width: 100%;
   margin-top: 0.25rem;
   padding: 0.5rem 0.625rem;
@@ -102,17 +162,31 @@ label.option { font-weight: 400; }
   font: inherit;
 }
 
-option { background: Canvas; }
+option {
+  background: Canvas;
+}
 
-textarea { resize: vertical; }
+textarea.data {
+  /* biome-ignore lint/suspicious/useBaseline: the second font is for browsers without it */
+  font-family: ui-monospace, monospace;
+  font-size: 0.9rem;
+}
 
-textarea.data { font-family: ui-monospace, monospace; font-size: 0.9rem; }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fixed {
+  margin: 0.25rem 0 0;
+  white-space: pre-line;
+}
 
-.fixed { margin: 0.25rem 0 0; white-space: pre-line; }
-
-.actions { display: flex; gap: 0.75rem; align-items: center; }
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
 
 button {
   padding: 0.5rem 1.25rem;
@@ -125,4 +199,7 @@ button {
   cursor: pointer;
 }
 
-button:disabled { opacity: 0.5; cursor: default; }
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

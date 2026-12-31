@@ -29,7 +29,7 @@ install:
     uv sync
     uv run prek install --prepare-hooks
 
-# Upgrade uv, just and all dependencies. Needs mise.
+# Upgrade uv, just, Biome and all dependencies. Needs mise.
 [group("setup")]
 upgrade:
     mise upgrade --bump
@@ -50,6 +50,7 @@ ci: check changes docs demo build
 lint:
     uv run actionlint
     uv run ast-grep scan --rule .config/ast-grep.yml {{ code }}
+    biome check --error-on-warnings .
     just --fmt --check
     @# Pydantic needs exactly one version of pydantic_core, and tells people to import from it
     uv run deptry src --per-rule-ignores DEP003=pydantic_core
@@ -72,6 +73,7 @@ typecheck:
 # Fix what the linter can fix, and format the code
 [group("check")]
 fix:
+    biome check --write .
     just --fmt
     uv run ruff check --fix {{ code }}
     uv run ruff check --fix --config .config/ruff.toml pyproject.toml
@@ -110,6 +112,11 @@ test *args:
 test-page *args:
     uv run {{ pytest_settings }} tests/page {{ args }}
 
+# Test the page in a wheel, which is minified. What is unused was tested on the files in `src`.
+[private]
+test-page-of wheel:
+    uv run --isolated --with {{ quote(wheel) }} {{ pytest_settings }} tests/page --deselect tests/page/test_page.py::TestEverythingIsUsed
+
 # Run the tests on one Python version, such as 3.14
 [group("test")]
 test-on python *args:
@@ -145,7 +152,7 @@ docs:
     @# With `python -m`, the pages can import what is in this folder
     uv run python -m zensical build --clean --strict
     @# The badge of slimify in the README reads site/badge.json, which is published with the site
-    uv build --wheel --clear --out-dir built
+    just wheel
     uv run --group release slimify badge built/*.whl --format json -o site/badge.json
 
 # Show the documentation while you work on it
@@ -167,8 +174,7 @@ demo:
 # Build the package, slim the wheel, install it, and check how PyPI will show it
 [group("release")]
 build:
-    @# The wheel is made from the source distribution, so this fails if a file is missing there
-    uv build --clear --out-dir built
+    just wheel
     uv build --sdist --clear
     uv run --group release slimify slim built/*.whl -o dist
     uv run --group release slimify verify built/*.whl dist/*.whl
@@ -177,6 +183,27 @@ build:
     @# Outside of the repository, where only the wheel can give it the package
     uv run --isolated --no-project --with {{ quote(justfile_directory() / "dist") }}/*.whl --directory {{ quote(home_directory()) }} fiche --version
     uv run --group release twine check --strict dist/*
+    just test-page-of dist/*.whl
+
+# Build a wheel in `built`, with a minified page of `fiche edit`
+[private]
+wheel:
+    @# The wheel is made from the source distribution, so this fails if a file is missing there
+    uv build --sdist --clear --out-dir built
+    tar -xzf built/*.tar.gz -C built
+    just minify built/*/src/fiche/_page
+    uv build --wheel --out-dir built built/*/
+
+# Minify the web files in a folder. Not for `src`, where people read them.
+[private]
+[script("uv", "run", "--group", "release", "python")]
+minify folder:
+    from mimetypes import guess_type
+    from pathlib import Path
+    from minify import string
+    for path in Path({{ quote(folder) }}).iterdir():
+        text = string(guess_type(path)[0], path.read_text("utf-8"))
+        path.write_text(text, "utf-8")
 
 # Describe a change for the changelog, such as `just change added 12` for pull request 12
 [group("release")]

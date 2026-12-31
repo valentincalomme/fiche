@@ -40,7 +40,7 @@ repos:
         name: lint
         entry: just lint
         language: system
-        files: (\.(py|md|toml|ya?ml)|^justfile)$
+        files: (\.(py|md|toml|ya?ml|css|html|js|jsonc)|^justfile)$
         pass_filenames: false
 
       - id: typecheck
