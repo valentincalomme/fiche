@@ -1,5 +1,8 @@
 name: Check data files
 description: Validate data files against their Pydantic models, and show problems on the files.
+branding:
+  icon: check-square
+  color: blue
 inputs:
   store:
     description: Python file that defines the collections. By default, the one in pyproject.toml.
