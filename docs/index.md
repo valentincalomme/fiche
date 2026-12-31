@@ -2,9 +2,18 @@
 example: false
 ---
 
+<div class="hero" markdown>
+
+![Logo of fiche: a database with drawers full of data files](assets/logo.png)
+
 # fiche
 
 **Structured data in plain files, checked.**
+
+[Get started](start/index.md){ .md-button .md-button--primary }
+[See the demo](start/demo.md){ .md-button }
+
+</div>
 
 fiche turns a folder of data files into typed records. You describe a record as a [Pydantic](https://docs.pydantic.dev) model and say which files hold them. fiche then loads the files, finds mistakes, keeps the files tidy, and hands the records to your website or anything else that needs them. The files stay ordinary YAML, TOML, JSON, CSV or Markdown that you edit by hand and keep in Git.
 

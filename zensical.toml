@@ -5,6 +5,7 @@ site_description = "Typed, validated records in plain files."
 docs_dir = "docs"
 repo_url = "https://github.com/valentincalomme/fiche"
 repo_name = "fiche"
+extra_css = ["assets/extra.css"]
 nav = [
     { "Home" = "index.md" },
     { "Start" = [
@@ -67,6 +68,8 @@ nav = [
 
 [project.theme]
 icon.repo = "fontawesome/brands/github"
+logo = "assets/logo.png"
+favicon = "assets/logo.png"
 features = [
     "content.code.copy",
     "navigation.footer",
@@ -85,18 +88,23 @@ features = [
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
 scheme = "default"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme: dark)"
 scheme = "slate"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to light mode"
 
 [project.markdown_extensions]
 admonition = {}
 attr_list = {}
+md_in_html = {}
 tables = {}
 toc.permalink = true
 pymdownx.details = {}

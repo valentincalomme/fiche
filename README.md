@@ -1,5 +1,7 @@
 # fiche
 
+<img src="https://valentincalomme.github.io/fiche/assets/logo.png" alt="Logo of fiche: a database with drawers full of data files" width="180">
+
 [![Version](https://img.shields.io/pypi/v/fiche?label=version)](https://pypi.org/project/fiche/#history)
 [![Python versions](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fvalentincalomme%2Ffiche%2Fmain%2Fpyproject.toml)](https://github.com/valentincalomme/fiche/blob/main/pyproject.toml)
 [![Status](https://img.shields.io/pypi/status/fiche)](https://pypi.org/project/fiche/)
