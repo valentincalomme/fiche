@@ -57,6 +57,10 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Working choice.* Libraries that keep comments put them above the wrong record after sorting, when we tried two of them. So fiche moves blocks of text, reads the result back, and writes nothing if the records differ from what was meant. The price is that some files are refused, such as YAML with anchors in the place that has to change.
 
+### The visual editor is a local web page
+
+*Working choice.* It works in every browser with Python's own web server. A terminal app would need a new dependency, and an extension for VS Code would be a second project in another language. The page is plain JavaScript without a build step, and only shows what the server tells it. The price is that the test suite covers the server's answers, and not the page itself.
+
 ## How we work
 
 ### Existing tools with settings

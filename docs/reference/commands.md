@@ -94,6 +94,17 @@ See [Change format or layout](../guides/convert.md).
 
 See [Change and delete](../guides/rename-delete.md#change-a-field).
 
+## `fiche edit`
+
+Opens a page in your browser where you can change records. It runs on your own computer until you press Ctrl+C.
+
+| Option | Meaning |
+| --- | --- |
+| `--port` | Where the page is. By default, any free port. |
+| `--no-browser` | Only print the address of the page |
+
+See [Edit in your browser](../guides/edit.md).
+
 ## `fiche rename`
 
 `fiche rename NAME OLD NEW` changes a record's key, every link to it, and its file name if that is the key.

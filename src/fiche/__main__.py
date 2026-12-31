@@ -7,6 +7,7 @@ import importlib.util
 import sys
 import tomllib
 import traceback
+import webbrowser
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -20,6 +21,7 @@ from fiche._links import plan_delete, plan_prune, plan_rename, plan_set
 from fiche._move import MoveError, plan_convert, plan_import
 from fiche._paths import from_here, near
 from fiche._record import Record
+from fiche._server import EditServer
 from fiche._skill import SkillError, write_skill
 from fiche._sqlite import SqliteError
 from fiche._store import Store
@@ -44,6 +46,7 @@ def make_parser() -> argparse.ArgumentParser:
         ("import", "add the records of another file"),
         ("convert", "change the format or layout of a collection's files"),
         ("set", "change fields of a record"),
+        ("edit", "change records in a web page on this computer"),
         ("rename", "change a record's key, and every link to it"),
         ("delete", "remove records, and what depends on them"),
         ("prune", "clean up after records that were removed by hand"),
@@ -96,6 +99,13 @@ def make_parser() -> argparse.ArgumentParser:
                 nargs="+",
                 metavar="field=value",
                 help="without a value, the field is removed",
+            )
+        if name == "edit":
+            command.add_argument(
+                "--port", type=int, default=0, help="where the page is (default: any free port)"
+            )
+            command.add_argument(
+                "--no-browser", action="store_true", help="only print the address of the page"
             )
         if name == "rename":
             command.add_argument("old")
@@ -208,6 +218,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             _convert(store, store_path, args)
         elif args.command == "set":
             _set(store, args)
+        elif args.command == "edit":
+            try:
+                server = EditServer(store, args.port)
+            except (OSError, OverflowError) as error:
+                parser.error(f"can't use port {args.port}: {error}")
+            _edit(server, browser=not args.no_browser)
         elif args.command == "rename":
             return _rename(store, args)
         elif args.command in ("delete", "prune"):
@@ -326,6 +342,18 @@ def _set(store: Store, args: argparse.Namespace) -> None:
     _apply(setting.changes, args.dry_run)
     for problem in setting.unused:
         print(f"after this, {problem}")
+
+
+def _edit(server: EditServer, *, browser: bool) -> None:
+    # Flushed, because a program that starts this one waits for the address
+    print(f"{server.url}\nPress Ctrl+C to stop", flush=True)
+    if browser:
+        webbrowser.open(server.url)
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print()
 
 
 def _rename(store: Store, args: argparse.Namespace) -> int:
