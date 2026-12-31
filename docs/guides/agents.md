@@ -42,7 +42,7 @@ They are defined in `cv.py`.
 
 The commands in the instructions fit your project. With a `uv.lock`, they start with `uv run`. With [several stores](stores.md), the table lists all of them, and the agent has to say which one it changes. If you pass `--store` to `fiche skill`, the agent is told to pass it too.
 
-Run the command again after you change your collections. It replaces only files that it wrote itself. To find out in a [hook or CI job](ci.md) whether you forgot, use `--check`:
+Run the command again after you change your collections. It replaces only files that it wrote itself, and stops at a link to a place outside of these two folders. One of the two can link to the other. To find out in a [hook or CI job](ci.md) whether you forgot, use `--check`:
 
 ``` console
 $ fiche skill --check
@@ -63,6 +63,6 @@ For example, you can then ask an agent to set up fiche for a list that you have.
 
 ## Don't rely on it alone
 
-An agent can overlook instructions. A [hook or a check on GitHub](ci.md) can't be overlooked in the same way, so use one of those too. Tests run the commands in the instructions and the example in the guide, but nobody has measured yet how well agents follow them.
+An agent can overlook instructions. A [hook or a check on GitHub](ci.md) can't be overlooked in the same way, so use one of those too. In a small trial with seven tasks, agents followed them each time. For example, they asked instead of making up a value. Seven tasks don't show how often it goes wrong.
 
 A check proves that a value fits the model, and not that it's true. An invented date is still a valid date.
