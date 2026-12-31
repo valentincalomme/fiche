@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import difflib
 import types
-from collections.abc import Hashable, ItemsView, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Annotated,
     Any,
     Literal,
@@ -34,6 +34,17 @@ from fiche._collection import (
 )
 from fiche._markers import complete, unalias
 from fiche._record import Record, name_of
+
+if TYPE_CHECKING:
+    from collections.abc import (
+        Hashable,
+        ItemsView,
+        Iterable,
+        Iterator,
+        Mapping,
+        MutableSet,
+        Sequence,
+    )
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -87,7 +98,7 @@ class StoreData:
     Look them up by name, or by collection or model to keep the type.
     """
 
-    def __init__(self, store: Store, records: dict[str, Records[Any]]) -> None:
+    def __init__(self, store: Store, records: Mapping[str, Records[Any]]) -> None:
         self._store = store
         self._records = records
 
@@ -115,6 +126,8 @@ class StoreData:
 
     def to_sqlite(self, path: str | Path, *, with_source: bool = False) -> None:
         """Write a SQLite database with a table per collection, replacing an earlier one."""
+        # That module needs this one
+        # ruff: ignore[import-outside-top-level]
         from fiche._sqlite import write_database
 
         write_database(self._store.collections, self._records, Path(path), with_source)
@@ -226,14 +239,14 @@ def _problem(source: Source, message: str) -> Problem:
     return Problem(source.path, source.position, message)
 
 
-def _closest(key: Any, known: set[Hashable]) -> str:
+def _closest(key: Any, known: Iterable[Hashable]) -> str:
     """A question whether another key was meant, if one looks like it."""
     names = sorted(str(k) for k in known if k is not None)
     found = difflib.get_close_matches(str(key), names, n=1, cutoff=0.75)
     return f"did you mean {found[0]!r}?" if found else ""
 
 
-def _declared_refs(annotation: Any, seen: set[Any]) -> Iterator[Ref]:
+def _declared_refs(annotation: Any, seen: MutableSet[Any]) -> Iterator[Ref]:
     """Every Ref in a type, however deeply nested."""
     annotation = unalias(annotation)
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
@@ -291,7 +304,11 @@ def _walk(annotation: Any, value: Any, loc: Loc) -> Iterator[tuple[Loc, Ref, Any
             if _may_be(option, value):
                 yield from _walk(option, value, loc)
     elif isinstance(value, dict):
-        key_type, value_type = arguments if len(arguments) == 2 else (Any, Any)
+        match arguments:
+            case (key_type, value_type):
+                pass
+            case _:
+                key_type = value_type = Any
         for key, item in value.items():
             yield from _walk(key_type, key, (*loc, key))
             yield from _walk(value_type, item, (*loc, key))

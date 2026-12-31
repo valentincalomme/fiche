@@ -17,8 +17,17 @@ import yaml
 # All of these are plain text that Git can show line by line. Formats such as Excel
 # workbooks or SQLite databases are left out on purpose, since their changes can't be read.
 SUFFIXES = (
-    ".yaml", ".yml", ".toml", ".json", ".jsonc", ".jsonl", ".csv", ".tsv", ".md", ".markdown",
-)  # fmt: skip
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".json",
+    ".jsonc",
+    ".jsonl",
+    ".csv",
+    ".tsv",
+    ".md",
+    ".markdown",
+)
 
 Additions = Sequence[Mapping[str, Any]]
 
@@ -96,6 +105,8 @@ def parse(
     elif isinstance(data, dict):
         yield "record 1", data
     else:
+        # Every problem with a file is a ValueError
+        # ruff: ignore[type-check-without-type-error]
         raise ValueError(f"expected a list or a mapping, found {type(data).__name__}")
 
 
@@ -118,7 +129,7 @@ def _refuse_repeated(names: Sequence[str]) -> None:
 
 
 def _load_json(text: str, strict: bool) -> Any:
-    def fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    def fields(pairs: Sequence[tuple[str, Any]]) -> dict[str, Any]:
         result = dict(pairs)
         if len(result) < len(pairs):
             _refuse_repeated([name for name, _ in pairs])
@@ -144,6 +155,8 @@ class _StrictLoader(yaml.SafeLoader):
 
 
 def _load_yaml(text: str, strict: bool) -> Any:
+    # Both loaders are safe ones
+    # ruff: ignore[unsafe-yaml-load]
     return yaml.load(text, Loader=_StrictLoader if strict else yaml.SafeLoader)
 
 
@@ -408,8 +421,9 @@ def _rewrite_csv(text: str, additions: Additions, order: Sequence[int], delimite
     for (_, cells, own), new in zip(rows, additions, strict=True):
         if new or columns:
             values = {**dict(zip(header, cells, strict=False)), **_cells(new)}
-            own = _csv_line([values.get(name, "") for name in names], delimiter)
-        result.append(own)
+            result.append(_csv_line([values.get(name, "") for name in names], delimiter))
+        else:
+            result.append(own)
     return head + "".join(result[i] for i in order)
 
 
@@ -471,7 +485,7 @@ def _rewrite_json(text: str, at: str | None, additions: Additions, order: Sequen
     return str(dump(data))
 
 
-def _merged(record: dict[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
+def _merged(record: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
     first = {k: _plain(v) for k, v in new.items() if _goes_first(k, new)}
     return {**first, **{k: v for k, v in record.items() if k not in first}, **_plain(new)}
 
@@ -575,6 +589,8 @@ def _goes_first(name: str, new: Mapping[str, Any]) -> bool:
 class _Dumper(yaml.SafeDumper):
     """Writes texts of several lines as a block, and never uses anchors."""
 
+    # PyYAML calls it with the value
+    # ruff: ignore[unused-method-parameter]
     def ignore_aliases(self, data: Any) -> bool:
         return True
 
@@ -705,7 +721,7 @@ def _yaml_scalar(value: Any, style: str | None) -> str:
 
 
 def _yaml_removals(
-    text: str, node: Any, parts: list[tuple[Any, Any]], kept: list[bool]
+    text: str, node: Any, parts: Sequence[tuple[Any, Any]], kept: Sequence[bool]
 ) -> Iterator[tuple[int, int, str]]:
     """Remove some fields of a mapping, or items of a list, given as (first, last) nodes."""
     if any(last.end_mark.index < first.start_mark.index for first, last in parts):
@@ -790,7 +806,7 @@ def _move_yaml(text: str, at: str | None, order: Sequence[int]) -> str:
 
 
 def _move(
-    lines: list[str], starts: list[int], end: int, order: Sequence[int], empty: str = ""
+    lines: Sequence[str], starts: Sequence[int], end: int, order: Sequence[int], empty: str = ""
 ) -> str:
     """Reorder blocks of lines. A block owns the comment lines directly above it.
 
@@ -800,27 +816,28 @@ def _move(
     """
     tops = []
     for start in starts:
-        while start > 0 and lines[start - 1].lstrip().startswith("#"):
-            start -= 1
-        tops.append(start)
+        top = start
+        while top > 0 and lines[top - 1].lstrip().startswith("#"):
+            top -= 1
+        tops.append(top)
     blocks = []
     for top, stop in zip(tops, [*tops[1:], end], strict=True):
         filled = stop
         while filled > top and not lines[filled - 1].strip():
             filled -= 1
         blocks.append((lines[top:filled], lines[filled:stop]))
-    moved: list[str] = lines[: tops[0]]
+    moved = [*lines[: tops[0]]]
     for position, index in enumerate(order):
-        moved += blocks[index][0] + blocks[position][1]
+        moved += [*blocks[index][0], *blocks[position][1]]
     if empty:
         moved.append(empty)
-    return "\n".join(moved + lines[end:])
+    return "\n".join([*moved, *lines[end:]])
 
 
 # TOML
 
 
-def _toml_starts(lines: list[str], at: str, count: int) -> list[int]:
+def _toml_starts(lines: Sequence[str], at: str, count: int) -> list[int]:
     header = re.compile(rf"""\s*\[\[\s*["']?{re.escape(at)}["']?\s*\]\]\s*(#.*)?$""")
     starts = [i for i, line in enumerate(lines) if header.match(line)]
     if len(starts) != count:
@@ -876,7 +893,7 @@ def _edit_toml(text: str, at: str | None, records: Sequence[Any | None], old: Se
     return "\n".join(lines)
 
 
-def _toml_value_end(lines: list[str], start: int, name: str) -> tuple[int, str]:
+def _toml_value_end(lines: Sequence[str], start: int, name: str) -> tuple[int, str]:
     """The line after a field, and the comment behind its value."""
     for end in range(start + 1, len(lines) + 1):
         field = "\n".join(lines[start:end])

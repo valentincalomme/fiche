@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from pydantic import GetCoreSchemaHandler
 from pydantic_core import CoreSchema, PydanticCustomError, core_schema
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
+
+    from pydantic import GetCoreSchemaHandler
 
 
 class Headings:
@@ -23,6 +26,8 @@ class Headings:
                 raise ValueError(f"{item!r} is not '*' or a heading such as '## Goal'")
         self.expected = expected
 
+    # Pydantic looks for this name
+    # ruff: ignore[bad-dunder-method-name]
     def __get_pydantic_core_schema__(
         self, source: Any, handler: GetCoreSchemaHandler
     ) -> CoreSchema:
@@ -32,6 +37,8 @@ class Headings:
         if text is not None:
             problem = self.problem(text)
             if problem:
+                # Pydantic fills in the second text with the third
+                # ruff: ignore[possibly-missing-f-string-prefix]
                 raise PydanticCustomError("headings", "{problem}", {"problem": problem})
         return text
 
@@ -52,7 +59,7 @@ class Headings:
             return f"{self._wanted(states)} is missing"
         return None
 
-    def _skip(self, states: set[int]) -> set[int]:
+    def _skip(self, states: Iterable[int]) -> set[int]:
         """Add the positions reached by letting a "*" stand for nothing."""
         result = set(states)
         for s in range(len(self.expected)):
@@ -64,10 +71,10 @@ class Headings:
         if item == "*":
             return True
         if item.endswith("# *"):
-            return heading.split(" ")[0] == item.split(" ")[0]
+            return heading.split(" ", maxsplit=1)[0] == item.split(" ", maxsplit=1)[0]
         return heading == item
 
-    def _wanted(self, states: set[int]) -> str:
+    def _wanted(self, states: Iterable[int]) -> str:
         names = [
             "the end" if s == len(self.expected) else repr(self.expected[s])
             for s in sorted(states)

@@ -7,19 +7,20 @@ from __future__ import annotations
 
 import csv
 import difflib
-import os
 import shutil
 import tempfile
-from collections.abc import Collection as Container
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from fiche._collection import Collection, _Entry, by_file, file_name
 from fiche._files import First, parse, read_text, rewrite
+
+if TYPE_CHECKING:
+    from collections.abc import Collection as Container
+    from collections.abc import Mapping, Sequence
 
 
 class FixError(Exception):
@@ -72,7 +73,7 @@ def plan(collections: Mapping[str, Collection[Any]], what: Container[str]) -> li
     return [Change(path, old[path], text) for path, text in new.items()]
 
 
-def write(changes: list[Change]) -> None:
+def write(changes: Sequence[Change]) -> None:
     # Remove files last, so that a failure never loses records.
     for change in sorted(changes, key=lambda c: c.new is None):
         path = change.path.resolve()  # keep symbolic links
@@ -88,7 +89,7 @@ def write(changes: list[Change]) -> None:
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
             file.write(change.new.encode())
         shutil.copymode(path, file.name)
-        os.replace(file.name, path)
+        Path(file.name).replace(path)
 
 
 def _additions(collection: Collection[Any], entry: _Entry[Any], what: Container[str]) -> First:
@@ -105,7 +106,7 @@ def _additions(collection: Collection[Any], entry: _Entry[Any], what: Container[
 
 
 def _verify(
-    collection: Collection[Any], path: Path, expected: list[_Entry[Any]], result: list[Any]
+    collection: Collection[Any], path: Path, expected: Sequence[_Entry[Any]], result: Sequence[Any]
 ) -> None:
     """Make sure that the new text holds exactly the records it should."""
     same = len(expected) == len(result)

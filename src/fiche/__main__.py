@@ -10,8 +10,9 @@ import tomllib
 import traceback
 from dataclasses import replace
 from pathlib import Path
-from typing import TypeGuard
+from typing import TYPE_CHECKING, TypeGuard
 
+from fiche import __version__
 from fiche._changes import ChangesError, commit, describe, find_changes
 from fiche._collection import Collection, CollectionError, Problem, file_name
 from fiche._editor import EditorError, write_editor_files
@@ -24,9 +25,14 @@ from fiche._sqlite import SqliteError
 from fiche._store import Store
 from fiche._wizard import add, read_fields, show
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 def make_parser() -> argparse.ArgumentParser:
+    """Return the parser with every command and option."""
     parser = argparse.ArgumentParser(prog="fiche")
+    parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in (
         ("check", "validate every file"),
@@ -139,7 +145,8 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run a command, and return 0 if all is well, 1 for problems or 2 for a wrong call."""
     parser = make_parser()
     args, rest = parser.parse_known_args(argv)
     # argparse doesn't accept positional arguments on both sides of an option, and before
@@ -160,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "add":
             return _add(store, args)
-        elif args.command == "import":
+        if args.command == "import":
             _import(store, args)
         elif args.command == "convert":
             _convert(store, store_path, args)
@@ -274,7 +281,7 @@ def _delete(store: Store, args: argparse.Namespace) -> int:
     return 1 if deletion.left else result
 
 
-def _confirm(question: str, changes: list[Change], args: argparse.Namespace) -> int:
+def _confirm(question: str, changes: Sequence[Change], args: argparse.Namespace) -> int:
     if not args.dry_run and not args.yes:
         if not sys.stdin.isatty():
             print("nothing was changed, pass --yes to confirm", file=sys.stderr)
@@ -362,7 +369,7 @@ def _github(problem: Problem) -> str:
     return f"::error file={file}{line}::{escape(message)}"
 
 
-def _apply(changes: list[Change], dry_run: bool) -> None:
+def _apply(changes: Sequence[Change], dry_run: bool) -> None:
     for change in changes:
         done = "added" if change.old is None else "removed" if change.new is None else "changed"
         print(_from_here(change.diff()) if dry_run else f"{done} {_near(change.path)}")
@@ -375,6 +382,8 @@ def _configured_store() -> Path:
     settings = tomllib.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
     path = settings.get("tool", {}).get("fiche", {}).get("store")
     if not isinstance(path, str):
+        # The same error as for a file that isn't there
+        # ruff: ignore[type-check-without-type-error]
         raise ValueError(
             'pass --store FILE.py, or add this to pyproject.toml:\n[tool.fiche]\nstore = "FILE.py"'
         )

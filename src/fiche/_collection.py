@@ -6,21 +6,23 @@ import copy
 import csv
 import json
 import re
-from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, MutableSet, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, Generic, TypeVar
 
 import yaml
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from fiche._files import matches, parse, read_text
-from fiche._generate import Generator
 from fiche._markers import marked
 from fiche._record import settings_of
+
+if TYPE_CHECKING:
+    from fiche._generate import Generator
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -63,8 +65,8 @@ class Problem:
 class CollectionError(ValueError):
     """Raised by Collection.load(), with every problem found in every file."""
 
-    def __init__(self, problems: list[Problem]) -> None:
-        self.problems = problems
+    def __init__(self, problems: Sequence[Problem]) -> None:
+        self.problems = list(problems)
         super().__init__(
             f"{len(problems)} problem{'' if len(problems) == 1 else 's'} found\n"
             + "\n".join(f"  {p}" for p in problems)
@@ -281,8 +283,10 @@ class Collection(Generic[M]):
 
         for entry in entries:
             source = entry.source
-            for message in entry.errors:
-                problems.append(Problem(*source.place, message, fixable=bool(entry.generated)))
+            problems.extend(
+                Problem(*source.place, message, fixable=bool(entry.generated))
+                for message in entry.errors
+            )
             if entry.record is None:
                 continue
             for what, identity in self._identities(entry.record):
@@ -304,7 +308,7 @@ class Collection(Generic[M]):
             return _Entry(raw, None, source, tuple(errors))
 
     def _with_key(
-        self, entry: _Entry[M], generate: Generator, key: str, taken: set[Hashable]
+        self, entry: _Entry[M], generate: Generator, key: str, taken: MutableSet[Hashable]
     ) -> _Entry[M]:
         """The entry with a generated key, if it has none and one can be made."""
         name = file_name(self.model, key)
@@ -325,7 +329,7 @@ class Collection(Generic[M]):
         taken.add(freeze(getattr(filled.record, key)))
         return _Entry(entry.raw, filled.record, entry.source, (f"{key}: missing",), value)
 
-    def _untidy(self, entries: list[_Entry[M]]) -> list[Problem]:
+    def _untidy(self, entries: Sequence[_Entry[M]]) -> list[Problem]:
         """What `check --fix` would change, apart from missing keys."""
         problems = []
         for path, group in by_file(entries).items():
@@ -339,7 +343,7 @@ class Collection(Generic[M]):
                     problems.append(Problem(*entry.source.place, message, True))
         return problems
 
-    def _order(self, records: list[M]) -> list[int]:
+    def _order(self, records: Sequence[M]) -> list[int]:
         """The positions of the records, in the order they should have. None goes last."""
         order = list(range(len(records)))
         # Python's sort keeps the order of equal items, so the first field is sorted last.
@@ -404,9 +408,10 @@ class Collection(Generic[M]):
         for path, text in planned.items():
             if text is None:
                 paths.discard(path)
-            elif path.is_relative_to(self.root):
-                if matches(self.pattern, path.relative_to(self.root).as_posix()):
-                    paths.add(path)
+            elif path.is_relative_to(self.root) and matches(
+                self.pattern, path.relative_to(self.root).as_posix()
+            ):
+                paths.add(path)
         return sorted(paths)
 
 
@@ -424,7 +429,9 @@ class _Entry(Generic[M]):
             return getattr(self.record, field)
         info = model.model_fields[field]
         value = self.raw.get(file_name(model, field)) if isinstance(self.raw, dict) else None
-        adapter: TypeAdapter[Any] = TypeAdapter(Annotated[info.annotation, info])  # ty: ignore[invalid-type-form]
+        # The type is only known while this runs
+        # ty: ignore[invalid-type-form]
+        adapter: TypeAdapter[Any] = TypeAdapter(Annotated[info.annotation, info])
         try:
             return adapter.validate_python(value)
         except ValidationError:

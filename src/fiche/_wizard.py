@@ -8,13 +8,11 @@ import shlex
 import subprocess
 import tempfile
 import types
-from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Annotated, Any, Literal, Union, get_args, get_origin
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, get_args, get_origin
 
 import yaml
 from pydantic import ValidationError
-from pydantic.fields import FieldInfo
 
 from fiche._collection import Collection, Source, file_name
 from fiche._files import _yaml_field, matches
@@ -23,10 +21,15 @@ from fiche._markers import unalias
 from fiche._move import Addition, MoveError, plan_add
 from fiche._store import Store, field_ref, target_name
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, MutableMapping, Sequence
+
+    from pydantic.fields import FieldInfo
+
 SHOWN = 20  # choices to list before it gets too long
 
 
-def read_fields(store: Store, name: str, given: list[str]) -> dict[str, Any]:
+def read_fields(store: Store, name: str, given: Sequence[str]) -> dict[str, Any]:
     """Turn "field=value" arguments into values that the model accepts."""
     collection = store.collections[name]
     fields = {file_name(collection.model, f): f for f in collection.model.model_fields}
@@ -79,7 +82,11 @@ def show(record: Mapping[str, Any]) -> str:
 
 
 def _ask(
-    store: Store, collection: Collection[Any], field: str, written: str, record: dict[str, Any]
+    store: Store,
+    collection: Collection[Any],
+    field: str,
+    written: str,
+    record: MutableMapping[str, Any],
 ) -> None:
     """Ask for one field until the answer fits, and put it in the record."""
     info = collection.model.model_fields[field]
@@ -153,7 +160,7 @@ def _generated(collection: Collection[Any], field: str) -> bool:
 
 
 def _ask_body(
-    collection: Collection[Any], field: str, written: str, record: dict[str, Any]
+    collection: Collection[Any], field: str, written: str, record: MutableMapping[str, Any]
 ) -> None:
     """Write the text of a Markdown file in the user's own editor."""
     info = collection.model.model_fields[field]

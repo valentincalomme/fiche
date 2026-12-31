@@ -6,11 +6,14 @@ import json
 import os
 import re
 import tomllib
-from collections.abc import Mapping
+from itertools import starmap
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from fiche._collection import Collection
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from fiche._collection import Collection
 
 SCHEMAS = ".vscode/schemas"
 SUFFIXES = (".json", ".jsonc", ".yaml", ".yml", ".toml")
@@ -100,7 +103,7 @@ def _globs_by_suffix(pattern: str) -> dict[str, str]:
 
 
 def _merged_settings(
-    path: Path, json_schemas: list[dict[str, Any]], yaml_schemas: dict[str, list[str]]
+    path: Path, json_schemas: Sequence[Mapping[str, Any]], yaml_schemas: Mapping[str, Sequence[str]]
 ) -> dict[str, Any]:
     """Current settings, with the entries from an earlier run replaced and the rest kept."""
     settings: dict[str, Any] = {}
@@ -126,8 +129,8 @@ def _merged_settings(
         k: v for k, v in settings.get("yaml.schemas", {}).items() if not k.startswith(f"{SCHEMAS}/")
     }
     for name, value in (
-        ("json.schemas", others + json_schemas),
-        ("yaml.schemas", other_yaml | yaml_schemas),
+        ("json.schemas", [*others, *json_schemas]),
+        ("yaml.schemas", {**other_yaml, **yaml_schemas}),
     ):
         if value:
             settings[name] = value
@@ -136,7 +139,7 @@ def _merged_settings(
     return settings
 
 
-def _tombi_config(path: Path, schemas: list[tuple[str, list[str]]]) -> str | None:
+def _tombi_config(path: Path, schemas: Sequence[tuple[str, Sequence[str]]]) -> str | None:
     """New contents for tombi.toml, or None if it needs no change."""
     current = path.read_text(encoding="utf-8") if path.exists() else ""
     missing = dict(schemas)
@@ -152,7 +155,7 @@ def _tombi_config(path: Path, schemas: list[tuple[str, list[str]]]) -> str | Non
         update,
         current,
     )
-    result = "\n".join([kept] * bool(kept) + [_tombi_entry(p, i) for p, i in missing.items()])
+    result = "\n".join([kept] * bool(kept) + list(starmap(_tombi_entry, missing.items())))
     if result == current:
         return None
     # The entries may have been edited, so make sure that this only changes what it should.
@@ -170,11 +173,11 @@ def _tombi_config(path: Path, schemas: list[tuple[str, list[str]]]) -> str | Non
     return result
 
 
-def _tombi_entry(path: str, include: list[str]) -> str:
+def _tombi_entry(path: str, include: Sequence[str]) -> str:
     return f"[[schemas]]\npath = {json.dumps(path)}\ninclude = {json.dumps(include)}\n"
 
 
-def _is_own(schema: dict[str, Any]) -> bool:
+def _is_own(schema: Mapping[str, Any]) -> bool:
     return str(schema.get("path", "")).startswith(f"{SCHEMAS}/")
 
 

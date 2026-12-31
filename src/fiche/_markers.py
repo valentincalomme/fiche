@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import types
-from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, Union, get_args, get_origin
+from typing import TYPE_CHECKING, Annotated, Any, Union, get_args, get_origin
 
-from pydantic import BaseModel
 from pydantic.errors import PydanticUndefinedAnnotation
 
-from fiche._generate import Generator
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from pydantic import BaseModel
+
+    from fiche._generate import Generator
 
 
 @dataclass(frozen=True)

@@ -7,9 +7,11 @@ import json
 import re
 import unicodedata
 import uuid as _uuid
-from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Sequence
 
 
 class Generator(Protocol):
@@ -53,6 +55,8 @@ class _Uuid:
     fields: tuple[str, ...] = ()
     numbered: bool = False
 
+    # Others make it from the values
+    # ruff: ignore[unused-method-parameter]
     def make(self, values: Sequence[Any]) -> str:
         return str(_uuid.uuid4())
 
@@ -72,7 +76,7 @@ def uuid() -> Generator:
     return _Uuid()
 
 
-def _some(fields: tuple[str, ...]) -> tuple[str, ...]:
+def _some(fields: Collection[str]) -> tuple[str, ...]:
     if not fields:
         raise TypeError("name at least one field")
-    return fields
+    return tuple(fields)

@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import copy
 import csv
-from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -17,7 +15,12 @@ from fiche._collection import Collection, _Entry, by_file, file_name, freeze
 from fiche._files import edit, holds_list, other_entries, read_text
 from fiche._fix import Change
 from fiche._move import MoveError, _as_file_name, _compare, _home, _refuse, _sorted
-from fiche._store import Loc, Store
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Hashable, Iterator, Mapping, MutableMapping, Sequence
+    from pathlib import Path
+
+    from fiche._store import Loc, Store
 
 Entries = dict[str, list[_Entry[Any]]]
 Place = tuple[str, int]  # a collection, and the position of a record in it
@@ -55,7 +58,8 @@ def plan_rename(store: Store, name: str, old: str, new: str) -> Renaming:
     entries = _read_valid(store)
     place = _find(store, entries, name, old)
     entry = entries[name][place[1]]
-    assert collection.key is not None and entry.record is not None
+    assert collection.key is not None
+    assert entry.record is not None
     written = file_name(collection.model, collection.key)
 
     renamed = collection._entry({**entry.raw, written: new}, entry.source)
@@ -131,7 +135,7 @@ def plan_prune(store: Store) -> Deletion:
 def _follow(
     store: Store,
     entries: Entries,
-    doomed: dict[Place, str],
+    doomed: MutableMapping[Place, str],
     broken: Callable[[str, Hashable], bool],
     *,
     unused: bool = False,
@@ -185,8 +189,8 @@ def _follow(
 def _unused(
     store: Store,
     entries: Entries,
-    links: dict[Place, list[tuple[Loc, str, str, Any, Hashable]]],
-    doomed: dict[Place, str],
+    links: Mapping[Place, Sequence[tuple[Loc, str, str, Any, Hashable]]],
+    doomed: Mapping[Place, str],
 ) -> Iterator[Place]:
     """The records that nothing refers to, in collections where that is a problem."""
     used = {
@@ -297,7 +301,7 @@ def _renamed_file(
     return None
 
 
-def _planned(store: Store, entries: Entries, raws: dict[Place, Any]) -> dict[Path, str | None]:
+def _planned(store: Store, entries: Entries, raws: Mapping[Place, Any]) -> dict[Path, str | None]:
     """The new text of every file, given the new raw records. None removes a record."""
     planned: dict[Path, str | None] = {}
     for name, collection in store.collections.items():
@@ -322,7 +326,7 @@ def _planned(store: Store, entries: Entries, raws: dict[Place, Any]) -> dict[Pat
 
 
 def _check(
-    store: Store, entries: Entries, raws: dict[Place, Any], planned: dict[Path, str | None]
+    store: Store, entries: Entries, raws: Mapping[Place, Any], planned: Mapping[Path, str | None]
 ) -> None:
     """Make sure that only the intended records change, and that no problem is added."""
     before = {(p.path, p.message) for p in store._read(unused=False)[1]}
@@ -339,5 +343,5 @@ def _check(
         _compare(expected, after[name])
 
 
-def _changes(planned: dict[Path, str | None]) -> list[Change]:
+def _changes(planned: Mapping[Path, str | None]) -> list[Change]:
     return [Change(p, read_text(p) if p.exists() else None, text) for p, text in planned.items()]
