@@ -24,7 +24,7 @@ from fiche._move import MoveError, plan_convert, plan_import
 from fiche._paths import from_here, near
 from fiche._record import Record
 from fiche._server import EditServer
-from fiche._skill import SkillError, write_skill
+from fiche._skill import GUIDE, SkillError, plan_skill, write_skill
 from fiche._sqlite import SqliteError
 from fiche._store import Store
 from fiche._wizard import add, read_fields, show
@@ -37,7 +37,13 @@ if TYPE_CHECKING:
 
 def make_parser() -> argparse.ArgumentParser:
     """Return the parser with every command and option."""
-    parser = argparse.ArgumentParser(prog="fiche")
+    parser = argparse.ArgumentParser(
+        prog="fiche",
+        # Agents run --help first. The other formatter would break a long path over two lines.
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=f"documentation: https://valentincalomme.github.io/fiche/\n"
+        f"guide for AI agents: {near(GUIDE)}",
+    )
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in (
@@ -177,7 +183,7 @@ def make_parser() -> argparse.ArgumentParser:
             command.add_argument(
                 "--with-source", action="store_true", help="add each record's file and position"
             )
-        if name == "vscode":
+        if name in ("vscode", "skill"):
             command.add_argument(
                 "--check", action="store_true", help="only list the files that are out of date"
             )
@@ -212,9 +218,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         stores = _load_stores(store_path, chosen_store)
     except (OSError, TypeError, ValueError) as error:
         parser.error(str(error))
-    # check and vscode are about all data, so that a hook can't miss any. The others change or
+    # These are about all data, so that a hook can't miss any. The others change or
     # copy one store, and guessing between prod and dev could change the wrong one.
-    if len(stores) > 1 and args.command not in ("check", "vscode"):
+    if len(stores) > 1 and args.command not in ("check", "vscode", "skill"):
         parser.error(_which(store_path, stores))
     store = next(iter(stores.values()))
     if "name" in args and args.name not in store.collections:
@@ -294,15 +300,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             files, report = plan_editor_files(collections, Path.cwd())
             if args.check:
-                for path in sorted(files):
-                    print(f"{near(path)}: out of date")
-                print("run `fiche vscode` to update" if files else "up to date")
-                return 1 if files else 0
+                return _out_of_date(files, "vscode")
             write_editor_files(files)
             print("\n".join(report))
         elif args.command == "skill":
-            for path in write_skill(store.collections, store_path, Path.cwd()):
-                print(near(path))
+            skills = plan_skill(stores, store_path, args.store)
+            if args.check:
+                return _out_of_date(skills, "skill")
+            write_skill(skills)
+            print("\n".join(near(path) for path in skills) or "up to date")
         elif args.command == "log":
             history = log(store.collections[args.name], args.name, args.key)
             print("\n".join(history.lines))
@@ -324,6 +330,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(from_here(str(error)), file=sys.stderr)
         return 1
     return 0
+
+
+def _out_of_date(files: Mapping[Path, str], command: str) -> int:
+    for path in sorted(files):
+        print(f"{near(path)}: out of date")
+    print(f"run `fiche {command}` to update" if files else "up to date")
+    return 1 if files else 0
 
 
 def _add(store: Store, args: argparse.Namespace) -> int:

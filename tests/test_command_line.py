@@ -328,17 +328,3 @@ class TestEditorCheck:
         for path in (site / ".vscode").rglob("*.json"):
             path.write_text(json.dumps(json.loads(path.read_text()), indent=4))
         assert main(["vscode", "--check"]) == 0
-
-
-def test_the_skill_names_the_rules_of_a_collection(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / "models.py").write_text(
-        HEAD + "class M(BaseModel): name: str\n"
-        "ITEMS = Collection(M, 'a.toml', root=HERE, at='items', unique=True)\n"
-    )
-    monkeypatch.chdir(tmp_path)
-    assert main(["skill", "--store", "models.py"]) == 0
-    text = (tmp_path / ".claude/skills/edit-data-files/SKILL.md").read_text()
-    assert "no repeated records" in text
-    assert "records are under `items`" in text

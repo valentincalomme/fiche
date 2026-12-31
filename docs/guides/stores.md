@@ -44,7 +44,7 @@ data/dev/links.yaml: record 1 (line 1): url: Input should be a valid URL, relati
 1 problem found
 ```
 
-`fiche vscode` sets up your editor for all of them too. Every other command needs to know which one you mean, so that it never changes the wrong data:
+`fiche vscode` and `fiche skill` cover all of them too. Every other command needs to know which one you mean, so that it never changes the wrong data:
 
 ``` console
 $ fiche export build 2>&1 | tail -n 1

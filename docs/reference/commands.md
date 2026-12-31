@@ -11,7 +11,7 @@ Every command reads your classes from the Python file named in `pyproject.toml`:
 store = "cv.py"
 ```
 
-`--store FILE.py` uses another file, and `--store FILE.py:NAME` one store of [several](../guides/stores.md). All commands accept it. `fiche --version` prints the version.
+`--store FILE.py` uses another file, and `--store FILE.py:NAME` one store of [several](../guides/stores.md). All commands accept it. `fiche --version` prints the version, and the end of `fiche --help` says where the [guide for AI agents](../guides/agents.md#models-and-code) is.
 
 They exit with 0 if all is well, 1 if the data has problems or nothing could be done, and 2 if the command itself was wrong.
 
@@ -172,7 +172,13 @@ See [Suggestions in VS Code](../guides/editor.md).
 
 ## `fiche skill`
 
-Writes instructions for AI agents to `.agents/skills` and `.claude/skills`. See [Coding agents](../guides/agents.md).
+Writes instructions for AI agents to `.agents/skills` and `.claude/skills`.
+
+| Option | Meaning |
+| --- | --- |
+| `--check` | Write nothing, list the files that are out of date, and exit with 1 if there are any |
+
+See [Coding agents](../guides/agents.md).
 
 ## `fiche log`
 
