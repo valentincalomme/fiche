@@ -27,6 +27,8 @@ from fiche._wizard import add, read_fields, show
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
+    from fiche._store import StoreData
+
 
 def make_parser() -> argparse.ArgumentParser:
     """Return the parser with every command and option."""
@@ -226,15 +228,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1 if problems else 0
         elif args.command == "export":
             # Loads everything first, so that invalid data writes nothing.
-            for name, records in store.load().items():
+            data = store.load()
+            for name, records in data.items():
                 path = args.folder / f"{name}.{args.format}"
                 records.export(path, with_source=args.with_source)
                 print(f"{path.as_posix()}: {_count(len(records))}")
+            _mention_hidden(data)
         elif args.command == "sqlite":
             data = store.load()
             data.to_sqlite(args.database, with_source=args.with_source)
             tables = ", ".join(f"{n} ({len(r)})" for n, r in data.items())
             print(f"{args.database.as_posix()}: {tables}")
+            _mention_hidden(data)
         elif args.command == "vscode":
             collections = {
                 f"{which}.{name}" if len(stores) > 1 else name: collection
@@ -376,6 +381,13 @@ def _convert(store: Store, store_path: Path, args: argparse.Namespace) -> None:
     if conversion.new_pattern is not None:
         pattern = f'the pattern of {args.name} to "{conversion.new_pattern}"'
         print(f"now set {pattern} in {store_path.as_posix()}")
+
+
+def _mention_hidden(data: StoreData) -> None:
+    """Say which fields hold asterisks now, or a site could show those as if they were the value."""
+    for name, records in data.items():
+        if hidden := records._hidden():
+            print(f"{name}: {', '.join(hidden)} {'is' if len(hidden) == 1 else 'are'} hidden")
 
 
 def _count(number: int, what: str = "record") -> str:

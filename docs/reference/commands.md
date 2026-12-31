@@ -122,6 +122,8 @@ Follows `on_delete` for links that broke because you removed a record by hand, a
 | `--format` | `json` (default) or `jsonl` |
 | `--with-source` | Add a `_source` with the file and position of each record |
 
+Fields of the type `SecretStr` are written as asterisks. The output names them, such as `keys: token is hidden`. See [Secret values](../guides/python.md#secret-values).
+
 See [A website from your data](../cookbook/website.md).
 
 ## `fiche sqlite`
@@ -131,6 +133,8 @@ See [A website from your data](../cookbook/website.md).
 | Option | Meaning |
 | --- | --- |
 | `--with-source` | Add the columns `_file` and `_position` |
+
+Like an export, it hides [secret values](../guides/python.md#secret-values) and says which.
 
 See [Questions in SQL](../cookbook/sql.md).
 
