@@ -58,7 +58,7 @@ Other rules are not carried over, because SQLite can't check them in the same wa
 >>> database.close()
 ```
 
-That adds the tables to what the database already has. If one of them exists, you get an error and nothing changes.
+That adds the tables to what the database already has. If one of them exists, you get an error and nothing changes. [A database for your tests](test-database.md) shows how to use this.
 
 ## Pitfalls
 

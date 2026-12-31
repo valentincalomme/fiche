@@ -1,0 +1,4 @@
+id,customer,status,cents
+1,ada,sent,1500
+2,ada,sent,500
+3,ada,paid,9900
