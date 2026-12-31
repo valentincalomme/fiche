@@ -1,8 +1,9 @@
 name: links
 # Finds dead links in the documentation. A page on another site can disappear without any
-# change here.
+# change here, so this also runs every week. GitHub sends an email when that run fails.
 on:
-  # Add a weekly run once the site is online. Before that, its own address is a dead link.
+  schedule:
+    - cron: "17 6 * * 1"
   workflow_dispatch:
 
   # Publishing the documentation runs this too
