@@ -251,6 +251,14 @@ class TestSaving:
         assert "valid date" in answer["fields"]["started"]
         assert (tmp_path / "projects.yaml").read_text() == PROJECTS
 
+    def test_a_wrong_value_is_explained_whatever_its_field_is_called(
+        self, browser: Browser
+    ) -> None:
+        # "status" was once taken for the status of the answer
+        status, answer = browser.save("site", {"status": "lost"}, {"status": "active"})
+        assert status == 422
+        assert answer["fields"] == {"status": "Input should be 'active' or 'finished'"}
+
     @pytest.mark.parametrize(
         ("field", "value", "before", "message"),
         [
