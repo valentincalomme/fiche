@@ -10,11 +10,10 @@
 name: release
 
 on:
-  # The pull request of the first release adds the trigger for a merge, so that nothing can be
-  # published before that:
-  #   push:
-  #     branches: [main]
-  #     paths: [src/fiche/_version.py] # The version is the only thing in this file
+  push:
+    branches: [main]
+    # The version is the only thing in this file
+    paths: [src/fiche/_version.py]
 
   # To try again, when a release failed and the fix is on main
   workflow_dispatch:

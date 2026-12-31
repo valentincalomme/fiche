@@ -3,4 +3,4 @@
 It has a file of its own, because merging a change to this file publishes the package.
 """
 
-__version__ = "0.0.1"
+__version__ = "0.1.0rc0"
