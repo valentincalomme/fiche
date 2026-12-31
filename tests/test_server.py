@@ -44,7 +44,9 @@ class Browser:
     def send(self, method: str, path: str, body: Any = None, **headers: str | None) -> Any:
         """The status and the answer."""
         connection = HTTPConnection("127.0.0.1", self.port, timeout=10)
-        text = body if isinstance(body, str) else json.dumps(body)
+        # A browser sends no body with GET. The server wouldn't read it, and on Windows the
+        # connection can then break before the answer arrives.
+        text = body if body is None or isinstance(body, str) else json.dumps(body)
         sent = {k: v for k, v in {**self.headers, **headers}.items() if v is not None}
         connection.request(method, path, text, sent)
         response = connection.getresponse()
