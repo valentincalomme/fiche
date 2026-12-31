@@ -31,11 +31,13 @@ Every collection becomes a table of a new [SQLite](https://sqlite.org) database.
 | --- | --- |
 | `Key` | Primary key |
 | `Unique` | Unique constraint. `unique=True` has none, because SQLite treats empty values differently. |
-| `Ref` | Foreign key |
-| A list of `Ref` | JSON text, and also a table such as `projects_skills` with `record`, `position` and `target` |
+| `Ref` | Foreign key, with an index |
+| A list of `Ref` | JSON text, and also a table such as `projects_skills` with `record`, `position` and `target`. `target` has an index. |
 | Lists and nested models | JSON text, which SQLite's JSON functions can read |
 | Dates | Text such as `2026-02-01`, which sorts correctly |
 | `bool` | `1` or `0` |
+
+The indexes keep it fast to look up what refers to a record, such as the projects that use a skill. Keys and unique constraints have one too, because SQLite makes those itself.
 
 `--with-source` adds the columns `_file` and `_position`.
 
