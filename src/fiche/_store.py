@@ -11,8 +11,10 @@ from typing import (
     Annotated,
     Any,
     Literal,
+    TypedDict,
     TypeVar,
     Union,
+    Unpack,
     get_args,
     get_origin,
     overload,
@@ -37,6 +39,7 @@ from fiche._record import Record, name_of
 
 if TYPE_CHECKING:
     from collections.abc import (
+        Callable,
         Hashable,
         ItemsView,
         Iterable,
@@ -45,6 +48,8 @@ if TYPE_CHECKING:
         MutableSet,
         Sequence,
     )
+
+    from fiche._generate import Generator
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -133,13 +138,56 @@ class StoreData:
         write_database(self._store.collections, self._records, Path(path), with_source)
 
 
+class Settings(TypedDict, total=False):
+    """What a store can be told about a collection. Collection explains each of them."""
+
+    key: str
+    unique: bool | str | Sequence[str]
+    at: str
+    body: str
+    must_be_referenced: bool
+    new_records: str
+    generate: Generator
+    sort: str | Sequence[str]
+    populate_defaults: bool
+
+
+@dataclass(frozen=True)
+class _Registration:
+    model: type[BaseModel]
+    pattern: str
+    settings: Settings
+
+    def collection(self, root: Path) -> Collection[Any]:
+        return Collection(self.model, self.pattern, root=root, **self.settings)
+
+
 class Store:
     """Named collections, checked together.
 
-    Give it Record classes, or collections with a name: Store(Project, links=LINKS).
+    Give it the folder with the data, and register models with files in that folder:
+
+    store = Store("data")
+
+    @store.collection("skills.csv", name="skills", sort="name")
+    class Skill(BaseModel): ...
+
+    `store.at("other/folder")` is a store with the same collections and other files.
+
+    Or give it Record classes, or collections with a name: Store(Project, links=LINKS).
     """
 
-    def __init__(self, *models: type[Record], **collections: Collection[Any]) -> None:
+    def __init__(
+        self,
+        path: str | Path | type[Record] = ".",
+        /,
+        *models: type[Record],
+        **collections: Collection[Any],
+    ) -> None:
+        if isinstance(path, (str, Path)):
+            self.path = Path(path)
+        else:
+            self.path, models = Path(), (path, *models)
         own: dict[str, Collection[Any]] = {}
         for model in models:
             if not (_is_model(model) and issubclass(model, Record)):
@@ -148,15 +196,65 @@ class Store:
             if name in own or name in collections:
                 raise TypeError(f"two collections are called {name!r}")
             own[name] = Collection(model)
-        collections = self.collections = own | collections
-        for name, collection in collections.items():
-            for ref in _declared_refs(collection.model, set()):
-                try:
-                    target = target_name(collections, ref.collection)
-                except TypeError as error:
-                    raise TypeError(f"{name} refers to {error}") from None
-                if collections[target].key is None:
-                    raise TypeError(f"{name} refers to {target!r}, which has no key")
+        self._given = own | collections
+        self._registered: dict[str, _Registration] = {}
+        self._collections = dict(self._given)
+        _check_refs(self._collections)
+
+    @property
+    def collections(self) -> Mapping[str, Collection[Any]]:
+        """Every collection by its name."""
+        # Not made while registering, because a class can refer to one that is defined later,
+        # and because stores from at() share what is registered after they were made.
+        new = {n: r for n, r in self._registered.items() if n not in self._collections}
+        if new:
+            made = {n: r.collection(self.path) for n, r in new.items()}
+            _check_refs(self._collections | made)
+            self._collections |= made
+        return self._collections
+
+    def collection(
+        self, pattern: str, *, name: str | None = None, **settings: Unpack[Settings]
+    ) -> Callable[[type[M]], type[M]]:
+        """Register the class below this, whose records are in the files that match `pattern`.
+
+        The class stays as it is. Without `name`, the collection is called after it.
+        """
+
+        def register(model: type[M]) -> type[M]:
+            self.add(model, pattern, name=name, **settings)
+            return model
+
+        return register
+
+    def add(
+        self,
+        model: type[BaseModel],
+        pattern: str,
+        *,
+        name: str | None = None,
+        **settings: Unpack[Settings],
+    ) -> None:
+        """Do what `collection` does, for a model that is defined elsewhere."""
+        if not _is_model(model):
+            raise TypeError(f"{model!r} is not a Pydantic model")
+        name = name or name_of(model)
+        if name in self._given or name in self._registered:
+            raise TypeError(f"two collections are called {name!r}")
+        registration = _Registration(model, pattern, settings)
+        if _is_defined(model):
+            # So that a wrong setting is an error on the line that has it
+            registration.collection(self.path)
+        self._registered[name] = registration
+
+    def at(self, path: str | Path) -> Store:
+        """A store with the same collections, also those registered later, in another folder."""
+        if self._given:
+            names = ", ".join(self._given)
+            raise TypeError(f"can't move {names}: only what is registered on a store can move")
+        other = Store(path)
+        other._registered = self._registered
+        return other
 
     def load(self) -> StoreData:
         """Read and check every collection. Raises CollectionError if anything is wrong."""
@@ -233,6 +331,26 @@ class Store:
                         message = f"{collection.key}: {str(value)!r} is not used by any record"
                         problems.append(_problem(entry.source, message))
         return entries, problems
+
+
+def _check_refs(collections: Mapping[str, Collection[Any]]) -> None:
+    for name, collection in collections.items():
+        for ref in _declared_refs(collection.model, set()):
+            try:
+                target = target_name(collections, ref.collection)
+            except TypeError as error:
+                raise TypeError(f"{name} refers to {error}") from None
+            if collections[target].key is None:
+                raise TypeError(f"{name} refers to {target!r}, which has no key")
+
+
+def _is_defined(model: type[BaseModel]) -> bool:
+    """Whether every type that a model uses exists already."""
+    try:
+        complete(model)
+    except TypeError:
+        return False
+    return True
 
 
 def _problem(source: Source, message: str) -> Problem:

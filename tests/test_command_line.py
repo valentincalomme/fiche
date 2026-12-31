@@ -87,7 +87,6 @@ class TestWrongCalls:
     @pytest.mark.parametrize(
         ("code", "message"),
         [
-            ("a, b = Store(), Store()", "defines more than one Store"),
             ("", "defines no Store, Collection or Record with files"),
             (
                 "A, B = Collection(Skill, 'a.csv'), Collection(Skill, 'b.csv'); store = Store(a=A)",

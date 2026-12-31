@@ -234,7 +234,7 @@ def test_commands_ask_first(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr("fiche.__main__._load_store", lambda path: store)
+    monkeypatch.setattr("fiche.__main__._load_stores", lambda path, chosen: {"store": store})
     command = ["delete", "projects", "old", "--store", "x.py"]
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     assert main(command) == 1

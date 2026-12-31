@@ -1,0 +1,186 @@
+import json
+from pathlib import Path
+from typing import Annotated
+
+import pytest
+from pydantic import BaseModel
+
+from fiche import Collection, Key, Record, Ref, Store
+from fiche.__main__ import main
+
+DATA = """
+from typing import Annotated
+from pydantic import BaseModel
+from fiche import Key, Ref, Store
+
+prod = Store("data/prod")
+dev = prod.at("data/dev")
+
+@prod.collection("projects/*.yaml", name="projects", sort="name")
+class Project(BaseModel):
+    name: str
+    skills: Annotated[list[str], Ref("skills")] = []
+
+@prod.collection("skills.yaml", name="skills")
+class Skill(BaseModel):
+    id: Annotated[str, Key()]
+"""
+
+
+@pytest.fixture
+def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data.py").write_text(DATA)
+    (tmp_path / "pyproject.toml").write_text('[tool.fiche]\nstore = "data.py"\n')
+    for name, project in (("prod", "Site"), ("dev", "Test")):
+        projects = tmp_path / "data" / name / "projects"
+        projects.mkdir(parents=True)
+        (projects / "a.yaml").write_text(f"- {{name: {project}, skills: [python]}}\n")
+        (projects.parent / "skills.yaml").write_text("- {id: python}\n")
+    return tmp_path
+
+
+class TestRegisteringAModel:
+    def test_leaves_the_class_as_it_is(self, folder: Path) -> None:
+        store = Store(folder / "data/prod")
+
+        @store.collection("skills.yaml", name="skills")
+        class Skill(BaseModel):
+            id: Annotated[str, Key()]
+
+        assert Skill(id="git").id == "git"
+        assert [s.id for s in store.load()[Skill]] == ["python"]
+
+    def test_calls_the_collection_after_the_class(self) -> None:
+        store = Store()
+
+        @store.collection("reading.csv")
+        class ReadingList(BaseModel):
+            title: str
+
+        assert list(store.collections) == ["reading_list"]
+
+    def test_works_from_outside_for_a_model_that_several_collections_share(self) -> None:
+        class Country(BaseModel):
+            code: str
+
+        store = Store("data")
+        store.add(Country, "visited.csv", name="visited")
+        store.add(Country, "planned.csv", name="planned", key="code")
+        assert store.collections["visited"].key is None
+        assert store.collections["planned"].key == "code"
+        with pytest.raises(TypeError, match="two collections are called 'planned'"):
+            store.add(Country, "other.csv", name="planned")
+
+    def test_reports_a_wrong_setting_at_the_class(self) -> None:
+        store = Store()
+        with pytest.raises(TypeError, match="Skill has no field 'title'"):
+
+            @store.collection("skills.csv", sort="title")
+            class Skill(BaseModel):
+                id: str
+
+    def test_needs_a_pydantic_model(self) -> None:
+        with pytest.raises(TypeError, match="not a Pydantic model"):
+            # A mistake that the types also catch
+            # ty: ignore[invalid-argument-type]
+            Store().add(str, "a.csv")
+
+    def test_can_refer_to_a_class_that_comes_later(self) -> None:
+        store = Store()
+
+        @store.collection("projects.yaml")
+        class Project(BaseModel):
+            skill: "Annotated[str, Ref(Skill)]"
+
+        @store.collection("skills.yaml")
+        class Skill(BaseModel):
+            id: Annotated[str, Key()]
+
+        Project.model_rebuild(_types_namespace={"Annotated": Annotated, "Ref": Ref, "Skill": Skill})
+        assert list(store.collections) == ["project", "skill"]
+
+    def test_reports_a_link_to_nothing_once_the_store_is_used(self) -> None:
+        store = Store()
+
+        @store.collection("projects.yaml")
+        class Project(BaseModel):
+            skill: Annotated[str, Ref("skills")]
+
+        with pytest.raises(TypeError, match="project refers to 'skills', not in this store"):
+            store.check()
+
+
+class TestTheSameModelsInAnotherFolder:
+    def test_includes_what_is_registered_later(self, folder: Path) -> None:
+        prod = Store(folder / "data/prod")
+        dev = prod.at(folder / "data/dev")
+
+        @prod.collection("projects/*.yaml")
+        class Project(BaseModel):
+            name: str
+            skills: list[str]
+
+        assert [p.name for p in prod.load()[Project]] == ["Site"]
+        assert [p.name for p in dev.load()[Project]] == ["Test"]
+
+    def test_is_refused_for_collections_with_a_folder_of_their_own(self) -> None:
+        class Skill(Record, name="skills", files="skills.csv"):
+            id: str
+
+        store = Store(Skill, more=Collection(Skill, "more.csv"))
+        with pytest.raises(TypeError, match="can't move skills, more"):
+            store.at("data/dev")
+
+
+class TestCommandsWithSeveralStores:
+    def test_check_covers_all_of_them(
+        self, folder: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["check"]) == 0
+        (folder / "data/dev/skills.yaml").write_text("- {id: git}\n")
+        assert main(["check"]) == 1
+        assert "data/dev/projects/a.yaml" in capsys.readouterr().out
+        assert main(["check", "--store", "data.py:prod"]) == 0
+
+    def test_check_fix_sorts_all_of_them(self, folder: Path) -> None:
+        for name in ("prod", "dev"):
+            (folder / f"data/{name}/projects/a.yaml").write_text("- name: B\n- name: A\n")
+        assert main(["check", "--fix"]) == 0
+        for name in ("prod", "dev"):
+            text = (folder / f"data/{name}/projects/a.yaml").read_text()
+            assert text == "- name: A\n- name: B\n", name
+
+    def test_the_editor_knows_the_files_of_all_of_them(self, folder: Path) -> None:
+        assert main(["vscode"]) == 0
+        settings = json.loads((folder / ".vscode/settings.json").read_text())
+        globs = [glob for globs in settings["yaml.schemas"].values() for glob in globs]
+        assert "data/prod/skills.yaml" in globs
+        assert "data/dev/skills.yaml" in globs
+
+    def test_a_command_that_changes_or_copies_data_needs_a_choice(
+        self, folder: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        rename = ["rename", "skills", "python", "py", "--yes"]
+        with pytest.raises(SystemExit):
+            main(rename)
+        message = "data.py has prod and dev, choose one with --store data.py:prod"
+        assert message in capsys.readouterr().err
+        assert main([*rename, "--store", "data.py:dev"]) == 0
+        assert "[py]" in (folder / "data/dev/projects/a.yaml").read_text()
+        assert "[python]" in (folder / "data/prod/projects/a.yaml").read_text()
+
+    def test_the_choice_can_be_in_pyproject(self, folder: Path) -> None:
+        (folder / "pyproject.toml").write_text('[tool.fiche]\nstore = "data.py:dev"\n')
+        assert main(["export", "out"]) == 0
+        assert json.loads((folder / "out/projects.json").read_text())[0]["name"] == "Test"
+
+    @pytest.mark.usefixtures("folder")
+    def test_an_unknown_store_is_an_error(self, capsys: pytest.CaptureFixture[str]) -> None:
+        with pytest.raises(SystemExit):
+            main(["check", "--store", "data.py:test"])
+        assert "data.py has no Store called test" in capsys.readouterr().err
+
+    def test_a_second_name_is_not_a_second_store(self, folder: Path) -> None:
+        (folder / "data.py").write_text(DATA.replace("dev = prod.at", "same = prod\nx = str"))
+        assert main(["sort"]) == 0
