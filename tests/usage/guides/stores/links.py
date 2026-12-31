@@ -7,6 +7,6 @@ dev = prod.at("data/dev")
 
 
 @prod.collection("links.yaml")
-class Link(Record, extra="forbid"):
+class Link(Record):
     title: str
     url: HttpUrl

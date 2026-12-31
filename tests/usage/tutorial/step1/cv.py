@@ -7,7 +7,7 @@ store = Store("data")
 
 
 @store.collection("projects.yaml")
-class Project(Record, extra="forbid"):
+class Project(Record):
     id: Annotated[str, Key()]
     name: str
     status: Literal["planned", "active", "finished"]

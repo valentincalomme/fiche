@@ -34,18 +34,14 @@ $ sed -n '/^store/,/^    content/p' cv.py
 store = Store(Path(__file__).parent / "data")
 
 
-class Entry(Record, extra="forbid"):
-    """What the classes below have in common."""
-
-
 @store.collection("skills.yaml", must_be_referenced=True)
-class Skill(Entry):
+class Skill(Record):
     id: Annotated[str, Key()]
     name: str
 
 
 @store.collection("projects/**/*.yaml", sort="-started")
-class Project(Entry):
+class Project(Record):
     # Leave the ID out, and `fiche check --fix` adds it.
     id: Annotated[str, Key(slug("name"))]
     name: str
@@ -56,7 +52,7 @@ class Project(Entry):
 
 
 @store.collection("certifications.csv")
-class Certification(Entry):
+class Certification(Record):
     id: Annotated[str, Key()]
     name: str
     issuer: str
@@ -65,7 +61,7 @@ class Certification(Entry):
 
 
 @store.collection("links/**/*.yaml", sort="title")
-class Link(Entry):
+class Link(Record):
     title: str
     url: Annotated[HttpUrl, Unique()]
     category: str
@@ -73,7 +69,7 @@ class Link(Entry):
 
 
 @store.collection("notes/*.md", body="content")
-class Note(Entry):
+class Note(Record):
     title: str
     published: date
     project: Annotated[str, Ref(Project)] | None = None

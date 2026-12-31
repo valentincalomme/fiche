@@ -27,8 +27,7 @@ A class says what a record looks like, and a store knows which files hold such r
 
 - `Store("data")` is everything in the folder `data`.
 - `@store.collection` registers the class below it with a file in that folder. Its records together are a collection, which the commands call `projects`, after the file.
-- `Record` is a Pydantic model for records in files.
-- `extra="forbid"` reports fields that the model doesn't have. Without it, Pydantic ignores a typo such as `strated`.
+- `Record` is a Pydantic model for records in files. It reports fields that the model doesn't have, such as the typo `strated`.
 - `Key()` makes `id` the field that identifies a project, so two projects can't have the same one.
 
 Tell the commands where to find it:

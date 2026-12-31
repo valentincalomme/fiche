@@ -8,7 +8,7 @@ store = Store()
 
 
 @store.collection("links.yaml")
-class Link(Record, extra="forbid"):
+class Link(Record):
     title: str
     url: Annotated[HttpUrl, Unique()]
     tags: list[str] = []

@@ -249,6 +249,19 @@ class TestARecord:
         (folder / "data.py").write_text(self.CODE)
         assert main(["check"]) == 0
 
+    def test_rejects_a_field_that_it_does_not_have(
+        self, folder: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """In a file, that is usually a typo."""
+        (folder / "data.py").write_text(self.CODE)
+        (folder / "data/dev/projects/a.yaml").write_text("- {name: Test, skils: [python]}\n")
+        assert main(["check"]) == 1
+        assert "skils: Extra inputs are not permitted" in capsys.readouterr().out
+        (folder / "data.py").write_text(
+            self.CODE.replace("Project(Record)", 'Project(Record, extra="ignore")')
+        )
+        assert main(["check"]) == 0
+
     def test_that_is_on_no_store_is_an_error(
         self, folder: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

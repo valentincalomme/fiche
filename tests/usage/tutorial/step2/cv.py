@@ -7,13 +7,13 @@ store = Store("data")
 
 
 @store.collection("skills.csv")
-class Skill(Record, extra="forbid"):
+class Skill(Record):
     id: Annotated[str, Key()]
     name: str
 
 
 @store.collection("projects.yaml", sort="-started")
-class Project(Record, extra="forbid"):
+class Project(Record):
     id: Annotated[str, Key(slug("name"))]
     name: str
     status: Literal["planned", "active", "finished"]

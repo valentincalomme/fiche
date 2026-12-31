@@ -7,7 +7,7 @@ store = Store("reports")
 
 
 @store.collection("*.md", name="reports", body="text", new_records="{id}.md")
-class Report(Record, extra="forbid"):
+class Report(Record):
     id: Annotated[str, Key(slug("title"))]
     title: str
     finished: date

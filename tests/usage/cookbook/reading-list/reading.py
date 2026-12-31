@@ -9,7 +9,7 @@ store = Store("reading")
 
 
 @store.collection("*.yaml", name="bookmarks", sort="-added", new_records="inbox.yaml")
-class Bookmark(Record, extra="forbid"):
+class Bookmark(Record):
     url: Annotated[HttpUrl, Unique()]
     title: str
     status: Literal["to read", "read"] = "to read"

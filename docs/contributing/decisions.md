@@ -33,7 +33,7 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### Models extend `Record`
 
-*Decided.* `Record` adds nothing to Pydantic's `BaseModel`, but reads better: it says that the class is about records in files. It also lets fiche report a class that you forgot to register. That check is a working choice. A store still takes any `BaseModel`, for models from elsewhere.
+*Decided.* It says that the class is about records in files. Unlike Pydantic's `BaseModel`, it rejects unknown fields, because in a file they are usually typos. It also lets fiche report a class that you forgot to register, which is a working choice. A store still takes any `BaseModel`, for models from elsewhere.
 
 ### The folder belongs to the store
 

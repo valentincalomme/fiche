@@ -100,7 +100,7 @@ changed data/links/python.yaml
 
 - `--at bookmarks` reads the records under a top-level entry of a JSON, YAML or TOML file.
 - An import is all or nothing. One invalid record stops it.
-- If the model ignores unknown fields, the import leaves them out and tells you which. With `extra="forbid"`, they're an error until you map them.
+- A field that the class doesn't have is an error until you map it. If the class has `extra="ignore"`, the import leaves such fields out and tells you which.
 - Records that you already have can be skipped, but not updated.
 
 !!! warning "Importing the same file twice"

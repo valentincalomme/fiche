@@ -28,7 +28,7 @@ A `Record` is a Pydantic model. The decorator only registers it, and leaves the 
 | `at` | The [entry that holds the records](#records-under-a-heading-in-the-file) |
 | `key`, `generate` | [An ID for a model that doesn't mark one](plain-models.md) |
 
-Those of Pydantic, such as `extra="forbid"`, go on the class.
+Those of Pydantic, such as `frozen=True`, go on the class.
 
 ## Which files belong to a class
 
@@ -129,13 +129,14 @@ A TOML file with several records always needs this, because TOML has no list wit
 
 A `Record` does everything that a Pydantic `BaseModel` does, including nested models, validators and aliases.
 
-- Use `extra="forbid"`, so that a misspelled field is an error. Pydantic ignores unknown fields by default.
+- A field that the class doesn't have is an error, because it's usually a typo. To ignore such fields, write `class Trip(Record, extra="ignore")`.
+- A nested `BaseModel` does ignore them, as always in Pydantic. Give it `extra="forbid"` to be as strict.
 - Give a field a `description`. It appears in your editor and in the [wizard](add.md).
 - A field name in the files can differ from the one in Python. Use `Field(alias="from")` for names that Python doesn't allow.
 
 ``` python
 @store.collection("trips.yaml")
-class Trip(Record, extra="forbid"):
+class Trip(Record):
     start: str = Field(alias="from", description="Where it began.")
 ```
 
@@ -144,7 +145,7 @@ class Trip(Record, extra="forbid"):
 A class inherits the fields of its parent, and Pydantic's own settings. A parent that isn't registered is only a base for others:
 
 ``` python
-class Entry(Record, extra="forbid"):
+class Entry(Record):
     id: Annotated[str, Key()]
     name: str
 

@@ -5,16 +5,21 @@ Everything is imported from `fiche`. Names that start with an underscore may cha
 ## `Record`
 
 ``` python
-class Address(BaseModel):
+class Address(BaseModel, extra="forbid"):
     city: str
 
 
-class Person(Record, extra="forbid"):
+class Person(Record):
     name: str
     address: Address
 ```
 
-The base class for your models. It does what a Pydantic `BaseModel` does, and takes the same settings. The commands report a `Record` that isn't on a store. A store also takes models that extend `BaseModel`.
+The base class for your models. It does what a Pydantic `BaseModel` does, and takes the same settings. There are two differences:
+
+- Unknown fields are an error. `extra="ignore"` as a class argument turns that off.
+- The commands report a `Record` that isn't on a store.
+
+A store also takes models that extend `BaseModel`.
 
 ## `Store`
 
