@@ -12,6 +12,11 @@
   --md-typeset-a-color: #4db5ff;
 }
 
+/* The bar below the previous and next page, which has nothing in it */
+.md-footer-meta {
+  display: none;
+}
+
 /* The top of the home page */
 .hero {
   margin: 1rem auto 2rem;

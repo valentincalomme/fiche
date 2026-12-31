@@ -71,6 +71,9 @@ nav = [
     ] },
 ]
 
+[project.extra]
+generator = false # No "Made with Zensical" at the bottom
+
 [project.theme]
 icon.repo = "fontawesome/brands/github"
 logo = "assets/logo.png"
