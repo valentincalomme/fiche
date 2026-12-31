@@ -94,7 +94,8 @@ def run_page(page: Path) -> str:
 
 @contextlib.contextmanager
 def _project(*, example: bool) -> Generator[None]:
-    before, path, modules = Path.cwd(), list(sys.path), set(sys.modules)
+    before, path = Path.cwd(), list(sys.path)
+    _forget_modules()
     sys.dont_write_bytecode = True
     with tempfile.TemporaryDirectory() as folder:
         try:
@@ -110,9 +111,13 @@ def _project(*, example: bool) -> Generator[None]:
         finally:
             os.chdir(before)
             sys.path[:] = path
-            for name in set(sys.modules) - modules:
-                if name in ("cv", "data", "links", "reading", "reports"):
-                    del sys.modules[name]
+            _forget_modules()
+
+
+def _forget_modules() -> None:
+    """So that the next import reads the file of this page, and not one of another test."""
+    for name in ("countries", "cv", "data", "links", "reading", "reports"):
+        sys.modules.pop(name, None)
 
 
 def _shell() -> str:
