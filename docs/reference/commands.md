@@ -134,7 +134,13 @@ See [Questions in SQL](../cookbook/sql.md).
 
 ## `fiche vscode`
 
-Sets up suggestions and errors for VS Code in the current folder. See [Suggestions in VS Code](../guides/editor.md).
+Sets up suggestions and errors for VS Code in the current folder.
+
+| Option | Meaning |
+| --- | --- |
+| `--check` | Write nothing, list the files that are out of date, and exit with 1 if there are any |
+
+See [Suggestions in VS Code](../guides/editor.md).
 
 ## `fiche skill`
 

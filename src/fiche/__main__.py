@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from fiche import __version__
 from fiche._changes import ChangesError, commit, describe, find_changes
 from fiche._collection import Collection, CollectionError, Problem, file_name
-from fiche._editor import EditorError, write_editor_files
+from fiche._editor import EditorError, plan_editor_files, write_editor_files
 from fiche._fix import Change, FixError, plan, write
 from fiche._links import plan_delete, plan_prune, plan_rename
 from fiche._move import MoveError, plan_convert, plan_import
@@ -137,6 +137,10 @@ def make_parser() -> argparse.ArgumentParser:
             command.add_argument(
                 "--with-source", action="store_true", help="add each record's file and position"
             )
+        if name == "vscode":
+            command.add_argument(
+                "--check", action="store_true", help="only list the files that are out of date"
+            )
         if name == "describe":
             command.add_argument("--since", default="HEAD", help="Git revision (default: HEAD)")
         if name in ("describe", "commit"):
@@ -216,7 +220,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for which, each in stores.items()
                 for name, collection in each.collections.items()
             }
-            print("\n".join(write_editor_files(collections, Path.cwd())))
+            files, report = plan_editor_files(collections, Path.cwd())
+            if args.check:
+                for path in sorted(files):
+                    print(f"{_near(path)}: out of date")
+                print("run `fiche vscode` to update" if files else "up to date")
+                return 1 if files else 0
+            write_editor_files(files)
+            print("\n".join(report))
         elif args.command == "skill":
             for path in write_skill(store.collections, store_path, Path.cwd()):
                 print(_near(path))
