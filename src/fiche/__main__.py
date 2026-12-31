@@ -42,6 +42,7 @@ def make_parser() -> argparse.ArgumentParser:
         # Agents run --help first. The other formatter would break a long path over two lines.
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=f"documentation: https://valentincalomme.github.io/fiche/\n"
+        "instructions for AI agents in your project: fiche skill\n"
         f"guide for AI agents: {near(GUIDE)}",
     )
     parser.add_argument("--version", action="version", version=__version__)

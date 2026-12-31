@@ -196,7 +196,8 @@ class TestTheGuideInThePackage:
     def test_is_named_by_help(self, capsys: pytest.CaptureFixture[str]) -> None:
         with pytest.raises(SystemExit):
             main(["--help"])
-        last = capsys.readouterr().out.splitlines()[-1]
+        *_, skill, last = capsys.readouterr().out.splitlines()
+        assert skill.endswith("fiche skill")
         assert Path(last.removeprefix("guide for AI agents: ")).samefile(GUIDE)
 
     def test_its_example_works_from_start_to_end(
