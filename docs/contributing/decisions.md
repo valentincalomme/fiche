@@ -41,7 +41,7 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### With several stores, only checks cover all
 
-*Working choice.* `check` and `vscode` use every store in the file, so that nothing goes unchecked. Commands that change or copy data ask which one you mean, because a wrong guess could change prod.
+*Working choice.* `check`, `vscode` and `skill` use every store in the file, so that nothing goes unchecked. Commands that change or copy data ask which one you mean, because a wrong guess could change prod.
 
 ## How files are changed
 
@@ -60,6 +60,12 @@ These choices shape fiche. Read the one that touches your change before you star
 ### The visual editor is a local web page
 
 *Working choice.* It works in every browser with Python's own web server. A terminal app would need a new dependency, and an extension for VS Code would be a second project in another language. The page is plain JavaScript without a framework, and only shows what the server tells it. The price is that its tests need a browser, so they run apart from the others.
+
+## What agents are told
+
+### Instructions ship with the package
+
+*Working choice.* A link to the website is not enough. The website describes the newest version and not the installed one, doesn't know the data of a project, and not every agent can open it. So `fiche skill` writes what is different in each project, and the guide in the package has what is the same everywhere. It is in `.agents/skills`, where [Library Skills](https://library-skills.io) looks. The guide stays short and links to the website for the rest. The price is a second text about models, so a test runs its example.
 
 ## How history is read
 

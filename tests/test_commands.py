@@ -3,7 +3,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from fiche import Collection, Store
 from fiche.__main__ import main
@@ -216,25 +216,6 @@ def test_github_format(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
         "::error file=data/b%2Cc.csv,line=2::line 2: name: Field required",
         "::error file=data/c.json::record 1: name: Field required",
     ]
-
-
-def test_skill(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["skill"]) == 0
-    assert main(["skill"]) == 0
-    text = (repo / ".agents/skills/edit-data-files/SKILL.md").read_text()
-    assert text == (repo / ".claude/skills/edit-data-files/SKILL.md").read_text()
-    assert "| projects | `data/**/*.yaml` | `Project` in `models.py` | `id` is the ID |" in text
-
-    class Skill(BaseModel, extra="forbid"):  # the format's own rules
-        name: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=64)
-        description: str = Field(min_length=1, max_length=1024)
-
-    skills = Collection(Skill, ".agents/skills/*/SKILL.md", root=repo).load()
-    assert skills.source(skills[0]).path.parent.name == skills[0].name
-
-    (repo / ".claude/skills/edit-data-files/SKILL.md").write_text("mine")
-    assert main(["skill"]) == 1
-    assert (repo / ".claude/skills/edit-data-files/SKILL.md").read_text() == "mine"
 
 
 def test_commit_after_convert(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

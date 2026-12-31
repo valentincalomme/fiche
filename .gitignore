@@ -37,6 +37,7 @@
 !/src/**/
 !/src/**/*.py
 !/src/**/py.typed
+!/src/fiche/.agents/**/SKILL.md
 !/src/fiche/_page/*.css
 !/src/fiche/_page/*.html
 !/src/fiche/_page/*.js

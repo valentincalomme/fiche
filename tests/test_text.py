@@ -117,4 +117,4 @@ class TestMoving:
 
 
 def test_the_skill_tells_agents_to_leave_out_the_field_name(tmp_path: Path) -> None:
-    assert "each line is one value, without a field name" in _rules(tags(tmp_path))
+    assert "each line is one value, without a field name" in _rules(tags(tmp_path), tmp_path)
