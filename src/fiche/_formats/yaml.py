@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from datetime import date, datetime
 from itertools import starmap
 from typing import TYPE_CHECKING, Any, TypeAlias
 
 import yaml
 
-from fiche._formats.base import CommentFormat, Document, register
+from fiche._formats.base import Document, Format, Lists, Settings, register
 from fiche._formats.records import Additions, Found, RawRecord, RewriteError, Value
 from fiche._formats.tools import ended, goes_first, holder_of, move_blocks, plain, records_in
 
@@ -24,10 +25,10 @@ LINE_BREAK_BEFORE_TEXT = re.compile(r"\n(?=[^\n])")
 COMMENT_LINE = re.compile(r"^\s*#", re.MULTILINE)
 
 
-@register(".yaml", ".yml")
-class Yaml(Document, CommentFormat):
-    errors = (yaml.YAMLError,)
-    schemas = "yaml"
+@dataclass(frozen=True)
+class Yaml:
+    at: str | None
+    strict: bool
 
     def load(self, text: str) -> Value:
         return load_yaml(text, self.strict)[0]
@@ -63,10 +64,24 @@ class Yaml(Document, CommentFormat):
         return _append_yaml(text, self.at, records)
 
     def holds_list(self, text: str) -> bool:
-        return _is_blank(self.load(text), self.at) or super().holds_list(text)
+        data = self.load(text)
+        return _is_blank(data, self.at) or isinstance(holder_of(data, self.at), list)
 
-    def has_comments(self, text: str) -> bool:
-        return yaml_has_comments(text)
+
+def yaml_format(settings: Settings) -> Format:
+    file = Yaml(settings.at, settings.strict)
+    return Format(
+        parse=file.parse,
+        change=file.change,
+        dump_one=file.dump_one,
+        lists=Lists(dump=file.dump_list, append=file.append, arrange=file.arrange),
+        holds_list=file.holds_list,
+        other_entries=Document(file.load, settings.at).other_entries,
+        add_fields=file.add_fields,
+        has_comments=yaml_has_comments,
+        errors=(yaml.YAMLError,),
+        schemas="yaml",
+    )
 
 
 class _StrictLoader(yaml.SafeLoader):
@@ -462,3 +477,7 @@ def _move_yaml(text: str, at: str | None, order: Collection[int]) -> str:
         starts.append(line)
     empty = "" if order else ("[]" if at is None else " " * (dash + 2) + "[]")
     return move_blocks(lines, starts, _last_line(text, nodes[-1]) + 1, order, empty)
+
+
+register(".yaml", yaml_format)
+register(".yml", yaml_format)

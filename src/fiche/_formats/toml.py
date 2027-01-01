@@ -5,28 +5,27 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from dataclasses import dataclass
 from datetime import date, datetime, time
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from fiche._formats.base import CommentFormat, Document, register
-from fiche._formats.records import Additions, RawRecord, RewriteError, Value
+from fiche._formats.base import Document, Format, Lists, Settings, register
+from fiche._formats.records import Additions, Found, RawRecord, RewriteError
 from fiche._formats.tools import ended, move_blocks, plain
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
 TEXT = re.compile(r"\"{3}.*?\"{3}|'{3}.*?'{3}|\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'", re.DOTALL)
 COMMENT_OR_END = re.compile(r"[ \t]*#|$")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 
 
-@register(".toml")
-class Toml(Document, CommentFormat):
-    blanks = (None,)
-    schemas = "toml"
-
-    def load(self, text: str) -> Value:
-        return tomllib.loads(text)
+@dataclass(frozen=True)
+class Toml:
+    at: str | None
+    parse: Callable[[str], Iterator[Found]]
 
     def change(self, text: str, changed: Mapping[int, Any]) -> str:
         return _edit_toml(text, self.at, changed, [found.raw for found in self.parse(text)])
@@ -40,9 +39,6 @@ class Toml(Document, CommentFormat):
     def dump_one(self, record: RawRecord) -> str:
         return ("" if self.at is None else f"[{_toml_key(self.at)}]\n") + _toml_fields(record)
 
-    def dump_list(self, records: Iterable[RawRecord]) -> str:
-        return self.append("", records)
-
     def append(self, text: str, records: Iterable[RawRecord]) -> str:
         if self.at is None:
             raise RewriteError("a TOML list needs a name, so set at= on the collection")
@@ -51,8 +47,22 @@ class Toml(Document, CommentFormat):
             text = f"{ended(text)}{gap}[[{_toml_key(self.at)}]]\n{_toml_fields(record)}"
         return text
 
-    def has_comments(self, text: str) -> bool:
-        return _toml_has_comments(text)
+
+def toml(settings: Settings) -> Format:
+    document = Document(tomllib.loads, settings.at)
+    file = Toml(settings.at, document.parse)
+    return Format(
+        parse=document.parse,
+        change=file.change,
+        dump_one=file.dump_one,
+        lists=Lists(dump=partial(file.append, ""), append=file.append, arrange=file.arrange),
+        holds_list=document.holds_list,
+        other_entries=document.other_entries,
+        add_fields=file.add_fields,
+        has_comments=_toml_has_comments,
+        blanks=(None,),
+        schemas="toml",
+    )
 
 
 def _toml_has_comments(text: str) -> bool:
@@ -165,3 +175,6 @@ def _toml(value: Any) -> str:
     if value is None:
         raise RewriteError("TOML can't hold an empty value inside a list or table")
     return json.dumps(value, ensure_ascii=False)
+
+
+register(".toml", toml)

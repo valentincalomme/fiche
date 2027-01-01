@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from fiche._formats.base import CommentFormat, FieldFormat, register
+from fiche._formats.base import Format, Settings, register
 from fiche._formats.records import Additions, Found, RawRecord
 from fiche._formats.tools import ended
 from fiche._formats.yaml import (
@@ -24,9 +25,11 @@ if TYPE_CHECKING:
 FRONT_MATTER = re.compile(r"---[ \t]*\n((?:.*\n)*?)---[ \t]*(?:\n|$)")
 
 
-@register(".md", ".markdown")
-class Markdown(FieldFormat, CommentFormat):
-    errors = (yaml.YAMLError,)
+@dataclass(frozen=True)
+class Markdown:
+    at: str | None
+    body: str | None
+    strict: bool
 
     def parse(self, text: str) -> Iterator[Found]:
         if self.at is not None:
@@ -69,9 +72,22 @@ class Markdown(FieldFormat, CommentFormat):
         front = "".join(yaml_field(k, v, 0) for k, v in record.items() if k != self.body)
         return f"---\n{front}---\n{record.get(self.body, '') if self.body else ''}"
 
-    def has_comments(self, text: str) -> bool:
-        start, end, _ = _front_matter(text)
-        return yaml_has_comments(text[start:end])
+
+def markdown(settings: Settings) -> Format:
+    file = Markdown(settings.at, settings.body, settings.strict)
+    return Format(
+        parse=file.parse,
+        change=file.change,
+        dump_one=file.dump_one,
+        add_fields=file.add_fields,
+        has_comments=_has_comments,
+        errors=(yaml.YAMLError,),
+    )
+
+
+def _has_comments(text: str) -> bool:
+    start, end, _ = _front_matter(text)
+    return yaml_has_comments(text[start:end])
 
 
 def _front_matter(text: str) -> tuple[int, int, str]:
@@ -80,3 +96,7 @@ def _front_matter(text: str) -> tuple[int, int, str]:
     if match is None:
         return 0, 0, text
     return match.start(1), match.end(1), text[match.end() :]
+
+
+register(".md", markdown)
+register(".markdown", markdown)

@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import csv
 import io
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, TypeAlias
+from dataclasses import dataclass
+from functools import partial
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias
 
-from fiche._formats.base import FieldFormat, Rows, register
+from fiche._formats.base import Format, Lists, Settings, register
 from fiche._formats.records import Additions, Found, RawRecord, RewriteError
 from fiche._formats.tools import ended, goes_first, plain, refuse_repeated
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Container, Iterable, Iterator, Mapping
+    from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping
 
 
 Cells: TypeAlias = list[str]
@@ -29,13 +31,12 @@ class Table(NamedTuple):
     rows: list[Row]
 
 
-class Delimited(Rows, FieldFormat):
+@dataclass(frozen=True)
+class Delimited:
     """A table as text, with a header. Its formats differ in what separates the cells."""
 
-    errors = (csv.Error,)
-    typed = False
-    blanks = (None, "")
-    delimiter: ClassVar[str]
+    delimiter: str
+    strict: bool
 
     def read_table(self, text: str) -> Table:
         lines = io.StringIO(text, newline="").readlines()
@@ -47,7 +48,12 @@ class Delimited(Rows, FieldFormat):
             done = reader.line_num
             if cells:
                 rows.append(Row(reader.line_num, cells, own.strip("\n") + "\n"))
-        return Table(rows[0].cells, rows[0].text, rows[1:]) if rows else Table([], "", [])
+        if not rows:
+            return Table([], "", [])
+        header = rows[0].cells
+        if self.strict and self.delimiter == "," and len(header) == 1 and ";" in header[0]:
+            raise ValueError("the columns are separated by semicolons, save it with commas")
+        return Table(header, rows[0].text, rows[1:])
 
     def write_row(self, cells: Iterable[str]) -> str:
         out = io.StringIO(newline="")
@@ -105,20 +111,23 @@ class Delimited(Rows, FieldFormat):
         return self.write_row([cells.get(name, "") for name in names])
 
 
-@register(".csv")
-class Csv(Delimited):
-    delimiter = ","
+def delimited(delimiter: str) -> Callable[[Settings], Format]:
+    """A format for tables with a header, and this character between the cells."""
 
-    def read_table(self, text: str) -> Table:
-        table = super().read_table(text)
-        if self.strict and len(table.header) == 1 and ";" in table.header[0]:
-            raise ValueError("the columns are separated by semicolons, save it with commas")
-        return table
+    def build(settings: Settings) -> Format:
+        table = Delimited(delimiter, settings.strict)
+        return Format(
+            parse=table.parse,
+            change=table.change,
+            dump_one=lambda record: table.append("", [record]),
+            lists=Lists(dump=partial(table.append, ""), append=table.append, arrange=table.arrange),
+            add_fields=table.add_fields,
+            errors=(csv.Error,),
+            typed=False,
+            blanks=(None, ""),
+        )
 
-
-@register(".tsv")
-class Tsv(Delimited):
-    delimiter = "\t"
+    return build
 
 
 def _new_columns(header: Container[str], records: Iterable[RawRecord]) -> list[str]:
@@ -131,3 +140,7 @@ def write_cell(name: str, value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return "" if value is None else str(plain(value))
+
+
+register(".csv", delimited(","))
+register(".tsv", delimited("\t"))

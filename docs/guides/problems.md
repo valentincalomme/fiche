@@ -88,9 +88,7 @@ Python stops with one of these at the class, or when the store is first used.
 | `which has no key` | The class that the link points to needs a `Key` |
 | `two collections are called` | Set [`name`](collections.md#the-name-of-a-collection) for one of them |
 | `is not a Pydantic model` | Extend `Record` or `BaseModel` |
-| `still needs` | Your [file format](custom-formats.md#any-other-format) misses these methods |
 | `in lowercase, with one dot` | Register a [file format](custom-formats.md) as `".psv"`, and not as `"psv"` or `".PSV"` |
-| `files already have the format` | Choose another extension for your [file format](custom-formats.md#good-to-know) |
 | `a Store takes a folder, not` | Write `Store("data")`, and register each class with `@store.collection` |
 | `only what is registered on a store can move` | [`at`](stores.md) doesn't work for collections that you gave to `Store(...)` yourself |
 
@@ -133,7 +131,7 @@ fiche changes text, and [refuses](tidy.md#how-files-are-changed) when it can't k
 | `JSON with comments or trailing commas can only be read` | Remove them, or convert the collection to YAML |
 | `a CSV cell can't hold a list or nested data` | Use another format for this collection |
 | `doesn't fit on a line of a text file`, `a record without a value doesn't fit in a text file` | The value is empty, has several lines, or starts or ends with a space |
-| `this file holds a single record, not a list`, `a Markdown file holds a single record` | A new record needs another file |
+| `this file holds a single record, not a list`, `a .md file holds a single record` | A new record needs another file |
 | `can't add to a YAML list written inside [ ]`, `can't reorder or remove records of a YAML list written inside [ ]` | Write each record on lines of its own, with a dash |
 | `a record is not a mapping` | A record is a single value, where fields should be |
 | `a record uses an anchor or tag`, `a value uses an anchor or tag`, `a list uses an anchor or tag` | A YAML anchor such as `&base`, or a tag such as `!!str` |

@@ -43,14 +43,15 @@ Each tool has its settings in `.config`, with the reasons next to them. `biome.j
 - **When a linter complains, change the code.** If the rule is wrong about a line, name the rule in a comment above that line, with the reason in a comment above that. `just lint` refuses an exception without one.
 - **A parameter asks for no more than the function uses**: `Iterable` or `Mapping`, not `list` or `dict`. What a function returns is precise, so avoid `Any` there.
 - **Names that another module needs have no underscore.** One underscore in the path of a module is enough, as in `fiche._formats.base`. `just lint` checks this.
+- **Put things together instead of extending classes.** Give an object the functions or objects that it needs. Only extend a class if a library asks for it, as Pydantic does.
 - **The page of `fiche edit` follows the same rules.** Biome checks and formats its HTML, CSS and JavaScript, as Ruff does with Python. You work on the readable files, and only the wheel gets minified ones.
 - **Explain a line that someone could "improve" by mistake**, in a comment.
 
 ## Add a file format
 
-Write a class in `src/fiche/_formats`, as in [Your own file format](../guides/custom-formats.md). fiche imports each module in that folder, and each class registers itself, so there is no list to change. Before you start, read [which formats fit](decisions.md#only-formats-that-git-can-show-line-by-line).
+Write a module in `src/fiche/_formats`, as in [Your own file format](../guides/custom-formats.md). fiche imports each module in that folder, and each one registers its formats, so there is no list to change. Before you start, read [which formats fit](decisions.md#only-formats-that-git-can-show-line-by-line).
 
-Formats that look alike share a class. CSV and TSV are both `Delimited`, and only differ in the separator. The JSON formats are all `JsonFormat`.
+Formats that look alike are made from the same parts. CSV and TSV are both `delimited`, and only differ in the separator. JSON and JSONC share how they write a file, and JSONL is made with `lines`, as plain text is.
 
 Then add the format to the table in [File formats](../reference/formats.md). `tests/test_formats.py` checks that you did, and tests the format together with the others.
 

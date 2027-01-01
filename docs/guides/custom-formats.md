@@ -4,13 +4,13 @@ example: false
 
 # Your own file format
 
-fiche chooses [a format](../reference/formats.md) by the extension of a file. If yours isn't there, write a class for it and register it. Every command then works with it: checking, adding, changing, sorting and converting.
+fiche chooses [a format](../reference/formats.md) by the extension of a file. If yours isn't there, register one of your own. Every command then works with it: checking, adding, changing, sorting and converting.
 
-Put the class in the Python file with your store, or in a module that it imports.
+Do that in the Python file with your store, or in a module that it imports.
 
 ## Another separator
 
-A table whose cells are separated by something else than a comma or a tab only needs its separator:
+A table whose cells are separated by something else than a comma or a tab only needs its separator. That is the line with `register`:
 
 ``` python title="books.py"
 --8<-- "tests/usage/guides/custom-formats/books.py"
@@ -53,7 +53,7 @@ now set the pattern of books to "books.yaml" in books.py
 
 ## A record on each line
 
-Extend `Lines`, and say how to read and write one line:
+Write two functions, to read and to write one line, and make a format from them with `lines`:
 
 ``` python title="reading.py"
 --8<-- "tests/usage/guides/custom-formats/reading.py"
@@ -73,50 +73,66 @@ $ cat finished.log
 ```
 
 - **Raise a `ValueError`** if a line is wrong. `fiche check` shows it with the number of the line.
-- **`read_line` returns the fields by their names.** `RawRecord` is the type of a mapping like that, and `Value` of anything else that a parser returns.
-- **`typed = False`** says that every value is text, which your model still has to turn into a date or number.
+- **`read` returns the fields by their names.** `RawRecord` is the type of a mapping like that, and `Value` of anything else that a parser returns.
+- **`typed=False`** says that every value is text, which your model still has to turn into a date or number.
 
 ## Any other format
 
-Extend the first of these that fits:
+A `Format` is put together from functions, so there is no class to extend. This is a format for files that each hold one record, with a field on each line:
 
-| Class | For | Write |
-| --- | --- | --- |
-| `Delimited` | A table with a header | `delimiter` |
-| `Lines` | A record on each line | `read_line`, `write_line` |
-| `Rows` | Any other file that is always a list | `parse`, `change`, `append`, `arrange` |
-| `Document` | A file that is one value, and can hold a list or one record | `load`, `change`, `dump_one`, `dump_list`, `append`, `arrange`, `add_fields` |
-| `Format` | A file that always holds one record | `parse`, `change`, `dump_one` |
+``` python title="cards.py"
+--8<-- "tests/usage/guides/custom-formats/cards.py"
+```
 
-These two are for what only some formats can do. Extend them next to one of the above:
+``` text title="cards/ann.card"
+--8<-- "tests/usage/guides/custom-formats/cards/ann.card"
+```
 
-| Class | For | Write |
-| --- | --- | --- |
-| `FieldFormat` | Records that can get more fields, such as an ID that was missing. `Delimited` and `Document` are this already. | `add_fields` |
-| `CommentFormat` | Comments, which `fiche convert` then doesn't lose without asking | `has_comments` |
+``` console
+$ fiche set people Ann city=Ghent --store cards.py
+changed cards/ann.card
+$ cat cards/ann.card
+name = Ann
+city = Ghent
+```
 
-There is also `ListFormat`, which `Rows` and `Document` extend. Use it directly for a format in which some files are a list, but that is no single value.
+Each function gets the whole text of a file, and those that change it return the new text. Every format needs these three:
 
-### Methods
-
-| Method | What it does |
+| Part | What it does |
 | --- | --- |
 | `parse(text)` | Yields a `Found(position, line, raw)` for each record: where it is as text, such as `"line 3"`, its line number or `None`, and its fields |
 | `change(text, changed)` | Replaces records. `changed` has the new fields of each, by its number from 0. |
-| `add_fields(text, additions)` | Adds fields. `additions` has a mapping for each record, which can be empty. |
-| `append(text, records)` | Adds records at the end. For `Rows`, `text` is empty if the file is new. |
+| `dump_one(record)` | Returns the text of a new file with one record |
+
+Leave out what your format can't do:
+
+| Part | What it does | Without it |
+| --- | --- | --- |
+| `lists` | The functions [for a list](#files-with-a-list) | A file holds one record |
+| `add_fields(text, additions)` | Adds fields, such as an ID that was missing. `additions` has a mapping for each record, which can be empty. | Records can't get more fields |
+| `has_comments(text)` | Returns whether there are any | `fiche convert` doesn't warn that it loses comments |
+| `holds_list(text)` | Returns whether this file holds a list, if only some do | They all do, if there is `lists` |
+| `other_entries(text)` | Returns the names of what is in the file next to [the entry with the records](collections.md#settings) | There is never anything else |
+
+Keep what doesn't change as it was. fiche reads the new text back before it writes anything. If a record differs from what was meant, the command stops, so a mistake in your functions can't damage your data.
+
+For a change that isn't possible, raise `fiche.formats.RewriteError` with the reason.
+
+### Files with a list
+
+`Lists` has three functions:
+
+| Part | What it does |
+| --- | --- |
+| `dump(records)` | Returns the text of a new file |
+| `append(text, records)` | Adds records at the end |
 | `arrange(text, order)` | Puts the records in the order of these numbers, and removes the others |
-| `dump_one(record)`, `dump_list(records)` | Returns the text of a new file |
-| `load(text)` | Returns the value of the whole file |
-| `has_comments(text)` | Returns whether there are any |
 
-Each one gets the whole text of a file, and those that change it return the new text. `self.at`, `self.body` and `self.strict` hold [the settings of the collection](collections.md#settings), and whether to refuse a field that is written twice.
+If a file is one value, as in JSON, then `Document(load, at)` has `parse`, `holds_list` and `other_entries` for you. `load` is the function that reads the whole file.
 
-Keep what doesn't change as it was. fiche reads the new text back before it writes anything. If a record differs from what was meant, the command stops, so a mistake in your class can't damage your data.
+### Properties
 
-### Settings
-
-| Setting | Default | Meaning |
+| Property | Default | Meaning |
 | --- | --- | --- |
 | `typed` | `True` | `False` if every value is text |
 | `named` | `True` | `False` if a record is one value without a name, for a model with one field |
@@ -124,9 +140,13 @@ Keep what doesn't change as it was. fiche reads the new text back before it writ
 | `errors` | `()` | What your parser raises, apart from `ValueError` |
 | `schemas` | `None` | `"json"`, `"yaml"` or `"toml"` if VS Code can check the files as one of those |
 
-For a change that isn't possible, raise `fiche.formats.RewriteError` with the reason.
+To change a part of a format that you have, such as what `lines` returns, use `dataclasses.replace`.
+
+### Settings of the collection
+
+If a format depends on the collection, register a function that takes `Settings` and returns a `Format`. `settings.at` and `settings.body` are [the settings of the collection](collections.md#settings). `settings.strict` says whether to refuse a field that is written twice.
 
 ## Good to know
 
-- An extension can have only one format, so you can't replace one that fiche has.
+- The last format that you register for an extension counts. So you can also replace one that fiche has.
 - Choose a format that [Git can show line by line](how-it-works.md). Otherwise nobody can review the changes.

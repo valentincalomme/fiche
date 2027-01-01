@@ -1,12 +1,10 @@
 from fiche import Record, Store
-from fiche.formats import Delimited, register
+from fiche.formats import delimited, register
 
 store = Store(".")
 
 
-@register(".psv")
-class Pipes(Delimited):
-    delimiter = "|"
+register(".psv", delimited("|"))
 
 
 @store.collection("books.psv", sort="title")

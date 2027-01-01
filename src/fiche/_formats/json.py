@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass, replace
+from functools import partial
 from itertools import starmap
 from typing import TYPE_CHECKING, Any
 
-from fiche._formats.base import CommentFormat, Document, FieldFormat, Lines, register
+from fiche._formats.base import Document, Format, Lists, Settings, lines, register
 from fiche._formats.records import RawRecord, RewriteError, Value
 from fiche._formats.tools import goes_first, holder_of, plain, refuse_repeated
 
@@ -24,24 +26,13 @@ NOT_LINE_BREAK = re.compile(r"[^\n]")
 INDENT = re.compile(r"[\[{]\n([ \t]+)")
 
 
-class JsonFormat(FieldFormat):
-    """What files with one JSON value and files with many have in common."""
+@dataclass(frozen=True)
+class Json:
+    """Writes a file with one JSON value again, in the same style."""
 
-    def read(self, text: str) -> Value:
-        """A JSON value. Unless `strict`, a field that is written twice has its last value."""
-        return json.loads(text, object_pairs_hook=_fields if self.strict else None)
-
-
-@register(".json")
-class Json(JsonFormat, Document):
-    schemas = "json"
-
-    def load(self, text: str) -> Value:
-        return self.read(text)
-
-    def editable(self, text: str) -> Value:
-        """The value of a file that is about to be written again."""
-        return json.loads(text)
+    at: str | None
+    editable: Callable[[str], Value]
+    """The value of a file that is about to be written again."""
 
     def change(self, text: str, changed: Mapping[int, Any]) -> str:
         return self._edit(text, lambda items: list(starmap(changed.get, enumerate(items))))
@@ -88,31 +79,63 @@ class Json(JsonFormat, Document):
         return write(data)
 
 
-@register(".jsonc")
-class Jsonc(Json, CommentFormat):
-    def load(self, text: str) -> Value:
-        return super().load(_without_comments(text))
-
-    def editable(self, text: str) -> Value:
-        if _without_comments(text) != text:
-            raise RewriteError("JSON with comments or trailing commas can only be read for now")
-        return super().editable(text)
-
-    def has_comments(self, text: str) -> bool:
-        return COMMENT_SIGN.search(TEXT.sub("", text)) is not None
+def json_format(settings: Settings) -> Format:
+    return _whole_file(settings, _reader(settings), json.loads)
 
 
-@register(".jsonl")
-class Jsonl(JsonFormat, Lines):
-    def read_line(self, line: str) -> Value:
-        return self.read(line)
+def jsonc_format(settings: Settings) -> Format:
+    read = _reader(settings)
 
-    def write_line(self, record: RawRecord) -> str:
-        return json.dumps(plain(record), ensure_ascii=False) + "\n"
+    def load(text: str) -> Value:
+        return read(_without_comments(text))
 
-    def add_fields(self, text: str, additions: Iterable[RawRecord]) -> str:
-        records = enumerate(zip(self.parse(text), additions, strict=True))
-        return self.change(text, {i: _merged(old.raw, new) for i, (old, new) in records if new})
+    return replace(_whole_file(settings, load, _without_loss), has_comments=_has_comments)
+
+
+def jsonl_format(settings: Settings) -> Format:
+    each = lines(_reader(settings), _write_line)
+
+    def add_fields(text: str, additions: Iterable[RawRecord]) -> str:
+        records = enumerate(zip(each.parse(text), additions, strict=True))
+        return each.change(text, {i: _merged(old.raw, new) for i, (old, new) in records if new})
+
+    return replace(each, add_fields=add_fields)
+
+
+def _whole_file(
+    settings: Settings, load: Callable[[str], Value], editable: Callable[[str], Value]
+) -> Format:
+    document = Document(load, settings.at)
+    file = Json(settings.at, editable)
+    return Format(
+        parse=document.parse,
+        change=file.change,
+        dump_one=file.dump_one,
+        lists=Lists(dump=file.dump_list, append=file.append, arrange=file.arrange),
+        holds_list=document.holds_list,
+        other_entries=document.other_entries,
+        add_fields=file.add_fields,
+        schemas="json",
+    )
+
+
+def _reader(settings: Settings) -> Callable[[str], Value]:
+    """Reads a JSON value. Unless `strict`, a field that is written twice has its last value."""
+    return partial(json.loads, object_pairs_hook=_fields if settings.strict else None)
+
+
+def _write_line(record: RawRecord) -> str:
+    return json.dumps(plain(record), ensure_ascii=False)
+
+
+def _without_loss(text: str) -> Value:
+    if _without_comments(text) != text:
+        raise RewriteError("JSON with comments or trailing commas can only be read for now")
+    return json.loads(text)
+
+
+def _has_comments(text: str) -> bool:
+    return COMMENT_SIGN.search(TEXT.sub("", text)) is not None
 
 
 def _fields(pairs: Sequence[tuple[str, Value]]) -> dict[str, Value]:
@@ -156,3 +179,8 @@ def _without_comments(text: str) -> str:
         return found if found.startswith('"') else NOT_LINE_BREAK.sub(" ", found)
 
     return TRAILING_COMMA.sub(blank, COMMENT.sub(blank, text))
+
+
+register(".json", json_format)
+register(".jsonc", jsonc_format)
+register(".jsonl", jsonl_format)

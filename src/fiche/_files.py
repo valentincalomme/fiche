@@ -11,14 +11,13 @@ from pkgutil import iter_modules
 from typing import TYPE_CHECKING, Any
 
 from fiche import _formats
-from fiche._formats.base import FORMATS, CommentFormat, Document, FieldFormat, ListFormat
+from fiche._formats.base import DEFAULTS, FORMATS, Format, Settings
 from fiche._formats.records import RewriteError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
     from pathlib import Path, PurePath
 
-    from fiche._formats.base import Format
     from fiche._formats.records import Found
 
 # Each module in the folder registers its formats, so that there is no list to keep up to date.
@@ -28,19 +27,20 @@ for _module in iter_modules(_formats.__path__):
     import_module(f"{_formats.__name__}.{_module.name}")
 
 
-def find_format(path: PurePath) -> type[Format] | None:
+def find_format(path: PurePath, settings: Settings = DEFAULTS) -> Format | None:
     """The format of a file, from its extension, or None if fiche can't read it."""
-    return FORMATS.get(path.suffix.lower())
+    found = FORMATS.get(path.suffix.lower())
+    return found if found is None or isinstance(found, Format) else found(settings)
 
 
 def is_single(path: PurePath) -> bool:
     """Whether a file like this always holds one record, and never a list."""
-    return not issubclass(format_of(path), ListFormat)
+    return format_of(path).lists is None
 
 
-def format_of(path: PurePath) -> type[Format]:
+def format_of(path: PurePath, settings: Settings = DEFAULTS) -> Format:
     """The format of a file, or a ValueError that says which ones there are."""
-    found = find_format(path)
+    found = find_format(path, settings)
     if found is None:
         suffix = path.suffix.lower()
         raise ValueError(f"unsupported file type {suffix!r}, use one of {', '.join(FORMATS)}")
@@ -52,10 +52,10 @@ def _format(
     path: PurePath, at: str | None = None, body: str | None = None, *, strict: bool = True
 ) -> Generator[Format]:
     """The format of a file, of which every error is a ValueError."""
-    kind = format_of(path)
+    found = format_of(path, Settings(at, body, strict))
     try:
-        yield kind(at, body, strict)
-    except kind.errors as error:
+        yield found
+    except found.errors as error:
         raise ValueError(str(error)) from error
 
 
@@ -112,7 +112,7 @@ def rewrite(
 
         def change(text: str) -> str:
             if any(additions):
-                if not isinstance(found, FieldFormat):
+                if found.add_fields is None:
                     names = ", ".join(dict.fromkeys(name for new in additions for name in new))
                     raise RewriteError(f"there is no place for {names} in this format")
                 text = found.add_fields(text, additions)
@@ -145,8 +145,8 @@ def edit(
 
 
 def _arrange(found: Format, text: str, order: Sequence[int]) -> str:
-    assert isinstance(found, ListFormat)  # a single record can't be moved, and goes with its file
-    return found.arrange(text, order)
+    assert found.lists is not None  # a single record can't be moved, and goes with its file
+    return found.lists.arrange(text, order)
 
 
 def dump(
@@ -157,35 +157,36 @@ def dump(
         if not many:
             (record,) = records
             return found.dump_one(record)
-        if not isinstance(found, ListFormat):
-            raise RewriteError(f"a {type(found).__name__} file holds a single record")
-        return found.dump_list(records)
+        if found.lists is None:
+            raise RewriteError(f"a {path.suffix} file holds a single record")
+        return found.lists.dump(records)
 
 
 def append(path: Path, text: str, at: str | None, records: Sequence[Mapping[str, Any]]) -> str:
     """Add records at the end of a file's list, and leave the rest of the text as it is."""
     with _format(path, at) as found:
-        if not isinstance(found, ListFormat):
+        lists = found.lists
+        if lists is None:
             raise RewriteError("this file holds a single record, not a list")
-        return _keeping_line_ends(text, lambda t: found.append(t, records))
+        return _keeping_line_ends(text, lambda t: lists.append(t, records))
 
 
 def holds_list(path: Path, text: str, at: str | None) -> bool:
     with _format(path, at) as found:
-        if isinstance(found, Document):
-            return found.holds_list(_normal(text))
-        return isinstance(found, ListFormat)
+        if found.holds_list is None:
+            return found.lists is not None
+        return found.holds_list(_normal(text))
 
 
 def other_entries(path: Path, text: str, at: str | None) -> list[str]:
     """What a file holds next to the entry with its records."""
     with _format(path, at) as found:
-        return found.other_entries(_normal(text)) if isinstance(found, Document) else []
+        return found.other_entries(_normal(text)) if found.other_entries else []
 
 
 def has_comments(path: Path, text: str) -> bool:
     with _format(path) as found:
-        return isinstance(found, CommentFormat) and found.has_comments(_normal(text))
+        return found.has_comments is not None and found.has_comments(_normal(text))
 
 
 def _normal(text: str) -> str:

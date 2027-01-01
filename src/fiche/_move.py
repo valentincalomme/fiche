@@ -34,7 +34,7 @@ from fiche._files import (
     rewrite,
 )
 from fiche._fix import Change
-from fiche._formats.base import FORMATS, ListFormat
+from fiche._formats.base import FORMATS
 from fiche._paths import matches
 
 if TYPE_CHECKING:
@@ -213,7 +213,7 @@ def open_places(collection: Collection[Any]) -> list[str] | None:
     paths = [
         path.relative_to(collection.root).as_posix()
         for path in collection._paths()
-        if (found := find_format(path)) is None or issubclass(found, ListFormat)
+        if (found := find_format(path)) is None or found.lists
     ]
     return None if len(paths) == 1 else paths
 
