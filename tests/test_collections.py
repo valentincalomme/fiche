@@ -215,6 +215,29 @@ def test_what_is_not_written_twice(tmp_path: Path) -> None:
     assert [(r.id, r.size) for r in records] == [("a", 2), ("b", 2), ("c", 3), ("d", 4)]
 
 
+def test_a_yaml_error_shows_the_line_that_is_wrong(tmp_path: Path) -> None:
+    """The fast loader of PyYAML doesn't, so a file with an error is read again by the other one."""
+    write(tmp_path, a_yaml="- id: a\n- id: @b\n")
+    (problem,) = Collection(Item, "*.yaml", root=tmp_path).check()
+    assert "line 2, column 7:\n    - id: @b\n          ^" in problem.message
+
+
+def test_a_yaml_value_can_have_a_tab_behind_it(tmp_path: Path) -> None:
+    """It can't be seen in an editor. YAML allows it, but PyYAML's loader in Python doesn't."""
+    write(tmp_path, a_yaml="- id: a\t\n  size: 2\t# Small\n")
+    store = Store(items=Collection(Item, "*.yaml", root=tmp_path, key="id"))
+    assert store.load()["items"].get("a").size == 2
+    with pytest.raises(MoveError, match=r"a\.yaml has comments"):
+        plan_convert(store, "items", to="json")
+
+
+def test_a_yaml_record_can_contain_itself(tmp_path: Path) -> None:
+    """Looking for repeated fields must not go around in circles."""
+    write(tmp_path, a_yaml="- &a\n  id: a\n  size: *a\n")
+    (problem,) = Collection(Item, "*.yaml", root=tmp_path).check()
+    assert problem.message.startswith("size: ")
+
+
 def test_a_csv_file_with_semicolons(tmp_path: Path) -> None:
     write(tmp_path, a_csv="id;size\na;1\nb;2\n")
     (problem,) = Collection(Item, "*.csv", root=tmp_path).check()

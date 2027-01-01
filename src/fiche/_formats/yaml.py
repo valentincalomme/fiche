@@ -6,6 +6,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
+from functools import lru_cache
 from itertools import starmap
 from typing import TYPE_CHECKING, Any, TypeAlias
 
@@ -18,11 +19,12 @@ from fiche._formats.records import Additions, Found, RawRecord, RewriteError, Va
 from fiche._formats.tools import ended, goes_first, holder_of, move_blocks, plain, records_in
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Mapping, MutableSet, Sequence
 
 # The start and end of a part of a text, and what takes its place
 Edit: TypeAlias = tuple[int, int, str]
 
+LINE_BREAK = re.compile(r"\n")
 LINE_BREAK_BEFORE_TEXT = re.compile(r"\n(?=[^\n])")
 COMMENT_LINE = re.compile(r"^\s*#", re.MULTILINE)
 
@@ -121,24 +123,7 @@ def yaml_format(settings: Settings) -> Format:
     )
 
 
-class _StrictLoader(yaml.SafeLoader):
-    """Refuses a field that is written twice, where PyYAML uses the last one."""
-
-    def compose_mapping_node(self, anchor: Any) -> yaml.MappingNode:
-        node = super().compose_mapping_node(anchor)
-        seen = set()
-        for key, _ in node.value:
-            # A record may merge several others with "<<", and then replace their fields.
-            if isinstance(key, yaml.ScalarNode) and key.tag != "tag:yaml.org,2002:merge":
-                if (key.tag, key.value) in seen:
-                    line = key.start_mark.line + 1
-                    raise ValueError(f"line {line}: {key.value!r} is written twice")
-                seen.add((key.tag, key.value))
-        return node
-
-
-# PyYAML comes without its C code on some systems. It matters for the history of a record, which
-# reads every version of a file.
+# PyYAML comes without its C code on some systems. With it, reading a file is several times faster.
 _FastLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
@@ -151,18 +136,50 @@ def _is_blank(data: Any, at: str | None) -> bool:
 
 def load_yaml(text: str, strict: bool) -> tuple[Value, yaml.Node | None]:
     """The data, and the node it was made from, which knows the lines."""
+    try:
+        return _load(text, strict, _FastLoader)
+    except yaml.YAMLError:
+        # The errors of the loader in Python show the line that is wrong, and those in C don't
+        return _load(text, strict, yaml.SafeLoader)
+
+
+def _load(text: str, strict: bool, kind: type[yaml.SafeLoader]) -> tuple[Value, yaml.Node | None]:
     # These are the steps of yaml.load(), which would need a second pass to find the lines.
-    loader = (_StrictLoader if strict else _FastLoader)(text)
+    loader = kind(text)
     try:
         root = loader.get_single_node()
-        return (None if root is None else loader.construct_document(root)), root
+        if root is None:
+            return None, None
+        if strict:
+            _refuse_repeated_fields(root, set())
+        return loader.construct_document(root), root
     finally:
         loader.dispose()
 
 
+def _refuse_repeated_fields(node: yaml.Node, seen: MutableSet[yaml.Node]) -> None:
+    """Refuse a field that is written twice, where PyYAML uses the last one."""
+    if node in seen or not isinstance(node, yaml.CollectionNode):
+        return
+    seen.add(node)  # an alias is the same node again, and can even be inside of itself
+    if isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            _refuse_repeated_fields(item, seen)
+        return
+    names = set()
+    for key, value in node.value:
+        _refuse_repeated_fields(value, seen)
+        # A record may merge several others with "<<", and then replace their fields.
+        if isinstance(key, yaml.ScalarNode) and key.tag != "tag:yaml.org,2002:merge":
+            if (key.tag, key.value) in names:
+                line = key.start_mark.line + 1
+                raise ValueError(f"line {line}: {key.value!r} is written twice")
+            names.add((key.tag, key.value))
+
+
 def yaml_has_comments(text: str) -> bool:
     end = 0
-    for token in yaml.scan(text, Loader=yaml.SafeLoader):
+    for token in yaml.scan(text, Loader=_FastLoader):
         if "#" in text[end : token.start_mark.index]:
             return True
         end = token.end_mark.index
@@ -171,7 +188,7 @@ def yaml_has_comments(text: str) -> bool:
 
 def _yaml_records(text: str, at: str | None) -> tuple[yaml.Node | None, list[yaml.Node]]:
     """The node that holds the records, and a node for each."""
-    return _record_nodes(yaml.compose(text, Loader=yaml.SafeLoader), at)
+    return _record_nodes(yaml.compose(text, Loader=_FastLoader), at)
 
 
 def _record_nodes(
@@ -191,6 +208,7 @@ def add_to_yaml(text: str, at: str | None, additions: Additions) -> str:
         block = "".join(yaml_field(k, v, 0) for k, v in additions[0].items())
         return text + ("" if not text or text.endswith("\n") else "\n") + block
     # From the end, so that earlier positions stay right.
+    original = text
     for node, new in reversed(list(zip(nodes, additions, strict=True))):
         if not new:
             continue
@@ -212,7 +230,7 @@ def add_to_yaml(text: str, at: str | None, additions: Additions) -> str:
         front = "".join(yaml_field(k, new[k], first.column) for k in keys)
         rest = "".join(yaml_field(k, v, first.column) for k, v in new.items() if k not in keys)
         if rest:
-            end = _line_end(text, _last_line(text, node))
+            end = _line_end(original, _last_line(original, node))
             block = " " * first.column + rest.rstrip(" ")
             text = text[:end] + ("" if text[:end].endswith("\n") else "\n") + block + text[end:]
         text = text[: first.index] + front + text[first.index :]
@@ -381,7 +399,7 @@ def _yaml_whole_field(
     end = value.end_mark.index if inline else _line_end(text, _last_line(text, value))
     own = " " * column + text[start:end]
     linked = (yaml.AnchorToken, yaml.AliasToken, yaml.TagToken)
-    if any(isinstance(t, linked) for t in yaml.scan(own, Loader=yaml.SafeLoader)):
+    if any(isinstance(t, linked) for t in yaml.scan(own, Loader=_FastLoader)):
         return None
     # The scanner takes a comment behind the sign of a block of text as a part of it
     sign = isinstance(value, yaml.ScalarNode) and value.style in ("|", ">")
@@ -488,13 +506,14 @@ def _last_line(text: str, node: Any) -> int:
 
 def _line_end(text: str, line: int) -> int:
     """The index just after a line, including its line break if it has one."""
-    index = 0
-    for _ in range(line + 1):
-        found = text.find("\n", index)
-        if found < 0:
-            return len(text)
-        index = found + 1
-    return index
+    ends = _line_ends(text)
+    return ends[line] if line < len(ends) else len(text)
+
+
+@lru_cache(maxsize=1)
+def _line_ends(text: str) -> list[int]:
+    # Kept for the next record, because counting from the top for each one is slow in a long file
+    return [found.end() for found in LINE_BREAK.finditer(text)]
 
 
 def _move_yaml(text: str, at: str | None, order: Collection[int]) -> str:
