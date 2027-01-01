@@ -9,7 +9,9 @@ optional_value = "none" # A version without rc
 
 [[tool.bumpversion.files]]
 filename = "../pyproject.toml"
-key_path = "project.version"
+# With only key_path, other numbers in the file change too, such as the version of slimify
+search = 'version = "{current_version}"'
+replace = 'version = "{new_version}"'
 
 [[tool.bumpversion.files]]
 filename = "../src/fiche/_version.py"

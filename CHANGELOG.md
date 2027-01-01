@@ -4,6 +4,37 @@ What changed in each release, for people who use fiche. The changes for the next
 
 <!-- towncrier release notes start -->
 
+## 0.2.0 (2027-01-01)
+
+### Added
+
+- Add `fiche edit`, which opens a page on your own computer to change records with forms. ([#52](https://github.com/valentincalomme/fiche/pull/52))
+- Add `fiche set`, which changes fields of a record from the command line. ([#50](https://github.com/valentincalomme/fiche/pull/50))
+- Add `fiche log`, which shows when a record was added, changed and removed, from the commits in Git. ([#47](https://github.com/valentincalomme/fiche/pull/47))
+- Add `--with-history` to `fiche sqlite`, for tables with every version of each record from Git. ([#53](https://github.com/valentincalomme/fiche/pull/53))
+- Add file names to `fiche check`, so that an editor can tidy a file when you save it. ([#46](https://github.com/valentincalomme/fiche/pull/46))
+- Add support for an open connection to `to_sqlite`, such as a database in memory for tests. ([#49](https://github.com/valentincalomme/fiche/pull/49))
+- Add the rules of your model to the SQLite database: `NOT NULL` for required fields, and `CHECK` for fixed values and limits on numbers. ([#45](https://github.com/valentincalomme/fiche/pull/45))
+- Add a guide for AI agents to the package, about writing models and loading records. The end of `fiche --help` says where it is. ([#57](https://github.com/valentincalomme/fiche/pull/57))
+- Add `--check` to `fiche skill`, which tells you when the instructions for agents are out of date. ([#57](https://github.com/valentincalomme/fiche/pull/57))
+
+### Changed
+
+- Rename the first argument of `to_sqlite` from `path` to `database`. This only breaks calls that name it, such as `to_sqlite(path="cv.db")`. ([#49](https://github.com/valentincalomme/fiche/pull/49))
+- Tell you when `fiche export` and `fiche sqlite` write asterisks instead of a secret value, such as "keys: token is hidden". ([#48](https://github.com/valentincalomme/fiche/pull/48))
+- Tell agents about `fiche set`, `fiche log`, `fiche commit`, encrypted files and where new records go, in the instructions from `fiche skill`. ([#57](https://github.com/valentincalomme/fiche/pull/57))
+
+### Fixed
+
+- Fix `fiche rename` and `fiche delete` for records in Markdown files. ([#50](https://github.com/valentincalomme/fiche/pull/50))
+- Fix `fiche skill` for projects with several stores, or without a store in `pyproject.toml`. The commands in the instructions didn't work there. ([#57](https://github.com/valentincalomme/fiche/pull/57))
+- Fix `fiche skill` writing through a link in `.agents` or `.claude`, which changed files in another place. It stops now. ([#59](https://github.com/valentincalomme/fiche/pull/59))
+
+### Security
+
+- Fix `fiche commit` and `fiche describe` showing the values of files that Git encrypts, for example with git-crypt. They only count those records now. ([#44](https://github.com/valentincalomme/fiche/pull/44))
+
+
 ## 0.1.0 (2026-12-31)
 
 ### Added
