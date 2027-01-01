@@ -53,7 +53,7 @@ jobs:
       # `just build` did this too, with the slimify in uv.lock. This tries out the action, which
       # also shows in the summary of the run what the wheel is made of.
       - name: Slim and check the wheel with the action
-        uses: valentincalomme/slimify@828ea2bac526baec7fd8a49f01f4295668011ce6 # v0.1.0rc3
+        uses: valentincalomme/slimify@4770e59ed6b9b1a911d389411d2661f989cda5e1 # v0.2.0
         with:
           wheels: built/*.whl
           output: slimmed
