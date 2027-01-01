@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, replace
-from functools import partial
 from itertools import starmap
 from typing import TYPE_CHECKING, Any
 
-from fiche._formats.base import Document, Format, Lists, Settings, lines, register
+from fiche._formats.base import Format, Settings, register
+from fiche._formats.documents import DocumentLayout, DocumentParser, Loader
+from fiche._formats.lines import Line, lines
+from fiche._formats.parts import CommentFinder, Editor, FieldAdder, ListEditor, Parser, Writer
 from fiche._formats.records import RawRecord, RewriteError, Value
 from fiche._formats.tools import goes_first, holder_of, plain, refuse_repeated
 
@@ -27,18 +29,104 @@ INDENT = re.compile(r"[\[{]\n([ \t]+)")
 
 
 @dataclass(frozen=True)
-class Json:
-    """Writes a file with one JSON value again, in the same style."""
+class JsonLoader(Loader):
+    """Unless `strict`, a field that is written twice has its last value."""
 
+    strict: bool
+
+    def load(self, text: str) -> Value:
+        return json.loads(text, object_pairs_hook=_fields if self.strict else None)
+
+
+@dataclass(frozen=True)
+class JsoncLoader(Loader):
+    """Reads what another loader would without the comments and trailing commas."""
+
+    json: Loader
+
+    def load(self, text: str) -> Value:
+        return self.json.load(_without_comments(text))
+
+
+@dataclass(frozen=True)
+class LosslessLoader(Loader):
+    """Reads a file that is about to be written again, which would lose its comments."""
+
+    json: Loader
+
+    def load(self, text: str) -> Value:
+        if _without_comments(text) != text:
+            raise RewriteError("JSON with comments or trailing commas can only be read for now")
+        return self.json.load(text)
+
+
+@dataclass(frozen=True)
+class JsonFile:
+    """Writes a file again in the style that it has."""
+
+    loader: Loader
     at: str | None
-    editable: Callable[[str], Value]
-    """The value of a file that is about to be written again."""
 
-    def change(self, text: str, changed: Mapping[int, Any]) -> str:
-        return self._edit(text, lambda items: list(starmap(changed.get, enumerate(items))))
+    def edit(self, text: str, edit: Callable[[Sequence[Any]], Sequence[Any]]) -> str:
+        """Change the list of records, or a list with only the single one."""
+        data = self.loader.load(text)
+        holder = holder_of(data, self.at)
+        records = edit(holder) if isinstance(holder, list) else edit([holder])[0]
+        new = plain(records)
+        if self.at is not None and isinstance(data, dict):
+            new = {**data, self.at: new}
+        return _style_of(text)(new)
 
-    def add_fields(self, text: str, additions: Iterable[RawRecord]) -> str:
-        return self._edit(
+    def write(self, records: Value) -> str:
+        return _new_json(records if self.at is None else {self.at: records})
+
+    def append(self, text: str, records: Iterable[RawRecord]) -> str:
+        data = self.loader.load(text)
+        items = holder_of(data, self.at)
+        if not isinstance(items, list):
+            raise RewriteError("this file holds a single record, not a list")
+        # An empty list doesn't show how to write one with records.
+        write = _style_of(text) if items else _new_json
+        items += [plain(r) for r in records]
+        return write(data)
+
+
+@dataclass(frozen=True)
+class JsonEditor(Editor):
+    file: JsonFile
+
+    def change(self, text: str, changed: Mapping[int, RawRecord]) -> str:
+        return self.file.edit(text, lambda items: list(starmap(changed.get, enumerate(items))))
+
+
+@dataclass(frozen=True)
+class JsonWriter(Writer):
+    file: JsonFile
+
+    def write(self, record: RawRecord) -> str:
+        return self.file.write(plain(record))
+
+
+@dataclass(frozen=True)
+class JsonList(ListEditor):
+    file: JsonFile
+
+    def write(self, records: Iterable[RawRecord]) -> str:
+        return self.file.write([plain(record) for record in records])
+
+    def append(self, text: str, records: Iterable[RawRecord]) -> str:
+        return self.file.append(text, records)
+
+    def arrange(self, text: str, order: Iterable[int]) -> str:
+        return self.file.edit(text, lambda items: [items[i] for i in order])
+
+
+@dataclass(frozen=True)
+class JsonFieldAdder(FieldAdder):
+    file: JsonFile
+
+    def add(self, text: str, additions: Iterable[RawRecord]) -> str:
+        return self.file.edit(
             text,
             lambda items: [
                 _merged(item, new) if new else item
@@ -46,96 +134,60 @@ class Json:
             ],
         )
 
-    def arrange(self, text: str, order: Iterable[int]) -> str:
-        return self._edit(text, lambda items: [items[i] for i in order])
 
-    def _edit(self, text: str, edit: Callable[[Sequence[Any]], Sequence[Any]]) -> str:
-        """Change the list of records, or a list with only the single one."""
-        data = self.editable(text)
-        holder = holder_of(data, self.at)
-        records = edit(holder) if isinstance(holder, list) else edit([holder])[0]
-        new = plain(records)
-        if self.at is not None and isinstance(data, dict):
-            new = {**data, self.at: new}
-        return _json_style(text)(new)
+class JsoncComments(CommentFinder):
+    def has_comments(self, text: str) -> bool:
+        return COMMENT_SIGN.search(TEXT.sub("", text)) is not None
 
-    def dump_one(self, record: RawRecord) -> str:
-        return self._dump(plain(record))
 
-    def dump_list(self, records: Iterable[RawRecord]) -> str:
-        return self._dump([plain(record) for record in records])
+@dataclass(frozen=True)
+class JsonLine(Line):
+    loader: Loader
 
-    def _dump(self, data: Value) -> str:
-        return _new_json(data if self.at is None else {self.at: data})
+    def read(self, line: str) -> Value:
+        return self.loader.load(line)
 
-    def append(self, text: str, records: Iterable[RawRecord]) -> str:
-        data = self.editable(text)
-        items = holder_of(data, self.at)
-        if not isinstance(items, list):
-            raise RewriteError("this file holds a single record, not a list")
-        # An empty list doesn't show how to write one with records.
-        write = _json_style(text) if items else _new_json
-        items += [plain(r) for r in records]
-        return write(data)
+    def write(self, record: RawRecord) -> str:
+        return json.dumps(plain(record), ensure_ascii=False)
+
+
+@dataclass(frozen=True)
+class JsonLineFieldAdder(FieldAdder):
+    parser: Parser
+    editor: Editor
+
+    def add(self, text: str, additions: Iterable[RawRecord]) -> str:
+        records = enumerate(zip(self.parser.parse(text), additions, strict=True))
+        changed = {i: _merged(old.raw, new) for i, (old, new) in records if new}
+        return self.editor.change(text, changed)
 
 
 def json_format(settings: Settings) -> Format:
-    return _whole_file(settings, _reader(settings), json.loads)
+    file = JsonFile(JsonLoader(strict=False), settings.at)
+    return _document(settings, JsonLoader(settings.strict), file)
 
 
 def jsonc_format(settings: Settings) -> Format:
-    read = _reader(settings)
-
-    def load(text: str) -> Value:
-        return read(_without_comments(text))
-
-    return replace(_whole_file(settings, load, _without_loss), has_comments=_has_comments)
+    file = JsonFile(LosslessLoader(JsonLoader(strict=False)), settings.at)
+    document = _document(settings, JsoncLoader(JsonLoader(settings.strict)), file)
+    return replace(document, comments=JsoncComments())
 
 
-def jsonl_format(settings: Settings) -> Format:
-    each = lines(_reader(settings), _write_line)
-
-    def add_fields(text: str, additions: Iterable[RawRecord]) -> str:
-        records = enumerate(zip(each.parse(text), additions, strict=True))
-        return each.change(text, {i: _merged(old.raw, new) for i, (old, new) in records if new})
-
-    return replace(each, add_fields=add_fields)
-
-
-def _whole_file(
-    settings: Settings, load: Callable[[str], Value], editable: Callable[[str], Value]
-) -> Format:
-    document = Document(load, settings.at)
-    file = Json(settings.at, editable)
+def _document(settings: Settings, loader: Loader, file: JsonFile) -> Format:
     return Format(
-        parse=document.parse,
-        change=file.change,
-        dump_one=file.dump_one,
-        lists=Lists(dump=file.dump_list, append=file.append, arrange=file.arrange),
-        holds_list=document.holds_list,
-        other_entries=document.other_entries,
-        add_fields=file.add_fields,
+        parser=DocumentParser(loader, settings.at),
+        editor=JsonEditor(file),
+        writer=JsonWriter(file),
+        lists=JsonList(file),
+        layout=DocumentLayout(loader, settings.at),
+        fields=JsonFieldAdder(file),
         schemas="json",
     )
 
 
-def _reader(settings: Settings) -> Callable[[str], Value]:
-    """Reads a JSON value. Unless `strict`, a field that is written twice has its last value."""
-    return partial(json.loads, object_pairs_hook=_fields if settings.strict else None)
-
-
-def _write_line(record: RawRecord) -> str:
-    return json.dumps(plain(record), ensure_ascii=False)
-
-
-def _without_loss(text: str) -> Value:
-    if _without_comments(text) != text:
-        raise RewriteError("JSON with comments or trailing commas can only be read for now")
-    return json.loads(text)
-
-
-def _has_comments(text: str) -> bool:
-    return COMMENT_SIGN.search(TEXT.sub("", text)) is not None
+def jsonl_format(settings: Settings) -> Format:
+    each = lines(JsonLine(JsonLoader(settings.strict)))
+    return replace(each, fields=JsonLineFieldAdder(each.parser, each.editor))
 
 
 def _fields(pairs: Sequence[tuple[str, Value]]) -> dict[str, Value]:
@@ -158,7 +210,7 @@ def _new_json(value: Value) -> str:
     return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
 
 
-def _json_style(text: str) -> Callable[[Value], str]:
+def _style_of(text: str) -> Callable[[Value], str]:
     """A function that writes JSON the way this text is written, as far as can be told."""
     end = "\n" if text.endswith("\n") else ""
     indent = INDENT.match(text)

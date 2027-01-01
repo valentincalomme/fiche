@@ -1,23 +1,23 @@
 from datetime import date
 
 from fiche import Record, Store
-from fiche.formats import RawRecord, lines, register
+from fiche.formats import Line, RawRecord, lines, register
 
 store = Store(".")
 
 
-def read(line: str) -> dict[str, str]:
-    day, _, title = line.strip().partition(" ")
-    if not title:
-        raise ValueError("write a date, a space and a title")
-    return {"day": day, "title": title}
+class Reading(Line):
+    def read(self, line: str) -> dict[str, str]:
+        day, _, title = line.strip().partition(" ")
+        if not title:
+            raise ValueError("write a date, a space and a title")
+        return {"day": day, "title": title}
+
+    def write(self, record: RawRecord) -> str:
+        return f"{record['day']} {record['title']}"
 
 
-def write(record: RawRecord) -> str:
-    return f"{record['day']} {record['title']}"
-
-
-register(".log", lines(read, write, typed=False))
+register(".log", lines(Reading(), typed=False))
 
 
 @store.collection("finished.log", sort="day")

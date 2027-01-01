@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING, Any, TypeAlias
 
 import yaml
 
-from fiche._formats.base import Document, Format, Lists, Settings, register
+from fiche._formats.base import Format, Settings, register
+from fiche._formats.documents import DocumentLayout, Loader
+from fiche._formats.parts import CommentFinder, Editor, FieldAdder, ListEditor, Parser, Writer
 from fiche._formats.records import Additions, Found, RawRecord, RewriteError, Value
 from fiche._formats.tools import ended, goes_first, holder_of, move_blocks, plain, records_in
 
@@ -26,12 +28,19 @@ COMMENT_LINE = re.compile(r"^\s*#", re.MULTILINE)
 
 
 @dataclass(frozen=True)
-class Yaml:
-    at: str | None
+class YamlLoader(Loader):
     strict: bool
 
     def load(self, text: str) -> Value:
         return load_yaml(text, self.strict)[0]
+
+
+@dataclass(frozen=True)
+class YamlParser(Parser):
+    """Knows the line of each record, unlike a parser that only has the value of the file."""
+
+    at: str | None
+    strict: bool
 
     def parse(self, text: str) -> Iterator[Found]:
         data, root = load_yaml(text, self.strict)
@@ -40,22 +49,32 @@ class Yaml:
             lines = [node.start_mark.line + 1 for node in _record_nodes(root, self.at)[1]]
             yield from records_in(holder, lines)
 
-    def change(self, text: str, changed: Mapping[int, Any]) -> str:
-        old = [found.raw for found in self.parse(text)]
+
+@dataclass(frozen=True)
+class YamlEditor(Editor):
+    at: str | None
+    parser: Parser
+
+    def change(self, text: str, changed: Mapping[int, RawRecord]) -> str:
+        old = [found.raw for found in self.parser.parse(text)]
         return edit_yaml(text, self.at, old, list(starmap(changed.get, enumerate(old))))
 
-    def add_fields(self, text: str, additions: Additions) -> str:
-        return add_to_yaml(text, self.at, additions)
 
-    def arrange(self, text: str, order: Collection[int]) -> str:
-        return _move_yaml(text, self.at, order)
+@dataclass(frozen=True)
+class YamlWriter(Writer):
+    at: str | None
 
-    def dump_one(self, record: RawRecord) -> str:
+    def write(self, record: RawRecord) -> str:
         column = 0 if self.at is None else 2
         fields = "".join(yaml_field(k, v, column) for k, v in record.items())
         return _yaml_start(self.at) + " " * column + fields.rstrip(" ")
 
-    def dump_list(self, records: Iterable[RawRecord]) -> str:
+
+@dataclass(frozen=True)
+class YamlList(ListEditor):
+    at: str | None
+
+    def write(self, records: Iterable[RawRecord]) -> str:
         column = 0 if self.at is None else 2
         items = "".join(_yaml_item(r, column) for r in records)
         return _yaml_start(self.at) + (items or " " * column + "[]\n")
@@ -63,22 +82,40 @@ class Yaml:
     def append(self, text: str, records: Iterable[RawRecord]) -> str:
         return _append_yaml(text, self.at, records)
 
+    def arrange(self, text: str, order: Collection[int]) -> str:
+        return _move_yaml(text, self.at, order)
+
+
+@dataclass(frozen=True)
+class YamlFieldAdder(FieldAdder):
+    at: str | None
+
+    def add(self, text: str, additions: Additions) -> str:
+        return add_to_yaml(text, self.at, additions)
+
+
+class YamlComments(CommentFinder):
+    def has_comments(self, text: str) -> bool:
+        return yaml_has_comments(text)
+
+
+class YamlLayout(DocumentLayout):
+    """A file without anything in it is a list that has no records yet."""
+
     def holds_list(self, text: str) -> bool:
-        data = self.load(text)
-        return _is_blank(data, self.at) or isinstance(holder_of(data, self.at), list)
+        return _is_blank(self.loader.load(text), self.at) or super().holds_list(text)
 
 
 def yaml_format(settings: Settings) -> Format:
-    file = Yaml(settings.at, settings.strict)
+    parser = YamlParser(settings.at, settings.strict)
     return Format(
-        parse=file.parse,
-        change=file.change,
-        dump_one=file.dump_one,
-        lists=Lists(dump=file.dump_list, append=file.append, arrange=file.arrange),
-        holds_list=file.holds_list,
-        other_entries=Document(file.load, settings.at).other_entries,
-        add_fields=file.add_fields,
-        has_comments=yaml_has_comments,
+        parser=parser,
+        editor=YamlEditor(settings.at, parser),
+        writer=YamlWriter(settings.at),
+        lists=YamlList(settings.at),
+        layout=YamlLayout(YamlLoader(settings.strict), settings.at),
+        fields=YamlFieldAdder(settings.at),
+        comments=YamlComments(),
         errors=(yaml.YAMLError,),
         schemas="yaml",
     )

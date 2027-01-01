@@ -7,37 +7,50 @@ import re
 import tomllib
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from fiche._formats.base import Document, Format, Lists, Settings, register
-from fiche._formats.records import Additions, Found, RawRecord, RewriteError
+from fiche._formats.base import Format, Settings, register
+from fiche._formats.documents import DocumentLayout, DocumentParser, Loader
+from fiche._formats.parts import CommentFinder, Editor, FieldAdder, ListEditor, Parser, Writer
+from fiche._formats.records import Additions, RawRecord, RewriteError, Value
 from fiche._formats.tools import ended, move_blocks, plain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
 
 TEXT = re.compile(r"\"{3}.*?\"{3}|'{3}.*?'{3}|\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'", re.DOTALL)
 COMMENT_OR_END = re.compile(r"[ \t]*#|$")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 
 
+class TomlLoader(Loader):
+    def load(self, text: str) -> Value:
+        return tomllib.loads(text)
+
+
 @dataclass(frozen=True)
-class Toml:
+class TomlEditor(Editor):
     at: str | None
-    parse: Callable[[str], Iterator[Found]]
+    parser: Parser
 
-    def change(self, text: str, changed: Mapping[int, Any]) -> str:
-        return _edit_toml(text, self.at, changed, [found.raw for found in self.parse(text)])
+    def change(self, text: str, changed: Mapping[int, RawRecord]) -> str:
+        return _edit_toml(text, self.at, changed, [found.raw for found in self.parser.parse(text)])
 
-    def add_fields(self, text: str, additions: Additions) -> str:
-        return _add_to_toml(text, self.at, additions)
 
-    def arrange(self, text: str, order: Collection[int]) -> str:
-        return _move_toml(text, self.at, order)
+@dataclass(frozen=True)
+class TomlWriter(Writer):
+    at: str | None
 
-    def dump_one(self, record: RawRecord) -> str:
+    def write(self, record: RawRecord) -> str:
         return ("" if self.at is None else f"[{_toml_key(self.at)}]\n") + _toml_fields(record)
+
+
+@dataclass(frozen=True)
+class TomlList(ListEditor):
+    at: str | None
+
+    def write(self, records: Iterable[RawRecord]) -> str:
+        return self.append("", records)
 
     def append(self, text: str, records: Iterable[RawRecord]) -> str:
         if self.at is None:
@@ -47,19 +60,34 @@ class Toml:
             text = f"{ended(text)}{gap}[[{_toml_key(self.at)}]]\n{_toml_fields(record)}"
         return text
 
+    def arrange(self, text: str, order: Collection[int]) -> str:
+        return _move_toml(text, self.at, order)
 
-def toml(settings: Settings) -> Format:
-    document = Document(tomllib.loads, settings.at)
-    file = Toml(settings.at, document.parse)
+
+@dataclass(frozen=True)
+class TomlFieldAdder(FieldAdder):
+    at: str | None
+
+    def add(self, text: str, additions: Additions) -> str:
+        return _add_to_toml(text, self.at, additions)
+
+
+class TomlComments(CommentFinder):
+    def has_comments(self, text: str) -> bool:
+        return _toml_has_comments(text)
+
+
+def toml_format(settings: Settings) -> Format:
+    loader = TomlLoader()
+    parser = DocumentParser(loader, settings.at)
     return Format(
-        parse=document.parse,
-        change=file.change,
-        dump_one=file.dump_one,
-        lists=Lists(dump=partial(file.append, ""), append=file.append, arrange=file.arrange),
-        holds_list=document.holds_list,
-        other_entries=document.other_entries,
-        add_fields=file.add_fields,
-        has_comments=_toml_has_comments,
+        parser=parser,
+        editor=TomlEditor(settings.at, parser),
+        writer=TomlWriter(settings.at),
+        lists=TomlList(settings.at),
+        layout=DocumentLayout(loader, settings.at),
+        fields=TomlFieldAdder(settings.at),
+        comments=TomlComments(),
         blanks=(None,),
         schemas="toml",
     )
@@ -177,4 +205,4 @@ def _toml(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-register(".toml", toml)
+register(".toml", toml_format)

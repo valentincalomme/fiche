@@ -27,7 +27,7 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### File formats register themselves
 
-*Decided.* Each format is a `Format` that is registered for an extension. So nothing else changes for a new one, and [people can add their own](../guides/custom-formats.md). A `Format` is put together from functions, and not a class to extend. What only some formats can do, such as holding a list, is a part that the others leave out, and two formats can share a part without being related. The price is that these parts are public: a change to them can break the formats of others.
+*Decided.* Each format is a `Format` that is registered for an extension. So nothing else changes for a new one, and [people can add their own](../guides/custom-formats.md). A `Format` holds an object for each job, such as a parser and an editor, so what it does follows from its parts and not from its place in a hierarchy. What only some formats can do, such as holding a list, is a part that the others leave out, and two formats can share a part without being related. The price is that these parts are public: a change to them can break the formats of others.
 
 ## How data is described
 

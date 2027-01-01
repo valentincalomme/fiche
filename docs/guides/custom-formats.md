@@ -53,7 +53,7 @@ now set the pattern of books to "books.yaml" in books.py
 
 ## A record on each line
 
-Write two functions, to read and to write one line, and make a format from them with `lines`:
+Write a `Line`, which reads and writes one line, and give it to `lines`:
 
 ``` python title="reading.py"
 --8<-- "tests/usage/guides/custom-formats/reading.py"
@@ -78,7 +78,7 @@ $ cat finished.log
 
 ## Any other format
 
-A `Format` is put together from functions, so there is no class to extend. This is a format for files that each hold one record, with a field on each line:
+A `Format` holds an object for each thing that fiche has to do with a file. This one is for files that each hold one record, with a field on each line:
 
 ``` python title="cards.py"
 --8<-- "tests/usage/guides/custom-formats/cards.py"
@@ -92,43 +92,36 @@ A `Format` is put together from functions, so there is no class to extend. This 
 $ fiche set people Ann city=Ghent --store cards.py
 changed cards/ann.card
 $ cat cards/ann.card
+# Met at the book club
 name = Ann
 city = Ghent
 ```
 
-Each function gets the whole text of a file, and those that change it return the new text. Every format needs these three:
+Each object extends a class from `fiche.formats`, and gets the objects that it needs itself. Here, the editor holds the writer. Every format needs these three:
 
-| Part | What it does |
-| --- | --- |
-| `parse(text)` | Yields a `Found(position, line, raw)` for each record: where it is as text, such as `"line 3"`, its line number or `None`, and its fields |
-| `change(text, changed)` | Replaces records. `changed` has the new fields of each, by its number from 0. |
-| `dump_one(record)` | Returns the text of a new file with one record |
+| Part | Class | Methods |
+| --- | --- | --- |
+| `parser` | `Parser` | `parse(text)` yields a `Found(position, line, raw)` for each record: where it is as text, such as `"line 3"`, its line number or `None`, and its fields |
+| `editor` | `Editor` | `change(text, changed)` replaces records. `changed` has the new fields of each, by its number from 0. |
+| `writer` | `Writer` | `write(record)` returns the text of a new file with one record |
 
 Leave out what your format can't do:
 
-| Part | What it does | Without it |
-| --- | --- | --- |
-| `lists` | The functions [for a list](#files-with-a-list) | A file holds one record |
-| `add_fields(text, additions)` | Adds fields, such as an ID that was missing. `additions` has a mapping for each record, which can be empty. | Records can't get more fields |
-| `has_comments(text)` | Returns whether there are any | `fiche convert` doesn't warn that it loses comments |
-| `holds_list(text)` | Returns whether this file holds a list, if only some do | They all do, if there is `lists` |
-| `other_entries(text)` | Returns the names of what is in the file next to [the entry with the records](collections.md#settings) | There is never anything else |
+| Part | Class | Methods | Without it |
+| --- | --- | --- | --- |
+| `lists` | `ListEditor` | `write(records)` returns the text of a new file. `append(text, records)` adds records at the end. `arrange(text, order)` puts the records in the order of these numbers, and removes the others. | A file holds one record |
+| `layout` | `Layout` | `holds_list(text)` returns whether this file holds a list. `other_entries(text)` returns the names of what is next to [the entry with the records](collections.md#settings). | All files are lists if there is `lists`, and hold nothing else |
+| `fields` | `FieldAdder` | `add(text, additions)` adds fields, such as an ID that was missing. `additions` has a mapping for each record, which can be empty. | Records can't get more fields |
+| `comments` | `CommentFinder` | `has_comments(text)` returns whether there are any | `fiche convert` doesn't warn that it loses comments |
 
-Keep what doesn't change as it was. fiche reads the new text back before it writes anything. If a record differs from what was meant, the command stops, so a mistake in your functions can't damage your data.
+`text` is the whole text of a file, and a method that changes it returns the new text. Keep what doesn't change as it was. fiche reads the new text back before it writes anything. If a record differs from what was meant, the command stops, so a mistake in your format can't damage your data.
 
 For a change that isn't possible, raise `fiche.formats.RewriteError` with the reason.
 
-### Files with a list
+### Parts that you can use again
 
-`Lists` has three functions:
-
-| Part | What it does |
-| --- | --- |
-| `dump(records)` | Returns the text of a new file |
-| `append(text, records)` | Adds records at the end |
-| `arrange(text, order)` | Puts the records in the order of these numbers, and removes the others |
-
-If a file is one value, as in JSON, then `Document(load, at)` has `parse`, `holds_list` and `other_entries` for you. `load` is the function that reads the whole file.
+- **`ListOfOne(lists)`** is a writer for a format that only has lists.
+- **`DocumentParser(loader, at)` and `DocumentLayout(loader, at)`** are for files that are one value, as in JSON. Write a `Loader`, of which `load(text)` returns the value of the whole file.
 
 ### Properties
 

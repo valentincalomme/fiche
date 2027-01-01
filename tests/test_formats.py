@@ -6,7 +6,7 @@ The tests of the formats themselves are with the subject that they are about.
 from __future__ import annotations
 
 import re
-from itertools import starmap
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -15,7 +15,21 @@ import pytest
 from fiche.__main__ import main
 from fiche._files import append, dump, edit, format_of, holds_list, parse, rewrite
 from fiche._formats.base import FORMATS
-from fiche.formats import Format, Found, Lists, RawRecord, RewriteError, delimited, lines, register
+from fiche.formats import (
+    Editor,
+    FieldAdder,
+    Format,
+    Found,
+    Line,
+    ListEditor,
+    ListOfOne,
+    Parser,
+    RawRecord,
+    RewriteError,
+    delimited,
+    lines,
+    register,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
@@ -120,44 +134,72 @@ class TestEveryFormat:
         assert sorted(documented) == sorted(FORMATS)
 
 
-def read_recfile(text: str) -> Iterator[Found]:
-    """A small part of GNU recfiles: `name: value` lines, and an empty line between records."""
-    for number, block in enumerate(text.split("\n\n"), start=1):
-        fields = dict(line.split(": ", 1) for line in block.strip().split("\n"))
-        yield Found(f"record {number}", None, fields)
+class RecfileParser(Parser):
+    """Reads a small part of GNU recfiles: `name: value`, and an empty line between records."""
+
+    def parse(self, text: str) -> Iterator[Found]:
+        for number, block in enumerate(text.split("\n\n"), start=1):
+            fields = dict(line.split(": ", 1) for line in block.strip().split("\n"))
+            yield Found(f"record {number}", None, fields)
 
 
-def write_recfile(records: Iterable[RawRecord]) -> str:
-    return "\n".join("".join(f"{k}: {v}\n" for k, v in record.items()) for record in records)
+@dataclass
+class RecfileList(ListEditor):
+    parser: Parser
+
+    def write(self, records: Iterable[RawRecord]) -> str:
+        return "\n".join("".join(f"{k}: {v}\n" for k, v in r.items()) for r in records)
+
+    def append(self, text: str, records: Iterable[RawRecord]) -> str:
+        return "\n".join([text, self.write(records)])
+
+    def arrange(self, text: str, order: Iterable[int]) -> str:
+        old = list(self.parser.parse(text))
+        return self.write(old[i].raw for i in order)
 
 
-def change_recfile(text: str, changed: Mapping[int, Any]) -> str:
-    old = [found.raw for found in read_recfile(text)]
-    return write_recfile(starmap(changed.get, enumerate(old)))
+@dataclass
+class RecfileEditor(Editor):
+    parser: Parser
+    lists: RecfileList
+
+    def change(self, text: str, changed: Mapping[int, RawRecord]) -> str:
+        old = enumerate(self.parser.parse(text))
+        return self.lists.write(changed.get(i, found.raw) for i, found in old)
 
 
-def add_to_recfile(text: str, additions: Iterable[RawRecord]) -> str:
-    pairs = zip(read_recfile(text), additions, strict=True)
-    return write_recfile({**found.raw, **new} for found, new in pairs)
+@dataclass
+class RecfileFieldAdder(FieldAdder):
+    parser: Parser
+    lists: RecfileList
+
+    def add(self, text: str, additions: Iterable[RawRecord]) -> str:
+        pairs = zip(self.parser.parse(text), additions, strict=True)
+        return self.lists.write({**found.raw, **new} for found, new in pairs)
 
 
-def append_to_recfile(text: str, records: Iterable[RawRecord]) -> str:
-    return "\n".join([text, write_recfile(records)])
+def recfile() -> Format:
+    parser = RecfileParser()
+    lists = RecfileList(parser)
+    return Format(
+        parser=parser,
+        editor=RecfileEditor(parser, lists),
+        writer=ListOfOne(lists),
+        lists=lists,
+        fields=RecfileFieldAdder(parser, lists),
+        typed=False,
+    )
 
 
-def arrange_recfile(text: str, order: Iterable[int]) -> str:
-    old = [found.raw for found in read_recfile(text)]
-    return write_recfile(old[i] for i in order)
+RECFILE = recfile()
 
 
-RECFILE = Format(
-    parse=read_recfile,
-    change=change_recfile,
-    dump_one=lambda record: write_recfile([record]),
-    lists=Lists(dump=write_recfile, append=append_to_recfile, arrange=arrange_recfile),
-    add_fields=add_to_recfile,
-    typed=False,
-)
+class NameLine(Line):
+    def read(self, line: str) -> dict[str, str]:
+        return {"name": line}
+
+    def write(self, record: RawRecord) -> str:
+        return str(record["name"])
 
 
 class TestANewFormat:
@@ -213,8 +255,7 @@ class TestRegistering:
 
 
 def test_a_format_without_room_for_more_fields_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
-    names = lines(lambda line: {"name": line}, lambda record: str(record["name"]))
-    monkeypatch.setitem(FORMATS, ".names", names)
+    monkeypatch.setitem(FORMATS, ".names", lines(NameLine()))
     with pytest.raises(RewriteError, match="there is no place for id in this format"):
         rewrite(Path("a.names"), "git\n", None, [{"id": "a"}], [0])
 

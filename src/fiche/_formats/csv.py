@@ -5,16 +5,16 @@ from __future__ import annotations
 import csv
 import io
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias
 
-from fiche._formats.base import Format, Lists, Settings, register
+from fiche._formats.base import Format, Settings, register
+from fiche._formats.lines import ListOfOne
+from fiche._formats.parts import Editor, FieldAdder, ListEditor, Parser
 from fiche._formats.records import Additions, Found, RawRecord, RewriteError
 from fiche._formats.tools import ended, goes_first, plain, refuse_repeated
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping
-
 
 Cells: TypeAlias = list[str]
 
@@ -32,13 +32,13 @@ class Table(NamedTuple):
 
 
 @dataclass(frozen=True)
-class Delimited:
-    """A table as text, with a header. Its formats differ in what separates the cells."""
+class TableReader:
+    """Splits a text into rows and cells, and writes rows. This is what differs in each format."""
 
     delimiter: str
     strict: bool
 
-    def read_table(self, text: str) -> Table:
+    def read(self, text: str) -> Table:
         lines = io.StringIO(text, newline="").readlines()
         reader = csv.reader(lines, delimiter=self.delimiter, strict=True)
         rows = []
@@ -48,21 +48,35 @@ class Delimited:
             done = reader.line_num
             if cells:
                 rows.append(Row(reader.line_num, cells, own.strip("\n") + "\n"))
-        if not rows:
-            return Table([], "", [])
-        header = rows[0].cells
-        if self.strict and self.delimiter == "," and len(header) == 1 and ";" in header[0]:
-            raise ValueError("the columns are separated by semicolons, save it with commas")
-        return Table(header, rows[0].text, rows[1:])
+        return Table(rows[0].cells, rows[0].text, rows[1:]) if rows else Table([], "", [])
 
     def write_row(self, cells: Iterable[str]) -> str:
         out = io.StringIO(newline="")
         csv.writer(out, delimiter=self.delimiter, lineterminator="\n").writerow(cells)
         return out.getvalue()
 
+    def write_record(self, names: Iterable[str], record: RawRecord) -> str:
+        cells = {name: write_cell(name, value) for name, value in record.items()}
+        return self.write_row([cells.get(name, "") for name in names])
+
+
+class CommaReader(TableReader):
+    """Notices a file from Excel that has semicolons instead."""
+
+    def read(self, text: str) -> Table:
+        table = super().read(text)
+        if self.strict and len(table.header) == 1 and ";" in table.header[0]:
+            raise ValueError("the columns are separated by semicolons, save it with commas")
+        return table
+
+
+@dataclass(frozen=True)
+class TableParser(Parser):
+    table: TableReader
+
     def parse(self, text: str) -> Iterator[Found]:
-        header, _, rows = self.read_table(text)
-        if self.strict:
+        header, _, rows = self.table.read(text)
+        if self.table.strict:
             refuse_repeated([name for name in header if name])
         for row in rows:
             if len(row.cells) > len(header):
@@ -71,63 +85,85 @@ class Delimited:
             fields = {k: v for k, v in zip(header, row.cells, strict=False) if v}
             yield Found(f"line {row.line}", row.line, fields)
 
-    def change(self, text: str, changed: Mapping[int, Any]) -> str:
-        header, top, rows = self.read_table(text)
+
+@dataclass(frozen=True)
+class TableEditor(Editor):
+    table: TableReader
+
+    def change(self, text: str, changed: Mapping[int, RawRecord]) -> str:
+        header, top, rows = self.table.read(text)
         lines = [row.text for row in rows]
         # Most changes are of a few records. A comprehension would look up every row instead.
         for i, record in changed.items():
-            lines[i] = self._write_record(header, record)
+            lines[i] = self.table.write_record(header, record)
         return top + "".join(lines)
 
-    def add_fields(self, text: str, additions: Additions) -> str:
-        header, top, rows = self.read_table(text)
+
+@dataclass(frozen=True)
+class ColumnAdder(FieldAdder):
+    table: TableReader
+
+    def add(self, text: str, additions: Additions) -> str:
+        header, top, rows = self.table.read(text)
         columns = _new_columns(header, additions)
         front = [c for c in columns if any(goes_first(c, new) for new in additions)]
         names = front + header + [c for c in columns if c not in front]
-        result = [self.write_row(names) if columns else top]
+        result = [self.table.write_row(names) if columns else top]
         for row, new in zip(rows, additions, strict=True):
             if new or columns:
                 old = dict(zip(header, row.cells, strict=False))
-                result.append(self._write_record(names, {**old, **new}))
+                result.append(self.table.write_record(names, {**old, **new}))
             else:
                 result.append(row.text)
         return "".join(result)
 
-    def arrange(self, text: str, order: Iterable[int]) -> str:
-        _, top, rows = self.read_table(text)
-        return top + "".join(rows[i].text for i in order)
+
+@dataclass(frozen=True)
+class TableList(ListEditor):
+    table: TableReader
+    columns: ColumnAdder
+
+    def write(self, records: Collection[RawRecord]) -> str:
+        return self.append("", records)
 
     def append(self, text: str, records: Collection[RawRecord]) -> str:
-        header, _, rows = self.read_table(text)
-        columns = _new_columns(header, records)
-        names = header + columns
-        if columns:
-            blank = dict.fromkeys(columns, "")
-            text = self.add_fields(text, [blank] * len(rows)) if rows else self.write_row(names)
-        return ended(text) + "".join(self._write_record(names, record) for record in records)
+        header, _, rows = self.table.read(text)
+        new = _new_columns(header, records)
+        names = header + new
+        if new:
+            blank = dict.fromkeys(new, "")
+            text = (
+                self.columns.add(text, [blank] * len(rows)) if rows else self.table.write_row(names)
+            )
+        return ended(text) + "".join(self.table.write_record(names, r) for r in records)
 
-    def _write_record(self, names: Iterable[str], record: RawRecord) -> str:
-        cells = {name: write_cell(name, value) for name, value in record.items()}
-        return self.write_row([cells.get(name, "") for name in names])
+    def arrange(self, text: str, order: Iterable[int]) -> str:
+        _, top, rows = self.table.read(text)
+        return top + "".join(rows[i].text for i in order)
 
 
 def delimited(delimiter: str) -> Callable[[Settings], Format]:
     """A format for tables with a header, and this character between the cells."""
+    return lambda settings: table_format(TableReader(delimiter, settings.strict))
 
-    def build(settings: Settings) -> Format:
-        table = Delimited(delimiter, settings.strict)
-        return Format(
-            parse=table.parse,
-            change=table.change,
-            dump_one=lambda record: table.append("", [record]),
-            lists=Lists(dump=partial(table.append, ""), append=table.append, arrange=table.arrange),
-            add_fields=table.add_fields,
-            errors=(csv.Error,),
-            typed=False,
-            blanks=(None, ""),
-        )
 
-    return build
+def csv_format(settings: Settings) -> Format:
+    return table_format(CommaReader(",", settings.strict))
+
+
+def table_format(table: TableReader) -> Format:
+    columns = ColumnAdder(table)
+    lists = TableList(table, columns)
+    return Format(
+        parser=TableParser(table),
+        editor=TableEditor(table),
+        writer=ListOfOne(lists),
+        lists=lists,
+        fields=columns,
+        errors=(csv.Error,),
+        typed=False,
+        blanks=(None, ""),
+    )
 
 
 def _new_columns(header: Container[str], records: Iterable[RawRecord]) -> list[str]:
@@ -142,5 +178,5 @@ def write_cell(name: str, value: Any) -> str:
     return "" if value is None else str(plain(value))
 
 
-register(".csv", delimited(","))
+register(".csv", csv_format)
 register(".tsv", delimited("\t"))

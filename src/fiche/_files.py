@@ -93,7 +93,7 @@ def parse(
     a CSV file that uses semicolons, which then has a single column.
     """
     with _format(path, at, body, strict=strict) as found:
-        yield from found.parse(_normal(text))
+        yield from found.parser.parse(_normal(text))
 
 
 def rewrite(
@@ -112,10 +112,10 @@ def rewrite(
 
         def change(text: str) -> str:
             if any(additions):
-                if found.add_fields is None:
+                if found.fields is None:
                     names = ", ".join(dict.fromkeys(name for new in additions for name in new))
                     raise RewriteError(f"there is no place for {names} in this format")
-                text = found.add_fields(text, additions)
+                text = found.fields.add(text, additions)
             return text if list(order) == sorted(order) else _arrange(found, text, order)
 
         return _keeping_line_ends(text, change)
@@ -138,7 +138,7 @@ def edit(
 
         def change(text: str) -> str:
             if changed:
-                text = found.change(text, changed)
+                text = found.editor.change(text, changed)
             return text if len(kept) == len(records) else _arrange(found, text, kept)
 
         return _keeping_line_ends(text, change)
@@ -156,10 +156,10 @@ def dump(
     with _format(path, at, body) as found:
         if not many:
             (record,) = records
-            return found.dump_one(record)
+            return found.writer.write(record)
         if found.lists is None:
             raise RewriteError(f"a {path.suffix} file holds a single record")
-        return found.lists.dump(records)
+        return found.lists.write(records)
 
 
 def append(path: Path, text: str, at: str | None, records: Sequence[Mapping[str, Any]]) -> str:
@@ -173,20 +173,20 @@ def append(path: Path, text: str, at: str | None, records: Sequence[Mapping[str,
 
 def holds_list(path: Path, text: str, at: str | None) -> bool:
     with _format(path, at) as found:
-        if found.holds_list is None:
+        if found.layout is None:
             return found.lists is not None
-        return found.holds_list(_normal(text))
+        return found.layout.holds_list(_normal(text))
 
 
 def other_entries(path: Path, text: str, at: str | None) -> list[str]:
     """What a file holds next to the entry with its records."""
     with _format(path, at) as found:
-        return found.other_entries(_normal(text)) if found.other_entries else []
+        return found.layout.other_entries(_normal(text)) if found.layout else []
 
 
 def has_comments(path: Path, text: str) -> bool:
     with _format(path) as found:
-        return found.has_comments is not None and found.has_comments(_normal(text))
+        return found.comments is not None and found.comments.has_comments(_normal(text))
 
 
 def _normal(text: str) -> str:
