@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from fiche._files import find_format
 from fiche._paths import near
 
 if TYPE_CHECKING:
@@ -190,7 +191,8 @@ def _rules(collection: Collection[Any], here: Path) -> str:
         rules.append(f"the text below the front matter is `{collection.body}`")
     if collection.new_records is not None:
         rules.append(f"new records go in `{_below(collection, collection.new_records, here)}`")
-    if collection.pattern.lower().endswith(".txt"):
+    found = find_format(Path(collection.pattern))
+    if found is not None and not found.named:
         rules.append("each line is one value, without a field name")
     if collection.must_be_referenced:
         rules.append("another record must refer to each one")
