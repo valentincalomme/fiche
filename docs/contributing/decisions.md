@@ -117,7 +117,7 @@ These choices shape fiche. Read the one that touches your change before you star
 
 The summary of each CI run shows what makes the wheel larger than the last release. That doesn't fail, because growth can have a good reason. The limit in `.config/slimify.toml` does.
 
-Slimify's action also runs in CI, and its hook checks the wheel before each push, to try out both. They have versions of their own, so a test compares those with `uv.lock`.
+Slimify's action also runs in CI, and its hook checks the wheel before each push, to try out both. The action has a version of its own, so a test compares it with `uv.lock`.
 
 ### The wheel has a minified page
 

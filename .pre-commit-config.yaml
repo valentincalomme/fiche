@@ -26,13 +26,6 @@ repos:
         # Preserve markdown hard line breaks
         args: ["--markdown-linebreak-ext", "md"]
 
-  # The only hook from elsewhere, to try it out on a real package. It builds the wheel before a
-  # push, and refuses files that nobody needs, or a wheel over the limit in .config/slimify.toml.
-  - repo: https://github.com/valentincalomme/slimify
-    rev: 4770e59ed6b9b1a911d389411d2661f989cda5e1 # v0.2.0
-    hooks:
-      - id: slimify-check
-
   - repo: local
     hooks:
       # The same commands as in CI
@@ -49,6 +42,16 @@ repos:
         language: system
         files: (\.py|^pyproject\.toml)$
         pass_filenames: false
+
+      # Builds the wheel, and refuses files that nobody needs, or a wheel over the limit in
+      # .config/slimify.toml. Building takes too long for every commit.
+      - id: slimify
+        name: check the contents and size of the wheel
+        entry: uv run --group release slimify check --build
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]
 
       # .gitignore decides what belongs in the repository, but `git add --force` gets past it,
       # and git keeps a file that was tracked before the rule. Git for Windows has `sh` for its
