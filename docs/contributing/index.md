@@ -36,7 +36,7 @@ just check                   # runs the linters, type checker and tests
 | `just sync` | Puts the real output of every command into the documentation |
 | `just serve-docs` | Shows the documentation while you work on it |
 
-Each tool has its settings in `.config`, with the reasons next to them. `biome.jsonc`, `slimify.toml` and `zensical.toml` are at the top, because their tools look there. `pyproject.toml` is only about the package.
+Each tool has its settings in `.config`, with the reasons next to them. `biome.jsonc` and `zensical.toml` are at the top, because their tools look there. `pyproject.toml` is only about the package.
 
 ## Write code
 

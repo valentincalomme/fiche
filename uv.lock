@@ -802,7 +802,7 @@ lint = [
 ]
 release = [
     { name = "bump-my-version", specifier = ">=1.9.1" },
-    { name = "slimify", specifier = ">=0.1.0rc2" },
+    { name = "slimify", specifier = ">=0.1.1" },
     { name = "tdewolff-minify", specifier = ">=2.25.1" },
     { name = "twine", specifier = ">=7.0.0" },
 ]
@@ -1933,11 +1933,11 @@ wheels = [
 
 [[package]]
 name = "slimify"
-version = "0.1.0rc3"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/f0/95/99498e201f99c6fed6eaea6480bc19df9e14a4161a0f51786020ba8f815e/slimify-0.1.0rc3.tar.gz", hash = "sha256:211bffee6b76a2739aad8d8690dddc30e197d5e0c3543eadca1436211f36dbc4", size = 235516, upload-time = "2026-12-31T06:29:07.013Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b1/ba/990ae76c2d48db308dca58f31aea472aa1f95ab72e34767698c03902dacf/slimify-0.2.0.tar.gz", hash = "sha256:56b21dabd8727eed881ea5cd763eb2744083e8311a0b9ba6d4227565abd77cfd", size = 252850, upload-time = "2027-01-01T07:38:01.521Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/45/43/7a061dcd56aa7b8c2a9f6f262389941080634338c24489c022c0d48c6731/slimify-0.1.0rc3-py3-none-any.whl", hash = "sha256:e12a7375a1805ef59fec3af7e71af570262a9073250a33336aff684875a18a15", size = 79346, upload-time = "2026-12-31T06:29:05.828Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/d2/da04d56062cac3bcdb46f88113497ae80e032b7d443236d7cf72c8a0d668/slimify-0.2.0-py3-none-any.whl", hash = "sha256:c81af53727c1cb91d6c55932beacc6a5a8419f48d71f1bcb9dc8e6d4ddf97035", size = 84044, upload-time = "2027-01-01T07:38:00.062Z" },
 ]
 
 [[package]]

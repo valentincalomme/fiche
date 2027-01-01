@@ -20,7 +20,6 @@
 !/justfile
 !/pyproject.toml
 !/README.md
-!/slimify.toml
 !/uv.lock
 !/zensical.toml
 

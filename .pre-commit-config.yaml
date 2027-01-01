@@ -27,9 +27,9 @@ repos:
         args: ["--markdown-linebreak-ext", "md"]
 
   # The only hook from elsewhere, to try it out on a real package. It builds the wheel before a
-  # push, and refuses files that nobody needs, or a wheel over the limit in slimify.toml.
+  # push, and refuses files that nobody needs, or a wheel over the limit in .config/slimify.toml.
   - repo: https://github.com/valentincalomme/slimify
-    rev: 828ea2bac526baec7fd8a49f01f4295668011ce6 # v0.1.0rc3
+    rev: 4770e59ed6b9b1a911d389411d2661f989cda5e1 # v0.2.0
     hooks:
       - id: slimify-check
 

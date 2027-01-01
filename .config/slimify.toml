@@ -1,5 +1,4 @@
-# What `just build` and CI leave out of the wheel. This is not in .config, because slimify's
-# action and git hook only look here. Everyone who installs fiche downloads it, and
+# What `just build` and CI leave out of the wheel. Everyone who installs fiche downloads it, and
 # people who want to read the code have the repository.
 comments = "all"
 # Editors show the docstrings of what people import, so those stay. Nobody sees the others.
