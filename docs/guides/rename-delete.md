@@ -33,6 +33,8 @@ index 741ec5a..421c78f 100644
 
 ## Change an ID
 
+<img src="../assets/recordings/rename.gif" alt="A terminal, where fiche rename asks before it changes an ID. The diff shows the new ID in the project, and in the note that refers to it.">
+
 ``` console
 $ git checkout -q .
 $ fiche rename projects recipe-site recipes --yes
@@ -86,6 +88,8 @@ class Task(Record):
     With `cascade` on a list, a project would be deleted as soon as one of its skills is.
 
 ## Delete a record
+
+<img src="../assets/recordings/delete.gif" alt="A terminal, where fiche delete refuses to delete a project that a note refers to. It deletes a skill after a question, and takes it out of the project that used it.">
 
 In the example, a note refers to the recipe site with the default, `restrict`:
 

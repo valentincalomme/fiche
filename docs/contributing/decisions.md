@@ -107,6 +107,10 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided.* The documentation shows files from `tests/usage`, and the tests run its commands and compare the output. The price is that a small change in a message can change many pages, which `just sync` does.
 
+### Recordings are made when the site is published
+
+*Decided* that the documentation shows commands in recordings of the terminal. A *working choice* how: the repository only has the scripts, so a recording always shows what the command does in that version. The price is that publishing takes a few minutes longer, and fails if a command prints something else. The `record` workflow finds that out before the merge.
+
 ### The website describes the last release
 
 *Decided* that it does, as for [slimify](https://github.com/valentincalomme/slimify), so that people don't read about features that they can't install yet. A *working choice* how: the last release has the main address, and `main` is next to it in [`dev`](releasing.md#what-the-website-shows). Zensical has no versions of its own yet. The price is that a correction in the text waits for the next release, and that there is no menu to choose a version.

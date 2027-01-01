@@ -4,6 +4,8 @@ How many projects use each skill? Which skills appear only in finished projects?
 
 ## Make a database
 
+<img src="../assets/recordings/sqlite.gif" alt="A terminal, where fiche sqlite writes the files to a database, and a query counts how many projects use each skill.">
+
 ``` console
 $ fiche sqlite build/cv.db
 build/cv.db: skills (2), projects (2), certifications (2), links (3), notes (1)

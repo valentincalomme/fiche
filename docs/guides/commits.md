@@ -27,6 +27,8 @@ It compares records and not lines. Sorting a file, or converting it to another f
 
 ## Commit
 
+<img src="../assets/recordings/commit.gif" alt="A terminal, where fiche commit writes a message that says which project changed, and that its status went from active to finished.">
+
 ``` console
 $ fiche commit -m "The recipe site is done"
 Update projects: 1 added, 1 changed

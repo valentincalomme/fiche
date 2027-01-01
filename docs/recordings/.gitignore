@@ -1,0 +1,6 @@
+# The scripts of the recordings in the documentation, one for each. shared/ has what they have in
+# common. The recordings themselves go in site/assets/recordings, which git ignores.
+!/*.tape
+!/shared/
+!/shared/*.sh
+!/shared/*.tape

@@ -60,6 +60,8 @@ recipe-site -> family-recipes
 
 `fiche log` shows every commit in which the record changed, the latest first:
 
+<img src="../assets/recordings/log.gif" alt="A terminal, where fiche log shows when a project was added, changed and renamed, each with its commit.">
+
 ``` console
 $ fiche log projects family-recipes
 2026-03-05  d40ba55  renamed from recipe-site

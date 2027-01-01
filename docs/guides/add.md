@@ -4,6 +4,10 @@
 
 `fiche add projects` asks for one field at a time:
 
+<img src="../assets/recordings/add.gif" alt="A terminal, where fiche add asks for each field of a project, refuses a date that isn't one, and adds the record after a last question.">
+
+As text, that is:
+
 ``` text
 id (Enter to generate):
 name: Garden log
@@ -113,6 +117,8 @@ The second form gives each record a file of its own, named after its ID. You can
 ## Many records, from another file
 
 `fiche import` reads a file in any [supported format](../reference/formats.md), and adds its records in your own format.
+
+<img src="../assets/recordings/import.gif" alt="A terminal, where fiche import adds one record of a CSV file to a YAML file, and skips a link that is there already.">
 
 ``` csv title="bookmarks.csv"
 --8<-- "tests/usage/guides/add/bookmarks.csv"

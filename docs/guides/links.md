@@ -32,6 +32,8 @@ A set or a tuple works like a list. Links also work inside nested models, in the
 
 ## Broken links
 
+<img src="../assets/recordings/links.gif" alt="A terminal, where fiche check reports a skill with a typo in its name, and suggests the right one.">
+
 ``` yaml title="data/projects/personal.yaml"
 --8<-- "tests/usage/guides/links/data/projects/personal.yaml"
 ```
