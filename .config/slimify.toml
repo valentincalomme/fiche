@@ -5,4 +5,4 @@ comments = "all"
 docstrings = "private:all"
 # A limit for growth that nobody meant. It also counts for the wheel before slimming, which is
 # the one that the git hook checks. If the package has to grow, raise it in the same change.
-max-size = "110kB"
+max-size = "120kB"

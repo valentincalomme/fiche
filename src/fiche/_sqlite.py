@@ -13,6 +13,7 @@ from datetime import UTC
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from fiche._errors import FicheError
 from fiche._history import read_history, versions
 from fiche._store import field_ref, target_name
 
@@ -26,7 +27,7 @@ if TYPE_CHECKING:
 APPLICATION_ID = 0x46494348  # "FICH"
 
 
-class SqliteError(Exception):
+class SqliteError(FicheError):
     pass
 
 

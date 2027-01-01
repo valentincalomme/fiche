@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from fiche._errors import FicheError
 from fiche._files import find_format
 from fiche._paths import near
 
@@ -94,7 +95,7 @@ from the table where it says `--store STORE`. If it isn't clear which one to cha
 LONGEST = 800
 
 
-class SkillError(Exception):
+class SkillError(FicheError):
     pass
 
 

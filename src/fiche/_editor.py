@@ -10,6 +10,7 @@ from itertools import starmap
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from fiche._errors import FicheError
 from fiche._files import find_format, format_of
 from fiche._formats.base import FORMATS
 
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 SCHEMAS = ".vscode/schemas"
 
 
-class EditorError(Exception):
+class EditorError(FicheError):
     pass
 
 

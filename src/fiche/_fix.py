@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, Entry, by_file, file_name
+from fiche._errors import FicheError
 from fiche._files import parse, read_text, rewrite
 from fiche._formats.records import First
 
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 
-class FixError(Exception):
+class FixError(FicheError):
     pass
 
 

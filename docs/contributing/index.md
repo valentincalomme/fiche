@@ -47,6 +47,13 @@ Each tool has its settings in `.config`, with the reasons next to them. `biome.j
 - **The page of `fiche edit` follows the same rules.** Biome checks and formats its HTML, CSS and JavaScript, as Ruff does with Python. You work on the readable files, and only the wheel gets minified ones.
 - **Explain a line that someone could "improve" by mistake**, in a comment.
 
+## Add a command
+
+1. Write an `Action` in `src/fiche/_commands`, which does the work. Make a `Command` with it, a name, a line of help and the arguments. `arguments.py` has those that several commands share, such as `DRY_RUN`.
+2. Add it to `COMMANDS` in `src/fiche/__main__.py`, which is the order of `fiche --help`. Describe it on the page with all [commands](../reference/commands.md).
+
+Raise `UsageError` if the command was called in a wrong way, and an error that extends `FicheError` for a problem that the person can solve. `main` shows both.
+
 ## Add a file format
 
 Write a module in `src/fiche/_formats`, as in [Your own file format](../guides/custom-formats.md). fiche imports each module in that folder, and each one registers its formats, so there is no list to change. Before you start, read [which formats fit](decisions.md#only-formats-that-git-can-show-line-by-line).
