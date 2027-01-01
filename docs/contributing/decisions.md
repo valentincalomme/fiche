@@ -59,7 +59,7 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### The visual editor is a local web page
 
-*Working choice.* It works in every browser with Python's own web server. A terminal app would need a new dependency, and an extension for VS Code would be a second project in another language. The page is plain JavaScript without a framework, and only shows what the server tells it. The price is that its tests need a browser, so they run apart from the others.
+*Working choice.* It works in every browser with Python's own web server. A terminal app would need a new dependency, and an extension for VS Code would be a second project in another language. The page is plain JavaScript without a framework, and only shows what the server tells it. A record is deleted after a second click, on a list of everything that goes with it. The price is that its tests need a browser, so they run apart from the others.
 
 ## What agents are told
 

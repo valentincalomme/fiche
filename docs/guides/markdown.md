@@ -12,6 +12,8 @@ class Note(Record):
 
 Without `body`, the text is ignored. A file without front matter is a record with only its text. Checks, links and fixes work as in other formats. Commands that change the front matter never touch the text.
 
+To change the text itself, use your editor, [the page of `fiche edit`](edit.md), or [`fiche set`](rename-delete.md#change-a-field) with the name of the `body` field. The fields above it stay as they are.
+
 ## Require headings
 
 `Headings` describes the headings that a text must have, in order:

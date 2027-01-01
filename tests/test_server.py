@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 import pytest
 from pydantic import Field, SecretStr
 
-from fiche import Key, Record, Ref, Store, slug
+from fiche import Headings, Key, Record, Ref, Store, slug
 from fiche.__main__ import main
 from fiche._server import EditServer
 
@@ -63,6 +63,15 @@ class Browser:
     def save(self, key: str, values: Any, before: Any, collection: str = "projects") -> Any:
         asked = {"collection": collection, "key": key, "values": values, "before": before}
         return self.send("POST", "/set", asked)
+
+    def add(self, values: Any, collection: str = "projects", file: str | None = None) -> Any:
+        return self.send("POST", "/add", {"collection": collection, "values": values, "file": file})
+
+    def delete(
+        self, key: str, collection: str = "projects", agreed: Any = None, before: Any = None
+    ) -> Any:
+        asked = {"collection": collection, "key": key, "before": before or {}, "agreed": agreed}
+        return self.send("POST", "/delete", asked)
 
 
 @pytest.fixture
@@ -125,7 +134,7 @@ class TestShowing:
     def test_each_type_has_its_own_input(self, browser: Browser) -> None:
         kinds = {field["name"]: field["kind"] for field in browser.show()["fields"]}
         assert kinds == {
-            "id": "fixed",
+            "id": "text",
             "name": "text",
             "status": "choice",
             "started": "date",
@@ -143,6 +152,11 @@ class TestShowing:
         assert fields["name"]["required"]
         assert fields["skills"]["choices"] == ["python", "git"]
         assert (fields["stars"]["required"], fields["stars"]["default"]) == (False, "3")
+
+    def test_a_key_that_fiche_makes_can_stay_empty(self, browser: Browser) -> None:
+        fields = {field["name"]: field for field in browser.show()["fields"]}
+        assert (fields["id"]["generated"], fields["id"]["required"]) == (True, False)
+        assert not fields["name"]["generated"]
 
     def test_a_default_of_any_type_can_be_shown(self, store: Store, browser: Browser) -> None:
         class Account(Record):
@@ -239,6 +253,23 @@ class TestSaving:
         assert browser.save("site", {"skills": None}, {"skills": ["python"]})[0] == 200
         assert "skills" not in (tmp_path / "projects.yaml").read_text()
 
+    def test_the_text_of_a_markdown_file_is_not_read_as_data(
+        self, store: Store, browser: Browser, tmp_path: Path
+    ) -> None:
+        class Page(Record):
+            id: Annotated[str, Key()]
+            text: str
+
+        store.add(Page, "pages/*.md", body="text")
+        (tmp_path / "pages").mkdir()
+        (tmp_path / "pages/a.md").write_text("---\nid: a\n---\nOld\n")
+        text = browser.show("pages")["fields"][1]
+        assert (text["kind"], text["required"], text["start"]) == ("body", False, "")
+        for before, new in [("Old\n", "[a]"), ("[a]\n", None)]:
+            assert browser.save("a", {"text": new}, {"text": before}, "pages")[0] == 200
+            written = f"{new}\n" if new else ""
+            assert (tmp_path / "pages/a.md").read_text() == f"---\nid: a\n---\n{written}"
+
     def test_a_wrong_value_is_explained_at_its_field(
         self, browser: Browser, tmp_path: Path
     ) -> None:
@@ -288,6 +319,171 @@ class TestSaving:
         assert (tmp_path / "projects.yaml").read_text() == text
 
 
+class TestAdding:
+    def test_writes_only_what_was_filled_in(self, browser: Browser, tmp_path: Path) -> None:
+        values = {"name": "Garden log", "status": "active", "started": "2026-03-01", "tags": ["a"]}
+        empty = {"id": None, "skills": None, "about": ""}
+        assert browser.add({**values, **empty}) == (
+            200,
+            {"files": ["projects.yaml"], "unused": []},
+        )
+        assert (tmp_path / "projects.yaml").read_text() == PROJECTS + (
+            "- id: garden-log\n"
+            "  name: Garden log\n"
+            "  status: active\n"
+            "  started: 2026-03-01\n"
+            "  tags: [a]\n"
+        )
+
+    def test_required_fields_are_asked_for(self, browser: Browser, tmp_path: Path) -> None:
+        status, answer = browser.add({"name": "Garden log", "started": "soon"})
+        assert (status, answer["message"]) == (
+            422,
+            "Nothing was saved. Look at status, started.",
+        )
+        assert answer["fields"]["status"] == "This field is required"
+        assert (tmp_path / "projects.yaml").read_text() == PROJECTS
+
+    def test_a_key_that_exists_is_refused(self, browser: Browser, tmp_path: Path) -> None:
+        status, answer = browser.add({"id": "git"}, "skills")
+        assert status == 422
+        assert "id: 'git' is already used in skills.yaml, record 2" in answer["message"]
+        assert (tmp_path / "skills.yaml").read_text() == "- id: python\n- id: git\n"
+
+    def test_a_file_that_does_not_exist_yet_is_made(
+        self, store: Store, browser: Browser, tmp_path: Path
+    ) -> None:
+        class Link(Record):
+            url: str
+
+        store.add(Link, "links.yaml")
+        assert browser.show("links")["problems"] == ["links.yaml: no files match"]
+        assert browser.add({"url": "https://example.com"}, "links")[0] == 200
+        assert (tmp_path / "links.yaml").read_text() == "- url: https://example.com\n"
+
+    def test_only_asks_for_a_file_if_that_is_open(self, browser: Browser) -> None:
+        assert browser.show()["places"] is None
+        notes = browser.show("notes")
+        assert (notes["places"], notes["pattern"]) == ([], "notes/*.md")
+
+    def test_a_markdown_file_gets_the_name_that_you_choose(
+        self, browser: Browser, tmp_path: Path
+    ) -> None:
+        assert browser.add({"content": "Hi"}, "notes", "notes/b.md")[0] == 200
+        assert (tmp_path / "notes/b.md").read_text() == "---\n---\nHi\n"
+        assert browser.add({"content": None}, "notes", "notes/c.md")[0] == 200
+        assert (tmp_path / "notes/c.md").read_text() == "---\n---\n"
+
+    @pytest.mark.parametrize(
+        ("file", "message"),
+        [
+            pytest.param(None, "Say which file the record goes to.", id="none"),
+            pytest.param("b.md", "b.md doesn't fit the pattern 'notes/*.md'", id="another folder"),
+            pytest.param("../b.md", "doesn't fit the pattern", id="outside of the store"),
+            pytest.param("notes/a.md", "would hold more than one record", id="one that is full"),
+        ],
+    )
+    def test_a_file_that_does_not_fit_is_refused(
+        self, browser: Browser, tmp_path: Path, file: str | None, message: str
+    ) -> None:
+        status, answer = browser.add({"content": "Hi"}, "notes", file)
+        assert (status, message in answer["message"]) == (422, True), answer
+        assert [p.name for p in tmp_path.rglob("*.md")] == ["a.md"]
+
+    def test_the_text_starts_with_the_headings_that_it_needs(
+        self, store: Store, browser: Browser
+    ) -> None:
+        class Page(Record):
+            text: Annotated[str, Headings("# *", "*", "## Result")]
+
+        store.add(Page, "pages/*.md", body="text")
+        assert browser.show("pages")["fields"][0]["start"] == "# \n\n## Result\n"
+
+
+class TestDeleting:
+    @pytest.fixture(autouse=True)
+    def tasks(self, store: Store, tmp_path: Path) -> None:
+        @store.collection("tasks.yaml")
+        class Task(Record):
+            title: Annotated[str, Key()]
+            project: Annotated[str, Ref("projects", on_delete="cascade")]
+            skill: Annotated[str | None, Ref("skills", on_delete="clear")] = None
+
+        (tmp_path / "tasks.yaml").write_text(
+            "- {title: Plan, project: tool, skill: git}\n- {title: Draw, project: site}\n"
+        )
+
+    def test_first_says_what_it_does(self, browser: Browser, tmp_path: Path) -> None:
+        status, answer = browser.delete("tool")
+        assert (status, answer["done"]) == (200, False)
+        assert answer["effects"] == {
+            "deleted": [
+                "projects tool (projects.yaml)",
+                "tasks Plan (tasks.yaml): project refers to tool",
+            ],
+            "changed": [],
+        }
+        assert (tmp_path / "projects.yaml").read_text() == PROJECTS
+
+    def test_then_does_it_if_you_agree(self, browser: Browser, tmp_path: Path) -> None:
+        effects = browser.delete("git", "skills")[1]["effects"]
+        assert effects["changed"] == ["tasks Plan (tasks.yaml): skill refers to git"]
+        status, answer = browser.delete("git", "skills", agreed=effects)
+        assert (status, answer["done"], answer["files"]) == (
+            200,
+            True,
+            ["skills.yaml", "tasks.yaml"],
+        )
+        assert (tmp_path / "skills.yaml").read_text() == "- id: python\n"
+        assert "skill" not in (tmp_path / "tasks.yaml").read_text()
+
+    def test_asks_again_if_it_would_do_something_else_by_now(
+        self, browser: Browser, tmp_path: Path
+    ) -> None:
+        effects = browser.delete("tool")[1]["effects"]
+        text = "- {title: Plan, project: tool}\n- {title: Draw, project: tool}\n"
+        (tmp_path / "tasks.yaml").write_text(text)
+        _, answer = browser.delete("tool", agreed=effects)
+        assert (answer["done"], len(answer["effects"]["deleted"])) == (False, 3)
+        assert (tmp_path / "tasks.yaml").read_text() == text
+
+    def test_names_what_nothing_uses_after_it(
+        self, store: Store, browser: Browser, tmp_path: Path
+    ) -> None:
+        @store.collection("places.yaml", must_be_referenced=True)
+        class Place(Record):
+            id: Annotated[str, Key()]
+
+        @store.collection("trips.yaml")
+        class Trip(Record):
+            id: Annotated[str, Key()]
+            place: Annotated[str, Ref(Place)]
+
+        (tmp_path / "places.yaml").write_text("- id: ghent\n- id: mol\n")
+        (tmp_path / "trips.yaml").write_text("- {id: a, place: ghent}\n- {id: b, place: mol}\n")
+        unused = browser.delete("a", "trips")[1]["unused"]
+        assert unused == ["places ghent is not used by any record"]
+
+    def test_is_refused_while_another_record_needs_it(
+        self, browser: Browser, tmp_path: Path
+    ) -> None:
+        status, answer = browser.delete("python", "skills")
+        assert status == 422
+        assert "projects site (projects.yaml): skills.0 refers to python" in answer["message"]
+        assert (tmp_path / "skills.yaml").read_text() == "- id: python\n- id: git\n"
+
+    def test_a_record_that_changed_meanwhile_stays(self, browser: Browser, tmp_path: Path) -> None:
+        effects = browser.delete("tool")[1]["effects"]
+        text = PROJECTS.replace("Tool", "Kit")
+        (tmp_path / "projects.yaml").write_text(text)
+        status, answer = browser.delete("tool", agreed=effects, before={"name": "Tool"})
+        assert (status, answer["message"]) == (
+            409,
+            "name changed in the file meanwhile. Reload the page.",
+        )
+        assert (tmp_path / "projects.yaml").read_text() == text
+
+
 class TestRefusing:
     """Any website that you visit can send requests to this computer."""
 
@@ -300,8 +496,9 @@ class TestRefusing:
             pytest.param({"Host": "example.com"}, id="a website with this computer's address"),
         ],
     )
+    @pytest.mark.parametrize("path", ["/set", "/add", "/delete"])
     def test_only_the_page_can_save(
-        self, browser: Browser, tmp_path: Path, headers: dict[str, str | None]
+        self, browser: Browser, tmp_path: Path, path: str, headers: dict[str, str | None]
     ) -> None:
         asked = {
             "collection": "projects",
@@ -309,7 +506,7 @@ class TestRefusing:
             "values": {"name": "Hacked"},
             "before": {"name": "Site"},
         }
-        assert browser.send("POST", "/set", asked, **headers)[0] == 403
+        assert browser.send("POST", path, asked, **headers)[0] == 403
         assert (tmp_path / "projects.yaml").read_text() == PROJECTS
 
     @pytest.mark.parametrize("header", ["Host", "Origin"])
@@ -324,6 +521,8 @@ class TestRefusing:
             pytest.param("/set", "{", 400, id="no JSON"),
             pytest.param("/set", {"collection": "projects"}, 400, id="a part is missing"),
             pytest.param("/set", [], 400, id="a list"),
+            pytest.param("/add", {"collection": "projects"}, 400, id="nothing to add"),
+            pytest.param("/delete", {"collection": "projects"}, 400, id="nothing to delete"),
         ],
     )
     def test_nonsense_gets_an_error(

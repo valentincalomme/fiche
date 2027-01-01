@@ -1,4 +1,5 @@
-// The address says what is open: #projects is a table, and #projects/recipe-site a form.
+// The address says what is open: #projects is a table, #projects/recipe-site a form, and
+// #projects//new an empty one.
 const main = document.querySelector("main");
 const nav = document.querySelector("nav");
 const message = document.querySelector("#message");
@@ -52,7 +53,7 @@ const show = (value) => (Array.isArray(value) ? value.join(", ") : (value ?? "")
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function open() {
-  const [name, key] = location.hash.slice(1).split("/").map(decodeURIComponent);
+  const [name, key, action] = location.hash.slice(1).split("/").map(decodeURIComponent);
   changes = () => ({});
   try {
     const collections = await ask("collections");
@@ -67,6 +68,11 @@ async function open() {
       }),
     );
     const collection = await ask(`collections/${encodeURIComponent(chosen)}`);
+    if (action === "new") {
+      document.title = `New in ${chosen} - fiche`;
+      main.replaceChildren(...form(collection, null));
+      return;
+    }
     const record = collection.records.find((r) => key !== undefined && r.key === key);
     document.title = `${record ? key : chosen} - fiche`;
     main.replaceChildren(...(record ? form(collection, record) : table(collection)));
@@ -86,10 +92,11 @@ function table(collection) {
       make(
         "p",
         { className: "quiet" },
-        "You can only look at these here. To change a record, fiche needs a Key to find it by.",
+        "You can't change these here. For that, fiche needs a Key to find a record by.",
       ),
     );
   }
+  found.push(make("p", {}, make("a", { href: link(collection.name, "", "new") }, "Add a record")));
   found.push(...collection.problems.map((text) => make("p", { className: "bad" }, text)));
   const rows = collection.records.map((record) => {
     const cells = collection.fields.map((field) => make("td", {}, show(record.values[field.name])));
@@ -114,30 +121,33 @@ function table(collection) {
   return found;
 }
 
+// Without a record, this is the form for a new one.
 function form(collection, record) {
   const inputs = collection.fields
-    .filter((f) => f.kind !== "fixed")
-    .map((field) => ({ field, ...input(field, record.values[field.name]) }));
+    .filter((field) => !(record && field.name === collection.key))
+    .map((field) => ({ field, ...input(field, record ? record.values[field.name] : field.start) }));
+  const file = record || collection.places === null ? null : place(collection);
+  const values = () => Object.fromEntries(inputs.map((i) => [i.field.name, i.read()]));
+  const where = () => file?.element.value ?? "";
   // What a field had when the form opened, as its own input gives it back
-  const first = new Map(inputs.map((i) => [i.field.name, i.read()]));
-  changes = () =>
-    Object.fromEntries(
-      inputs
-        .map((i) => [i.field.name, i.read()])
-        .filter(([name, value]) => !same(value, first.get(name))),
-    );
+  const first = values();
+  changes = () => {
+    const changed = Object.entries(values()).filter(([name, value]) => !same(value, first[name]));
+    return { ...Object.fromEntries(changed), ...(where() && { "": where() }) };
+  };
 
-  const save = make("button", { disabled: true }, "Save");
+  const save = make("button", { disabled: record !== null }, record ? "Save" : "Add");
   const errors = new Map();
   const fields = collection.fields.map((field) => {
     const shown = inputs.find((i) => i.field === field);
     const error = make("div", { className: "bad" });
     errors.set(field.name, error);
-    return around(collection, field, shown, record, error);
+    return shown ? around(field, shown, error) : fixed(field, record);
   });
   const result = make(
     "form",
     { noValidate: true },
+    ...(file ? [around({ name: "Save in" }, file, "")] : []),
     ...fields,
     make(
       "div",
@@ -147,32 +157,17 @@ function form(collection, record) {
     ),
   );
   result.addEventListener("input", () => {
-    save.disabled = same(changes(), {});
+    save.disabled = record !== null && same(changes(), {});
     warned = false;
   });
   result.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const values = changes(); // never empty, because the button is off then, and so is Enter
     save.disabled = true;
     for (const error of errors.values()) {
       error.replaceChildren();
     }
-    const before = Object.fromEntries(Object.keys(values).map((n) => [n, record.values[n]]));
     try {
-      const done = await ask("set", {
-        collection: collection.name,
-        key: record.key,
-        values,
-        before,
-      });
-      changes = () => ({});
-      await open();
-      const unused = done.unused.map((text) => `\nAfter this, ${text}.`).join("");
-      say(
-        (done.files.length > 0
-          ? `Saved in ${done.files.join(", ")}. You can now commit it.`
-          : "Nothing had to change.") + unused,
-      );
+      await (record ? change(collection, record, changes()) : add(collection, values(), where()));
     } catch (error) {
       save.disabled = false;
       say(error.message, true);
@@ -182,41 +177,129 @@ function form(collection, record) {
     }
     scrollTo(0, 0);
   });
+  if (!record) {
+    return [make("h1", {}, `New in ${collection.name}`), result];
+  }
   const problems = record.problems.map((text) => make("p", { className: "bad" }, text));
   return [
     make("h1", {}, record.key),
     make("p", { className: "quiet" }, record.file),
     ...problems,
     result,
+    removal(collection, record),
   ];
 }
 
-function around(collection, field, shown, record, error) {
+// Which file a new record goes to, if there are several or the record gets one of its own
+function place(collection) {
+  const files = make("datalist", { id: "files" });
+  files.append(...collection.places.map((name) => make("option", { value: name })));
+  const element = make("input");
+  element.setAttribute("list", files.id);
+  const hint = `Required. A file that exists or a new one, which fits ${collection.pattern}.`;
+  return { element, hint, more: files };
+}
+
+async function change(collection, record, values) {
+  const before = Object.fromEntries(Object.keys(values).map((n) => [n, record.values[n]]));
+  const done = await ask("set", { collection: collection.name, key: record.key, values, before });
+  changes = () => ({});
+  await open();
+  finish("Saved in", done);
+}
+
+async function add(collection, values, file) {
+  const done = await ask("add", { collection: collection.name, values, file });
+  await leave(collection);
+  finish("Added to", done);
+}
+
+// Shows what goes, and deletes it if you agree
+function removal(collection, record) {
+  const box = make("section");
+  const askAgain = async (agreed) => {
+    try {
+      const done = await ask("delete", {
+        collection: collection.name,
+        key: record.key,
+        before: record.values,
+        agreed,
+      });
+      if (done.done) {
+        await leave(collection);
+        finish("Deleted. Changed", done);
+        scrollTo(0, 0);
+        return;
+      }
+      const { deleted, changed } = done.effects;
+      const yes = button("Yes, delete", () => askAgain(done.effects), "danger");
+      box.replaceChildren(
+        listed("This deletes:", deleted),
+        ...(changed.length > 0 ? [listed("And it changes:", changed)] : []),
+        make("div", { className: "actions" }, yes, button("No, keep", start)),
+      );
+      yes.focus();
+    } catch (error) {
+      start();
+      say(error.message, true);
+      scrollTo(0, 0);
+    }
+  };
+  const start = () => box.replaceChildren(button("Delete", () => askAgain(null), "danger"));
+  start();
+  return box;
+}
+
+const button = (text, onclick, className = "") =>
+  make("button", { type: "button", className, onclick }, text);
+
+const listed = (title, items) =>
+  make("div", {}, title, make("ul", {}, ...items.map((item) => make("li", {}, item))));
+
+// Goes to the table, also if the form has something that is not saved
+async function leave(collection) {
+  changes = () => ({});
+  here = link(collection.name);
+  location.hash = here;
+  await open();
+}
+
+function finish(what, done) {
+  const unused = done.unused.map((text) => `\nAfter this, ${text}.`).join("");
+  say(
+    (done.files.length > 0
+      ? `${what} ${done.files.join(", ")}. You can now commit it.`
+      : "Nothing had to change.") + unused,
+  );
+}
+
+function fixed(field, record) {
+  return make(
+    "div",
+    { className: "field" },
+    make("strong", {}, field.name),
+    make(
+      "div",
+      { className: "quiet" },
+      `${field.description} Change it with fiche rename, which also changes the links to it.`.trim(),
+    ),
+    make("p", { className: "fixed" }, record.key),
+  );
+}
+
+function around(field, shown, error) {
   const about = [
     field.description,
-    shown && field.required && "Required.",
-    shown && field.default && `If empty: ${field.default}.`,
-    shown?.hint,
+    field.required && "Required.",
+    field.default && `If empty: ${field.default}.`,
+    field.generated && "If empty, fiche makes one.",
+    shown.hint,
   ];
   const notes = make("div", { className: "quiet" }, about.filter(Boolean).join(" "));
-  if (!shown) {
-    const why =
-      field.name === collection.key
-        ? "Change it with fiche rename, which also changes the links to it."
-        : "Change this text in the file.";
-    notes.append(" ", why);
-    return make(
-      "div",
-      { className: "field" },
-      make("strong", {}, field.name),
-      notes,
-      make("p", { className: "fixed" }, show(record.values[field.name])),
-    );
-  }
   if (field.kind === "choices") {
     return make("fieldset", {}, make("legend", {}, field.name), notes, shown.element, error);
   }
-  shown.element.id = `field-${field.name}`;
+  shown.element.id = `field-${field.name.replaceAll(/\s/gu, "-")}`;
   notes.id = `${shown.element.id}-notes`;
   shown.element.setAttribute("aria-describedby", notes.id);
   return make(
@@ -225,6 +308,7 @@ function around(collection, field, shown, record, error) {
     make("label", { htmlFor: shown.element.id }, field.name),
     notes,
     shown.element,
+    shown.more ?? "",
     error,
   );
 }
@@ -274,10 +358,11 @@ function input(field, value) {
     const element = make("input", { type: "date", value: value ?? "" });
     return { element, read: () => element.value || null };
   }
-  const long = field.kind === "long" || field.kind === "data";
+  const long = ["long", "data", "body"].includes(field.kind);
   const element = make(long ? "textarea" : "input", { value: show(value) });
   if (long) {
-    element.rows = Math.min(20, Math.max(3, show(value).split("\n").length + 1));
+    const [least, most] = field.kind === "body" ? [12, 30] : [3, 20];
+    element.rows = Math.min(most, Math.max(least, show(value).split("\n").length + 1));
   }
   const hint = field.kind === "data" ? "Written as YAML, such as {city: Ghent} or [a, b]." : "";
   if (hint) {

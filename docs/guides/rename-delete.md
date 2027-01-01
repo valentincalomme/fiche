@@ -29,7 +29,7 @@ index 741ec5a..421c78f 100644
 - In a collection with `sort`, the record moves to its new place.
 - If the record has a file of its own that [`new_records`](add.md#where-new-records-go) names after the field, the file is renamed too.
 - You can only change records of collections with a [`Key`](ids.md), and one record at a time.
-- In [Markdown](markdown.md) files, you can change the fields at the top, but not the text below them.
+- In [Markdown](markdown.md) files, the name of the `body` field stands for the text below the front matter. All of it is replaced, and `content=` leaves no text if that field is called `content`.
 
 ## Change an ID
 

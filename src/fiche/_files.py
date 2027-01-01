@@ -297,9 +297,14 @@ def edit(
         if len(kept) < len(records):
             result = _move_toml(result, at, kept)
     elif suffix in (".md", ".markdown"):
-        start, end, _ = _front_matter(result)
+        start, end, content = _front_matter(result)
+        below = result[end : len(result) - len(content)]  # the line that closes the fields
         fields = [{k: v for k, v in r[0].items() if k != body} for r in (old, records) if r[0]]
-        result = result[:start] + _edit_yaml(result[start:end], None, *fields) + result[end:]
+        new = None if body is None or records[0] is None else records[0][body]
+        if new not in (None, content):
+            content, below = new, _ended(below)
+        front = _edit_yaml(result[start:end], None, *fields)
+        result = result[:start] + front + below + content
     else:
         result = _edit_yaml(
             result,

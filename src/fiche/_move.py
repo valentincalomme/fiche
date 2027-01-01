@@ -203,6 +203,18 @@ def _sorted(collection: Collection[Any], path: Path, text: str) -> str:
     return rewrite(path, text, collection.at, [{} for _ in order], order)
 
 
+def open_places(collection: Collection[Any]) -> list[str] | None:
+    """The files that a new record can go to, or None if that is not open."""
+    if collection.new_records or not re.search(r"[*?\[]", collection.pattern):
+        return None
+    paths = [
+        path.relative_to(collection.root).as_posix()
+        for path in collection._paths()
+        if path.suffix.lower() not in (".md", ".markdown")
+    ]
+    return None if len(paths) == 1 else paths
+
+
 def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> Path:
     """The file that a new record goes to."""
     place = _from_root(collection, file) if file else collection.new_records
