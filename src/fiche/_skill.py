@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from fiche._files import find_format
 from fiche._paths import near
 
 if TYPE_CHECKING:
@@ -163,7 +164,7 @@ def _table(stores: Mapping[str, Store], file: Path, here: Path) -> str:
     for which, store in stores.items():
         option = [f"`--store {file.as_posix()}:{which}`"] if several else []
         rows.extend(
-            [name, *option, f"`{_pattern(c, here)}`", _model(c, here), _rules(c, here)]
+            [name, *option, f"`{_pattern(c, here)}`", _model(c, here), model_rules(c, here)]
             for name, c in store.collections.items()
         )
     return "\n".join(f"| {' | '.join(row)} |" for row in rows)
@@ -174,7 +175,7 @@ def _model(collection: Collection[Any], here: Path) -> str:
     return f"`{model.__name__}` in `{_relative(Path(inspect.getfile(model)), here)}`"
 
 
-def _rules(collection: Collection[Any], here: Path) -> str:
+def model_rules(collection: Collection[Any], here: Path) -> str:
     rules = []
     if collection.key is not None:
         generated = ", generated if left out" if collection.generate is not None else ""
@@ -190,7 +191,8 @@ def _rules(collection: Collection[Any], here: Path) -> str:
         rules.append(f"the text below the front matter is `{collection.body}`")
     if collection.new_records is not None:
         rules.append(f"new records go in `{_below(collection, collection.new_records, here)}`")
-    if collection.pattern.lower().endswith(".txt"):
+    found = find_format(Path(collection.pattern))
+    if found is not None and not found.named:
         rules.append("each line is one value, without a field name")
     if collection.must_be_referenced:
         rules.append("another record must refer to each one")

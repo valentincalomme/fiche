@@ -41,9 +41,21 @@ Each tool has its settings in `.config`, with the reasons next to them. `biome.j
 ## Write code
 
 - **When a linter complains, change the code.** If the rule is wrong about a line, name the rule in a comment above that line, with the reason in a comment above that. `just lint` refuses an exception without one.
-- **A parameter asks for no more than the function uses**: `Iterable` or `Mapping`, not `list` or `dict`. What a function returns is precise.
+- **A parameter asks for no more than the function uses**: `Iterable` or `Mapping`, not `list` or `dict`. What a function returns is precise, so avoid `Any` there.
+- **Names that another module needs have no underscore.** One underscore in the path of a module is enough, as in `fiche._formats.base`. `just lint` checks this.
+- **Put things together instead of extending classes.** An object does what the objects that it holds do. Extend a class with one job, such as `Parser`, and never two at once.
 - **The page of `fiche edit` follows the same rules.** Biome checks and formats its HTML, CSS and JavaScript, as Ruff does with Python. You work on the readable files, and only the wheel gets minified ones.
 - **Explain a line that someone could "improve" by mistake**, in a comment.
+
+## Add a file format
+
+Write a module in `src/fiche/_formats`, as in [Your own file format](../guides/custom-formats.md). fiche imports each module in that folder, and each one registers its formats, so there is no list to change. Before you start, read [which formats fit](decisions.md#only-formats-that-git-can-show-line-by-line).
+
+Formats that look alike hold the same kinds of objects. CSV and TSV have the same parser and editor, with another `TableReader` in them. JSON and JSONC only differ in how they load a file, and JSONL is made with `lines`, as plain text is.
+
+Then add the format to the table in [File formats](../reference/formats.md). `tests/test_formats.py` checks that you did, and tests the format together with the others.
+
+The rest of the code never looks at the extension of a file. If it has to know something about a format, add that to `Format`, as `typed` does.
 
 ## Write tests
 

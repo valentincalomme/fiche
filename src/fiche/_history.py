@@ -6,7 +6,6 @@ files since the last one.
 
 from __future__ import annotations
 
-import csv
 import json
 import secrets
 from dataclasses import dataclass
@@ -14,12 +13,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-import yaml
 from pydantic import ValidationError
 
-from fiche._changes import ChangesError, _field_changes, _git, _git_bytes, _renames, _show
-from fiche._collection import Collection, Source, _Entry, field_adapter, file_name
-from fiche._files import SUFFIXES, decode, matches, parse
+from fiche._changes import (
+    ChangesError,
+    field_changes,
+    find_renames,
+    run_git,
+    run_git_bytes,
+    show_value,
+)
+from fiche._collection import Collection, Entry, Source, field_adapter, file_name
+from fiche._files import decode, find_format, parse
+from fiche._paths import matches
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -97,9 +103,11 @@ def log(collection: Collection[Any], name: str, key: str) -> Log:
     for commit in reversed(history.commits):
         before, after = _entries(collection, commit.before), _entries(collection, commit.after)
         if wanted in before and wanted in after:
-            fields = _field_changes(before[wanted], after[wanted])
+            fields = field_changes(before[wanted], after[wanted])
             what = [
-                f"{f.name}: {_show(f.old)} -> {_show(f.new)}" for f in fields if f.name not in own
+                f"{f.name}: {show_value(f.old)} -> {show_value(f.new)}"
+                for f in fields
+                if f.name not in own
             ]
         elif wanted in before or wanted in after:
             renamed = _renamed(before, after, collection)
@@ -146,7 +154,7 @@ def versions(collection: Collection[Any], history: History) -> list[Version]:
     return result
 
 
-def _as_json(collection: Collection[Any], entry: _Entry[Any]) -> str:
+def _as_json(collection: Collection[Any], entry: Entry[Any]) -> str:
     """The fields that were written, with the names and values that the other tables have."""
     if entry.record is not None:
         data = entry.record.model_dump(mode="json", exclude_unset=True)
@@ -180,7 +188,7 @@ def read_history(collection: Collection[Any], name: str) -> History:
     """
     if collection.key is None:
         raise ChangesError(f"{name} has no key, so its records can't be followed")
-    if _git(collection.root, "rev-parse", "--is-shallow-repository").strip() == "true":
+    if run_git(collection.root, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise ChangesError(SHALLOW)
     found = list(_file_changes(collection.root))
     ours = [c.new for *_, changes in found for c in changes if c.new and _fits(collection, c)]
@@ -195,14 +203,14 @@ def read_history(collection: Collection[Any], name: str) -> History:
         left = []
         for change in changes:
             if not _fits(collection, change):
-                if change.new is None and change.path.lower().endswith(SUFFIXES):
+                if change.new is None and find_format(Path(change.path)):
                     left.append(change.old)
             elif change.new is None:
                 files.pop(change.path, None)
             else:
                 try:
                     files[change.path] = _records(collection, change.new, contents, key_of)
-                except (ValueError, csv.Error, yaml.YAMLError) as error:
+                except ValueError as error:
                     # Its records were not removed. So they stay as they were until a version
                     # that can be read.
                     reason = str(error).partition("\n")[0]
@@ -230,9 +238,9 @@ def read_history(collection: Collection[Any], name: str) -> History:
 
 def _file_changes(root: Path) -> Iterator[tuple[str, str, datetime, list[_FileChange]]]:
     """Each commit, the oldest first, with the files it changed in this folder."""
-    prefix = _git(root, "rev-parse", "--show-prefix").rstrip("\n")
+    prefix = run_git(root, "rev-parse", "--show-prefix").rstrip("\n")
     # Most options are there because the user's own settings could say something else
-    text = _git(
+    text = run_git(
         root,
         "log",
         "--reverse",
@@ -269,7 +277,7 @@ def _contents(root: Path, blobs: Iterable[_Blob]) -> dict[_Blob, bytes]:
     # The size that Git can print is the one before filters, so something else has to show where
     # each file starts. Filters matter for encrypted files, which are only readable after them.
     mark = secrets.token_hex(16)
-    output = _git_bytes(
+    output = run_git_bytes(
         root,
         "cat-file",
         "--filters",
@@ -319,18 +327,18 @@ def _key_reader(collection: Collection[Any]) -> Callable[[Any], str | None]:
     return read
 
 
-def _entries(collection: Collection[Any], records: Mapping[str, Any]) -> dict[str, _Entry[Any]]:
+def _entries(collection: Collection[Any], records: Mapping[str, Any]) -> dict[str, Entry[Any]]:
     nowhere = Source(Path(), "")
     return {key: collection._entry(raw, nowhere) for key, raw in records.items()}
 
 
 def _renamed(
-    before: Mapping[str, _Entry[Any]], after: Mapping[str, _Entry[Any]], collection: Collection[Any]
+    before: Mapping[str, Entry[Any]], after: Mapping[str, Entry[Any]], collection: Collection[Any]
 ) -> dict[str, str]:
     """The old and new keys of records of which only the key changed."""
     removed = {id(entry): key for key, entry in before.items() if key not in after}
     added = {id(entry): key for key, entry in after.items() if key not in before}
-    pairs = _renames(
+    pairs = find_renames(
         [before[key] for key in removed.values()],
         [after[key] for key in added.values()],
         collection,
@@ -346,7 +354,7 @@ def _earlier_files(collection: Collection[Any], commit: Commit, key: str) -> lis
     for blob in commit.left:
         try:
             found = key in _records(collection, blob, contents, key_of)
-        except (ValueError, csv.Error, yaml.YAMLError):
+        except ValueError:
             continue  # it never held these records
         if found:
             where = f"`git log -- {blob.path}`"

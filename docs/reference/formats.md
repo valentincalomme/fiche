@@ -51,7 +51,7 @@ Commands can read these files. They can only change them if there are no comment
 
 ### What isn't supported
 
-Excel files and databases, because Git can't show what changed in them. Save a sheet as CSV and [import](../guides/add.md#many-records-from-another-file) it.
+For another text format, [write a class](../guides/custom-formats.md). Excel files and databases, because Git can't show what changed in them. Save a sheet as CSV and [import](../guides/add.md#many-records-from-another-file) it.
 
 ## What commands leave as it was
 

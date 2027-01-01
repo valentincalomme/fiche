@@ -8,7 +8,7 @@ note: |
   Ask for no more than the function uses: Iterable to loop over it once, Container for `in`,
   Sized for len(), Collection for several of these or to loop twice, Sequence for an index,
   Mapping for keys, or MutableSequence to change it. All are in collections.abc.
-  docs/contributing/setup.md explains why.
+  docs/contributing/index.md has this rule too.
 rule:
   any:
     # list and list[str], but not list(...) in a default
@@ -24,6 +24,29 @@ rule:
       any:
         - kind: typed_parameter
         - kind: typed_default_parameter
+---
+id: private-import
+language: python
+files: ["src/**"]
+severity: error
+message: An import of something private
+note: |
+  Give a name that another module needs no underscore. One underscore in the path of a module is
+  enough, as in fiche._formats.base.
+rule:
+  kind: import_from_statement
+  any:
+    # Not `from fiche import _formats`, because a module has to be private somewhere
+    - has:
+        field: module_name
+        regex: ^fiche\.
+      all:
+        - has:
+            field: name
+            regex: ^_[A-Za-z]
+    - has:
+        field: module_name
+        regex: \._.*\._
 ---
 id: unexplained-exception
 language: python

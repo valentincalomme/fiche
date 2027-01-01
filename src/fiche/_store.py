@@ -28,10 +28,10 @@ from fiche._collection import (
     NOTHING,
     Collection,
     CollectionError,
+    Entry,
     Planned,
     Problem,
     Records,
-    _Entry,
     file_name,
     freeze,
     problem_at,
@@ -301,8 +301,8 @@ class Store:
 
     def _read(
         self, planned: Planned = NOTHING, *, unused: bool = True
-    ) -> tuple[dict[str, list[_Entry[Any]]], list[Problem]]:
-        entries: dict[str, list[_Entry[Any]]] = {}
+    ) -> tuple[dict[str, list[Entry[Any]]], list[Problem]]:
+        entries: dict[str, list[Entry[Any]]] = {}
         problems: list[Problem] = []
         unread: set[str] = set()  # has files whose records are unknown
         for name, collection in self.collections.items():

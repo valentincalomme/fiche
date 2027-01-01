@@ -390,6 +390,7 @@ class TestANewRecord:
     def test_can_go_to_one_of_several_files(self, page: Page, folder: Path) -> None:
         page.goto("/#trips//new")
         names = page.locator("datalist option")
+        expect(names).to_have_count(2)  # waits for the page, which evaluate_all does not
         assert names.evaluate_all("all => all.map((one) => one.value)") == [
             "trips-a.yaml",
             "trips-b.yaml",
