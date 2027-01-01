@@ -27,7 +27,7 @@ A project that doesn't install `fiche` can use the hooks from its repository. Th
 ``` yaml
 repos:
   - repo: https://github.com/valentincalomme/fiche
-    rev: v0.2.0
+    rev: v0.3.0
     hooks:
       - id: fiche-check  # or fiche-fix
         additional_dependencies: [email-validator]
@@ -47,7 +47,7 @@ Without `fiche` in your project, use the action:
 
 ``` yaml
 - uses: actions/checkout@v7
-- uses: valentincalomme/fiche@v0.2.0
+- uses: valentincalomme/fiche@v0.3.0
 ```
 
 | Input | Default | Meaning |
