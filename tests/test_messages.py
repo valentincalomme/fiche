@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).parent.parent
 SOURCE = ROOT / "src/fiche"
 # Calls that hold a message, next to everything that is raised
-CALLS = {"Problem", "_refuse", "error", "problem_at"}
+CALLS = {"Problem", "refuse", "error", "problem_at"}
 # Variables that hold one before it's raised or reported
 NAMES = {"SHALLOW", "message"}
 # Those of Pydantic, and those that the code puts together from single words

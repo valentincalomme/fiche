@@ -12,9 +12,9 @@ from typing import TYPE_CHECKING, Any
 
 from fiche._collection import (
     Collection,
+    Entry,
     Problem,
     Source,
-    _Entry,
     by_file,
     file_name,
     freeze,
@@ -121,10 +121,10 @@ def plan_add(
     typed: False if every value is still text, as in a CSV file.
     """
     collection = store.collections[name]
-    existing: list[_Entry[Any]] = []
+    existing: list[Entry[Any]] = []
     if collection._paths():
         existing, problems = collection._read()
-        _refuse(problems, f"fix {name} first")
+        refuse(problems, f"fix {name} first")
 
     entries = list(starmap(collection._entry, raws))
     if collection.generate is not None and collection.key is not None:
@@ -153,11 +153,11 @@ def plan_add(
         else:
             message = f"{first[0]} is already used in {seen[first]}"
             problems.append(problem_at(entry.source, message))
-    _refuse(problems, "nothing was added")
+    refuse(problems, "nothing was added")
 
     added = []
     for entry in wanted:
-        path = _home(collection, entry, file)
+        path = file_for(collection, entry, file)
         added.append((path, _values(collection, entry, path, typed)))
     planned = _with_added(collection, added, one_each="{" in (file or collection.new_records or ""))
     changes = [Change(p, read_text(p) if p.exists() else None, text) for p, text in planned.items()]
@@ -165,8 +165,8 @@ def plan_add(
     # Unused records are fine here, or two records that need each other could never be added.
     before = {(p.path, p.message) for p in store._read(unused=False)[1]}
     after, problems = store._read(planned, unused=False)
-    _refuse([p for p in problems if (p.path, p.message) not in before], "nothing was added")
-    _compare([*existing, *wanted], after[name])
+    refuse([p for p in problems if (p.path, p.message) not in before], "nothing was added")
+    compare([*existing, *wanted], after[name])
     return Addition(changes, added, skipped)
 
 
@@ -190,13 +190,13 @@ def _with_added(
                 text = append(path, read_text(path), collection.at, records)
             else:
                 text = dump(path, records, collection.at, body, many=True)
-            planned[path] = _sorted(collection, path, text)
+            planned[path] = sort_file(collection, path, text)
         except ValueError as error:
             raise MoveError(f"{path.as_posix()}: {error}") from error
     return planned
 
 
-def _sorted(collection: Collection[Any], path: Path, text: str) -> str:
+def sort_file(collection: Collection[Any], path: Path, text: str) -> str:
     """A file's text with its records in the order that the collection asks for, if any."""
     raws = [found.raw for found in parse(path, text, collection.at, collection._text_field(path))]
     models = [collection._entry(raw, Source(path, "")).record for raw in raws]
@@ -218,7 +218,7 @@ def open_places(collection: Collection[Any]) -> list[str] | None:
     return None if len(paths) == 1 else paths
 
 
-def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> Path:
+def file_for(collection: Collection[Any], entry: Entry[Any], file: str | None) -> Path:
     """The file that a new record goes to."""
     place = _from_root(collection, file) if file else collection.new_records
     if place is None and not re.search(r"[*?\[]", collection.pattern):
@@ -233,7 +233,7 @@ def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> 
     values = entry.record.model_dump(mode="json") if entry.record is not None else {}
 
     def fill(match: re.Match[str]) -> str:
-        return _as_file_name(match.group(1), values.get(match.group(1)))
+        return as_file_name(match.group(1), values.get(match.group(1)))
 
     place = re.sub(r"\{(.*?)\}", fill, place)
     if not matches(collection.pattern, place):
@@ -246,7 +246,7 @@ def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> 
     return path
 
 
-def _as_file_name(field: str, value: Any) -> str:
+def as_file_name(field: str, value: Any) -> str:
     text = "" if value is None else str(value)
     if not text or text.startswith(".") or re.search(r'[/\\:*?"<>|\n]', text):
         raise MoveError(f"{field}: {text!r} can't be used in a file name")
@@ -262,20 +262,20 @@ def _from_root(collection: Collection[Any], place: str) -> str:
 
 
 def _values(
-    collection: Collection[Any], entry: _Entry[Any], path: Path, typed: bool
+    collection: Collection[Any], entry: Entry[Any], path: Path, typed: bool
 ) -> dict[str, Any]:
     """The fields to write for a record: what was given, and what has to be filled in."""
     result: dict[str, Any] = {}
     if entry.generated is not None and collection.key is not None:
         result[file_name(collection.model, collection.key)] = entry.generated
-    for name, value in _portable(collection, entry, typed).items():
+    for name, value in portable(collection, entry, typed).items():
         result.setdefault(name, value)
     at_home = replace(entry, source=Source(path, ""))
     everything = collection.populate_defaults
     return result | collection._missing_defaults(at_home, everything=everything)
 
 
-def _portable(collection: Collection[Any], entry: _Entry[Any], typed: bool) -> dict[str, Any]:
+def portable(collection: Collection[Any], entry: Entry[Any], typed: bool) -> dict[str, Any]:
     """A record's written values, for any format. Values are not normalised, only typed."""
     result = dict(entry.raw)
     assert entry.record is not None
@@ -306,11 +306,11 @@ def plan_convert(
     """
     collection = store.collections[name]
     entries, problems = collection._read()
-    _refuse(problems, f"fix {name} first")
+    refuse(problems, f"fix {name} first")
     groups = by_file(entries)
     old = {path: read_text(path) for path in collection._paths()}
 
-    targets: dict[Path, list[_Entry[Any]]] = {}
+    targets: dict[Path, list[Entry[Any]]] = {}
     many: dict[Path, bool] = {}
     if to is not None:
         suffix = "." + to.lower().removeprefix(".")
@@ -329,9 +329,9 @@ def plan_convert(
         assert into is not None
         into = _from_root(collection, into)
         pattern = re.sub(r"\{.*?\}", "*", into)
-        placed = _with_pattern(collection, pattern)
+        placed = with_pattern(collection, pattern)
         for entry in entries:
-            target = _home(placed, entry, into)
+            target = file_for(placed, entry, into)
             targets.setdefault(target, []).append(entry)
             many[target] = "{" not in into
             if not many[target] and len(targets[target]) > 1:
@@ -359,7 +359,7 @@ def plan_convert(
     for path, group in targets.items():
         if path.exists() and path not in moved:
             raise MoveError(f"{path.as_posix()} already exists")
-        records = [_portable(collection, e, format_of(e.source.path).typed) for e in group]
+        records = [portable(collection, e, format_of(e.source.path).typed) for e in group]
         try:
             body = collection._text_field(path)
             planned[path] = dump(path, records, collection.at, body, many[path])
@@ -369,14 +369,14 @@ def plan_convert(
     fits = all(
         matches(collection.pattern, p.relative_to(collection.root).as_posix()) for p in targets
     )
-    result, problems = (collection if fits else _with_pattern(collection, pattern))._read(planned)
-    _refuse(problems, "nothing was converted")
-    _compare(entries, result)
+    result, problems = (collection if fits else with_pattern(collection, pattern))._read(planned)
+    refuse(problems, "nothing was converted")
+    compare(entries, result)
     changes = [Change(p, old.get(p), text) for p, text in planned.items()]
     return Conversion(changes, len(entries), None if fits else pattern)
 
 
-def _with_pattern(collection: Collection[Any], pattern: str) -> Collection[Any]:
+def with_pattern(collection: Collection[Any], pattern: str) -> Collection[Any]:
     other = collection._with_root(collection.root)
     other.pattern = pattern
     return other
@@ -386,12 +386,12 @@ def _with_suffix(pattern: str, suffix: str) -> str:
     return str(PurePosixPath(pattern).with_suffix(suffix)) if "." in pattern else pattern
 
 
-def _refuse(problems: Sequence[Problem], reason: str) -> None:
+def refuse(problems: Sequence[Problem], reason: str) -> None:
     if problems:
         raise MoveError(f"{reason}:\n" + "\n".join(f"  {p}" for p in problems))
 
 
-def _compare(expected: Sequence[_Entry[Any]], result: Sequence[_Entry[Any]]) -> None:
+def compare(expected: Sequence[Entry[Any]], result: Sequence[Entry[Any]]) -> None:
     """Make sure that no record is lost or changed."""
     # An invalid record has nothing but its raw data
     before, after = (

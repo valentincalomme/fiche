@@ -8,18 +8,18 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from fiche._changes import _label
-from fiche._collection import Collection, Problem, _Entry, by_file, file_name, freeze
+from fiche._changes import entry_label
+from fiche._collection import Collection, Entry, Problem, by_file, file_name, freeze
 from fiche._files import edit, holds_list, is_single, other_entries, read_text, rewrite
 from fiche._fix import Change
 from fiche._move import (
     MoveError,
-    _as_file_name,
-    _compare,
-    _home,
-    _portable,
-    _refuse,
-    _sorted,
+    as_file_name,
+    compare,
+    file_for,
+    portable,
+    refuse,
+    sort_file,
 )
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
     from fiche._store import Loc, Store
 
-Entries = dict[str, list[_Entry[Any]]]
+Entries = dict[str, list[Entry[Any]]]
 Place = tuple[str, int]  # a collection, and the position of a record in it
 GONE = object()
 
@@ -143,7 +143,7 @@ def plan_set(
     changed = collection._entry({**raw, **values}, entry.source)
     if changed.record is None:
         raise MoveError("nothing was changed:\n" + "\n".join(f"  {e}" for e in changed.errors))
-    typed = _portable(collection, changed, typed=False)
+    typed = portable(collection, changed, typed=False)
     for written in values:
         new, old = (getattr(e.record, fields[written], None) for e in (changed, entry))
         if entry.record is None or written not in raw or new != old:
@@ -164,8 +164,8 @@ def plan_set(
         planned = {path: None, target: planned[path]}
 
     after, problems = store._read(planned, unused=False)
-    _refuse(_new_ones(problems, before), "nothing was changed")
-    _compare([changed if e is entry else e for e in entries[name]], after[name])
+    refuse(_new_ones(problems, before), "nothing was changed")
+    compare([changed if e is entry else e for e in entries[name]], after[name])
     unused = [p.message for p in _new_ones(store._read(planned)[1], before)]
     return Setting(_changes(planned), unused)
 
@@ -183,7 +183,7 @@ def _new_ones(problems: Iterable[Problem], before: Iterable[Problem]) -> list[Pr
 
 
 def _with_fields(
-    collection: Collection[Any], entries: Sequence[_Entry[Any]], entry: _Entry[Any], raw: Any
+    collection: Collection[Any], entries: Sequence[Entry[Any]], entry: Entry[Any], raw: Any
 ) -> str:
     """The text of a record's file after its fields became those of `raw`."""
     path = entry.source.path
@@ -203,7 +203,7 @@ def _with_fields(
         added: list[dict[str, Any]] = [{} for _ in group]
         added[number] = {n: v for n, v in raw.items() if n not in entry.raw}
         text = rewrite(path, text, collection.at, added, range(len(group)))
-        return _sorted(collection, path, text)
+        return sort_file(collection, path, text)
     except ValueError as error:
         raise MoveError(f"{path.as_posix()}: can't be changed automatically: {error}") from error
 
@@ -330,7 +330,7 @@ def _read_valid(store: Store, *, need_files: bool = False) -> Entries:
         for entry in group:
             if entry.record is None or entry.generated is not None:
                 unknown += [p for p in problems if (p.path, p.where) == entry.source.place]
-    _refuse(list(dict.fromkeys(unknown)), "fix these first")
+    refuse(list(dict.fromkeys(unknown)), "fix these first")
     return entries
 
 
@@ -361,7 +361,7 @@ def _key(store: Store, entries: Entries, place: Place) -> Hashable:
 
 def _effect(store: Store, entries: Entries, place: Place, reason: str = "") -> Effect:
     entry = _at(entries, place)
-    label = _label(entry, store.collections[place[0]])
+    label = entry_label(entry, store.collections[place[0]])
     return Effect(place[0], label, entry.source.path, reason)
 
 
@@ -398,17 +398,17 @@ def _replace(raw: Any, loc: Loc, old: Any, new: Any) -> None:
 
 
 def _renamed_file(
-    collection: Collection[Any], entry: _Entry[Any], renamed: _Entry[Any], old: Any, new: Any
+    collection: Collection[Any], entry: Entry[Any], renamed: Entry[Any], old: Any, new: Any
 ) -> Path | None:
     """Where the record's file should go, if it is named after the record."""
     path = entry.source.path
     if holds_list(path, read_text(path), collection.at):
         return None
-    if "{" in (collection.new_records or "") and _home(collection, entry, None) == path:
-        target = _home(collection, renamed, None)
+    if "{" in (collection.new_records or "") and file_for(collection, entry, None) == path:
+        target = file_for(collection, renamed, None)
         return target if target != path else None
     if path.stem == _text(old):
-        return path.with_name(_as_file_name(str(collection.key), _text(new)) + path.suffix)
+        return path.with_name(as_file_name(str(collection.key), _text(new)) + path.suffix)
     return None
 
 
@@ -430,7 +430,7 @@ def _planned(store: Store, entries: Entries, raws: Mapping[Place, Any]) -> dict[
                     planned[path] = None
                     continue
                 text = edit(path, text, collection.at, collection._text_field(path), records)
-                planned[path] = _sorted(collection, path, text)
+                planned[path] = sort_file(collection, path, text)
             except ValueError as error:
                 raise MoveError(
                     f"{path.as_posix()}: can't be changed automatically: {error}"
@@ -444,7 +444,7 @@ def _check(
     """Make sure that only the intended records change, and that no problem is added."""
     before = {(p.path, p.message) for p in store._read(unused=False)[1]}
     after, problems = store._read(planned, unused=False)
-    _refuse([p for p in problems if (p.path, p.message) not in before], "nothing was changed")
+    refuse([p for p in problems if (p.path, p.message) not in before], "nothing was changed")
     for name, collection in store.collections.items():
         expected = []
         for number, entry in enumerate(entries[name]):
@@ -453,7 +453,7 @@ def _check(
                 expected.append(entry)
             elif raw is not None:
                 expected.append(collection._entry(raw, entry.source))
-        _compare(expected, after[name])
+        compare(expected, after[name])
 
 
 def _changes(planned: Mapping[Path, str | None]) -> list[Change]:

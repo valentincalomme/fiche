@@ -43,7 +43,7 @@ from fiche._questions import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Sequence
 
-    from fiche._collection import Collection, Problem, _Entry
+    from fiche._collection import Collection, Entry, Problem
     from fiche._links import Effect
     from fiche._store import Store
 
@@ -352,7 +352,7 @@ def _questions(store: Store, collection: Collection[Any]) -> list[Question]:
     return [question(store, collection, field) for field in collection.model.model_fields]
 
 
-def _key(collection: Collection[Any], entry: _Entry[Any]) -> str | None:
+def _key(collection: Collection[Any], entry: Entry[Any]) -> str | None:
     """The key as it is in the file. A record without one can't be found again to change it."""
     if collection.key is None or entry.generated is not None:
         return None
@@ -364,7 +364,7 @@ def _words(problem: Problem) -> str:
     return from_here(f"{problem.message}{f', {problem.hint}' if problem.hint else ''}")
 
 
-def _kind(collection: Collection[Any], asked: Question, entries: Sequence[_Entry[Any]]) -> str:
+def _kind(collection: Collection[Any], asked: Question, entries: Sequence[Entry[Any]]) -> str:
     """How the page asks for a field."""
     if asked.field == collection.body:
         return "body"
@@ -399,7 +399,7 @@ def _default(collection: Collection[Any], asked: Question) -> str:
     return _text(asked, to_jsonable_python(info.default, fallback=str))
 
 
-def _shown(asked: Question, entry: _Entry[Any]) -> str | list[str] | None:
+def _shown(asked: Question, entry: Entry[Any]) -> str | list[str] | None:
     """A field of a record as the page shows it, or None if it isn't in the file."""
     value = entry.raw.get(asked.name) if isinstance(entry.raw, dict) else None
     if value is None:

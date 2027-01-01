@@ -164,7 +164,7 @@ def _table(stores: Mapping[str, Store], file: Path, here: Path) -> str:
     for which, store in stores.items():
         option = [f"`--store {file.as_posix()}:{which}`"] if several else []
         rows.extend(
-            [name, *option, f"`{_pattern(c, here)}`", _model(c, here), _rules(c, here)]
+            [name, *option, f"`{_pattern(c, here)}`", _model(c, here), model_rules(c, here)]
             for name, c in store.collections.items()
         )
     return "\n".join(f"| {' | '.join(row)} |" for row in rows)
@@ -175,7 +175,7 @@ def _model(collection: Collection[Any], here: Path) -> str:
     return f"`{model.__name__}` in `{_relative(Path(inspect.getfile(model)), here)}`"
 
 
-def _rules(collection: Collection[Any], here: Path) -> str:
+def model_rules(collection: Collection[Any], here: Path) -> str:
     rules = []
     if collection.key is not None:
         generated = ", generated if left out" if collection.generate is not None else ""

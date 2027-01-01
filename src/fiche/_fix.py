@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fiche._collection import Collection, _Entry, by_file, file_name
+from fiche._collection import Collection, Entry, by_file, file_name
 from fiche._files import parse, read_text, rewrite
 from fiche._formats._base import First
 
@@ -100,7 +100,7 @@ def write(changes: Sequence[Change]) -> None:
         Path(file.name).replace(path)
 
 
-def _additions(collection: Collection[Any], entry: _Entry[Any], what: Container[str]) -> First:
+def _additions(collection: Collection[Any], entry: Entry[Any], what: Container[str]) -> First:
     additions = First()
     if entry.generated is not None and collection.key is not None:
         if "keys" not in what:
@@ -114,7 +114,7 @@ def _additions(collection: Collection[Any], entry: _Entry[Any], what: Container[
 
 
 def _verify(
-    collection: Collection[Any], path: Path, expected: Sequence[_Entry[Any]], result: Sequence[Any]
+    collection: Collection[Any], path: Path, expected: Sequence[Entry[Any]], result: Sequence[Any]
 ) -> None:
     """Make sure that the new text holds exactly the records it should."""
     same = len(expected) == len(result)

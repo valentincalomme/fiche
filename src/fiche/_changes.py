@@ -11,9 +11,9 @@ from glob import escape
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fiche._collection import Collection, _Entry, freeze
+from fiche._collection import Collection, Entry, freeze
 from fiche._files import find_format, is_single
-from fiche._move import _with_pattern
+from fiche._move import with_pattern
 
 if TYPE_CHECKING:
     from collections.abc import Collection as AbstractCollection
@@ -72,7 +72,7 @@ def find_changes(store: Store, since: str = "HEAD") -> list[Changes]:
     result = []
     with tempfile.TemporaryDirectory() as temporary:
         for number, (name, new) in enumerate(store.collections.items()):
-            top = Path(_git(new.root, "rev-parse", "--show-toplevel").strip())
+            top = Path(run_git(new.root, "rev-parse", "--show-toplevel").strip())
             old_top = Path(temporary) / str(number)
             old_top.mkdir()
             _extract(top, since, old_top)
@@ -90,7 +90,7 @@ def commit(store: Store, note: str | None = None) -> str:
     if not files:
         raise ChangesError("no data files changed")
     roots = {c.root for c in store.collections.values()}
-    tops = {_git(root, "rev-parse", "--show-toplevel").strip() for root in roots}
+    tops = {run_git(root, "rev-parse", "--show-toplevel").strip() for root in roots}
     if len(tops) > 1:
         raise ChangesError("the collections are in different Git repositories")
     top = Path(tops.pop())
@@ -98,8 +98,8 @@ def commit(store: Store, note: str | None = None) -> str:
     # Paths are literal: a file called "*.yaml" must not match its neighbours.
     present = [f for f in files if (top / f).exists()]
     if present:
-        _git(top, "--literal-pathspecs", "add", "--", *present)
-    _git(top, "--literal-pathspecs", "commit", "--quiet", "-m", message, "--only", "--", *files)
+        run_git(top, "--literal-pathspecs", "add", "--", *present)
+    run_git(top, "--literal-pathspecs", "commit", "--quiet", "-m", message, "--only", "--", *files)
     return message
 
 
@@ -116,7 +116,7 @@ def describe(changes: Sequence[Changes], note: str | None = None) -> str:
         lines += [f"- {label}" for label in c.removed]
         for label, fields in c.changed.items():
             lines.append(f"~ {label}")
-            lines += [f"    {f.name}: {_show(f.old)} -> {_show(f.new)}" for f in fields]
+            lines += [f"    {f.name}: {show_value(f.old)} -> {show_value(f.new)}" for f in fields]
         if any(c.encrypted.values()):
             lines.append(f"{_counts(c.encrypted)} in encrypted files")
         parts.append("\n".join(lines))
@@ -149,7 +149,7 @@ def _counts(counts: Mapping[str, int]) -> str:
 def _compare(
     name: str, old: Collection[Any], new: Collection[Any], old_top: Path, top: Path
 ) -> Changes:
-    old_entries: list[_Entry[Any]] = []
+    old_entries: list[Entry[Any]] = []
     old_paths = old._paths()
     if old_paths:
         old_entries, problems = old._read()
@@ -167,21 +167,21 @@ def _compare(
     new_by_id = _by_identity(new_entries, new)
 
     both = [(old_by_id[i], e) for i, e in new_by_id.items() if i in old_by_id]
-    changed = [pair for pair in both if _field_changes(*pair)]
+    changed = [pair for pair in both if field_changes(*pair)]
     added = [e for i, e in new_by_id.items() if i not in old_by_id]
     removed = [e for i, e in old_by_id.items() if i not in new_by_id]
     for before_entry, entry in _same_page(removed, added, old, new):
         changed.append((before_entry, entry))
         removed.remove(before_entry)
         added.remove(entry)
-    renamed = _renames(removed, added, new)
+    renamed = find_renames(removed, added, new)
     moved = {id(e) for pair in renamed for e in pair}
 
     # If a file is encrypted in only one of the two versions, both count as private
     private = _encrypted(top, old_top, before.keys()) | _encrypted(top, top, after.keys())
     secret = {id(e) for e in old_entries if e.source.path.relative_to(old_top) in private}
     secret |= {id(e) for e in new_entries if e.source.path.resolve().relative_to(top) in private}
-    everything: dict[str, list[tuple[_Entry[Any], ...]]] = {
+    everything: dict[str, list[tuple[Entry[Any], ...]]] = {
         "renamed": [*renamed],
         "added": [(e,) for e in added if id(e) not in moved],
         "removed": [(e,) for e in removed if id(e) not in moved],
@@ -193,10 +193,10 @@ def _compare(
     }
     return Changes(
         name=name,
-        added=[_label(e, new) for (e,) in shown["added"]],
-        removed=[_label(e, new) for (e,) in shown["removed"]],
-        changed={_label(b, new): _field_changes(a, b) for a, b in shown["changed"]},
-        renamed=[(_label(a, new), _label(b, new)) for a, b in shown["renamed"]],
+        added=[entry_label(e, new) for (e,) in shown["added"]],
+        removed=[entry_label(e, new) for (e,) in shown["removed"]],
+        changed={entry_label(b, new): field_changes(a, b) for a, b in shown["changed"]},
+        renamed=[(entry_label(a, new), entry_label(b, new)) for a, b in shown["renamed"]],
         files=files,
         encrypted={verb: len(everything[verb]) - len(shown[verb]) for verb in everything},
     )
@@ -212,18 +212,18 @@ def _encrypted(top: Path, folder: Path, files: AbstractCollection[Path]) -> set[
         return set()
     names = "".join(f"{f.as_posix()}\0" for f in files)
     command = ("check-attr", "-z", "--stdin", "filter")
-    found = _git(folder, *_work_tree(top, folder), *command, text=names).split("\0")
+    found = run_git(folder, *_work_tree(top, folder), *command, text=names).split("\0")
     # Three items for each file: its name, "filter" and the filter
     pairs = zip(found[::3], found[2::3], strict=False)
     return {Path(name) for name, value in pairs if value not in ("unspecified", "unset", "lfs")}
 
 
 def _same_page(
-    removed: Sequence[_Entry[Any]],
-    added: Sequence[_Entry[Any]],
+    removed: Sequence[Entry[Any]],
+    added: Sequence[Entry[Any]],
     old: Collection[Any],
     new: Collection[Any],
-) -> list[tuple[_Entry[Any], _Entry[Any]]]:
+) -> list[tuple[Entry[Any], Entry[Any]]]:
     """Pairs of records without a key that come from the same file, if it holds only one."""
     if new.key is not None or new.unique:
         return []
@@ -232,13 +232,13 @@ def _same_page(
     return [(before, after) for before, after in found if before is not None]
 
 
-def _renames(
-    removed: Sequence[_Entry[Any]], added: Sequence[_Entry[Any]], collection: Collection[Any]
-) -> list[tuple[_Entry[Any], _Entry[Any]]]:
+def find_renames(
+    removed: Sequence[Entry[Any]], added: Sequence[Entry[Any]], collection: Collection[Any]
+) -> list[tuple[Entry[Any], Entry[Any]]]:
     """Pairs of records that are equal apart from their key, if there is no doubt."""
 
-    def content(entries: Sequence[_Entry[Any]]) -> dict[Hashable, list[_Entry[Any]]]:
-        result: dict[Hashable, list[_Entry[Any]]] = {}
+    def content(entries: Sequence[Entry[Any]]) -> dict[Hashable, list[Entry[Any]]]:
+        result: dict[Hashable, list[Entry[Any]]] = {}
         for entry in entries:
             if entry.record is not None:
                 fields = entry.record.model_dump(exclude={str(collection.key)})
@@ -255,17 +255,17 @@ def _renames(
 
 def _before_conversion(
     old: Collection[Any], old_top: Path, top: Path
-) -> tuple[list[Path], list[_Entry[Any]]]:
+) -> tuple[list[Path], list[Entry[Any]]]:
     """The files of a collection that had another pattern, as after `fiche convert`.
 
     Those are the files that are gone now and that hold only valid records.
     """
     paths: list[Path] = []
-    entries: list[_Entry[Any]] = []
+    entries: list[Entry[Any]] = []
     for path in sorted(p for p in old.root.rglob("*") if find_format(p)):
         if not path.is_file() or (top / path.relative_to(old_top)).exists():
             continue
-        found, _ = _with_pattern(old, escape(path.relative_to(old.root).as_posix()))._read()
+        found, _ = with_pattern(old, escape(path.relative_to(old.root).as_posix()))._read()
         if found and all(e.record is not None for e in found):
             paths.append(path)
             entries += found
@@ -273,10 +273,10 @@ def _before_conversion(
 
 
 def _by_identity(
-    entries: Sequence[_Entry[Any]], collection: Collection[Any]
-) -> dict[Hashable, _Entry[Any]]:
+    entries: Sequence[Entry[Any]], collection: Collection[Any]
+) -> dict[Hashable, Entry[Any]]:
     """Index entries by key, else by unique fields, else by their whole content."""
-    result: dict[Hashable, _Entry[Any]] = {}
+    result: dict[Hashable, Entry[Any]] = {}
     for entry in entries:
         values = _identifiers(entry, collection)
         identity: Hashable = freeze(values)
@@ -290,7 +290,7 @@ def _by_identity(
     return result
 
 
-def _identifiers(entry: _Entry[Any], collection: Collection[Any]) -> list[Any]:
+def _identifiers(entry: Entry[Any], collection: Collection[Any]) -> list[Any]:
     """The values that identify a record, or an empty list if only its content does."""
     if collection.key is not None:
         fields: tuple[str, ...] = (collection.key,)
@@ -299,7 +299,7 @@ def _identifiers(entry: _Entry[Any], collection: Collection[Any]) -> list[Any]:
     return [entry.value(collection.model, f) for f in fields]
 
 
-def _field_changes(old: _Entry[Any], new: _Entry[Any]) -> list[FieldChange]:
+def field_changes(old: Entry[Any], new: Entry[Any]) -> list[FieldChange]:
     if old.record is not None and new.record is not None:
         # Compare Python values, so that 5 and "5", or two orders of a set, are equal.
         names = [
@@ -314,21 +314,23 @@ def _field_changes(old: _Entry[Any], new: _Entry[Any]) -> list[FieldChange]:
     return [FieldChange(n, before.get(n), after.get(n)) for n in names]
 
 
-def _label(entry: _Entry[Any], collection: Collection[Any]) -> str:
+def entry_label(entry: Entry[Any], collection: Collection[Any]) -> str:
     values = _identifiers(entry, collection)
     if values and None not in values:
-        return ", ".join(_show(v if isinstance(v, (str, int, float)) else str(v)) for v in values)
+        return ", ".join(
+            show_value(v if isinstance(v, (str, int, float)) else str(v)) for v in values
+        )
     content = _json(entry)
     first = next(iter(content.values()), None) if isinstance(content, dict) else content
-    return _show(first)
+    return show_value(first)
 
 
-def _json(entry: _Entry[Any]) -> Any:
+def _json(entry: Entry[Any]) -> Any:
     record: BaseModel | None = entry.record
     return entry.raw if record is None else record.model_dump(mode="json")
 
 
-def _show(value: Any) -> str:
+def show_value(value: Any) -> str:
     if value is None:
         return "(none)"
     text = json.dumps(value, ensure_ascii=False, default=str)
@@ -340,26 +342,26 @@ def _show(value: Any) -> str:
 def _extract(top: Path, revision: str, target: Path) -> None:
     """Write a revision's files into `target` without touching the real index."""
     index = {"GIT_INDEX_FILE": str(target.parent / f"{target.name}.index")}
-    _git(top, "read-tree", revision, env=index)
+    run_git(top, "read-tree", revision, env=index)
     # In a working tree of its own, so that Git decrypts with the .gitattributes of that revision
-    _git(target, *_work_tree(top, target), "checkout-index", "--all", env=index)
+    run_git(target, *_work_tree(top, target), "checkout-index", "--all", env=index)
 
 
 def _work_tree(top: Path, folder: Path) -> tuple[str, str]:
     """Options for Git to use this folder as the files of the repository."""
-    git_dir = _git(top, "rev-parse", "--absolute-git-dir").strip()
+    git_dir = run_git(top, "rev-parse", "--absolute-git-dir").strip()
     return f"--git-dir={git_dir}", f"--work-tree={folder}"
 
 
-def _git(
+def run_git(
     cwd: Path, *args: str, env: Mapping[str, str] | None = None, text: str | None = None
 ) -> str:
     # Git writes paths in UTF-8, also on Windows
     stdin = None if text is None else text.encode()
-    return _git_bytes(cwd, *args, env=env, stdin=stdin).decode("utf-8", errors="replace")
+    return run_git_bytes(cwd, *args, env=env, stdin=stdin).decode("utf-8", errors="replace")
 
 
-def _git_bytes(
+def run_git_bytes(
     cwd: Path, *args: str, env: Mapping[str, str] | None = None, stdin: bytes | None = None
 ) -> bytes:
     done = subprocess.run(

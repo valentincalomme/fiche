@@ -12,7 +12,7 @@ from fiche._fix import plan, write
 from fiche._formats._base import RewriteError
 from fiche._links import plan_delete, plan_rename
 from fiche._move import MoveError, plan_convert, plan_import
-from fiche._skill import _rules
+from fiche._skill import model_rules
 
 
 class Link(BaseModel):
@@ -118,4 +118,4 @@ class TestMoving:
 
 
 def test_the_skill_tells_agents_to_leave_out_the_field_name(tmp_path: Path) -> None:
-    assert "each line is one value, without a field name" in _rules(tags(tmp_path), tmp_path)
+    assert "each line is one value, without a field name" in model_rules(tags(tmp_path), tmp_path)
