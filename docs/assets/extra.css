@@ -1,15 +1,29 @@
-/* Blue, for buttons, links and the active page */
+/*
+ * The navy, orange and yellow of the logo, for buttons, links and the active page.
+ * On white, the orange is darker than in the logo, because links must stay readable.
+ */
 :root > * {
-  --md-primary-fg-color: #0062c4;
-  --md-primary-fg-color--light: #0080f0;
-  --md-primary-fg-color--dark: #00479b;
-  --md-accent-fg-color: #0062c4;
-  --md-typeset-a-color: #0062c4;
+  --md-primary-fg-color: #01172d;
+  --md-primary-fg-color--light: #1d3b5a;
+  --md-primary-fg-color--dark: #000c1a;
+  --md-accent-fg-color: #b34700;
+  --md-accent-fg-color--transparent: #b347001a;
+  --md-typeset-a-color: #b34700;
 }
 
 [data-md-color-scheme="slate"] {
-  --md-accent-fg-color: #4db5ff;
-  --md-typeset-a-color: #4db5ff;
+  --md-primary-fg-color: #fbb70d;
+  --md-primary-fg-color--light: #fbdb8f;
+  --md-primary-fg-color--dark: #fb8c0b;
+  --md-accent-fg-color: #fbb70d;
+  --md-accent-fg-color--transparent: #fbb70d1a;
+  --md-accent-bg-color: #01172d;
+  --md-typeset-a-color: #fbb70d;
+}
+
+/* White can't be read on yellow */
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary {
+  color: #01172d;
 }
 
 /* The bar below the previous and next page, which has nothing in it */
