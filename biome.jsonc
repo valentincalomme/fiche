@@ -3,8 +3,11 @@
 {
   // Only look at the files that .gitignore lets through, so not in site or .venv
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  // Other tools take care of Markdown and YAML
-  "files": { "includes": ["**/*.css", "**/*.html", "**/*.js", "biome.jsonc"] },
+  // Other tools take care of Markdown and YAML. Nothing here checks the templates of Zensical:
+  // Biome reads them as plain HTML, and would put the whole template on a few lines.
+  "files": {
+    "includes": ["**/*.css", "**/*.html", "**/*.js", "biome.jsonc", "!.config/theme"]
+  },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "html": {
     // Biome only checks HTML after we ask for it

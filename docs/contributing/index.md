@@ -4,7 +4,7 @@ example: false
 
 # Contribute
 
-Everything on this page is for people who want to change fiche. You don't need it to use fiche.
+Everything on this page is for people who want to change fiche. You don't need it to use fiche. Read it in the [documentation of the version in development](https://valentincalomme.github.io/fiche/dev/contributing/), because that of the last release can be behind `main`.
 
 Found a bug, or missing something? [Open an issue](https://github.com/valentincalomme/fiche/issues). Do that before you build something new too, so that you don't build what doesn't fit.
 
