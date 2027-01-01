@@ -4,6 +4,26 @@ What changed in each release, for people who use fiche. The changes for the next
 
 <!-- towncrier release notes start -->
 
+## 0.3.0 (2027-01-01)
+
+### Added
+
+- Add forms for new records, a button to delete a record, and the text of Markdown files to `fiche edit`. ([#61](https://github.com/valentincalomme/fiche/pull/61))
+- Add `fiche.formats`, to teach fiche a file format of your own. A table with another separator takes one line. ([#62](https://github.com/valentincalomme/fiche/pull/62))
+
+### Changed
+
+- Let `fiche set` change the text of a Markdown file, by the name of its `body` field. ([#61](https://github.com/valentincalomme/fiche/pull/61))
+- Read and change YAML files three to four times as fast. ([#64](https://github.com/valentincalomme/fiche/pull/64))
+- Make `fiche prune` about ten times faster in large collections. ([#67](https://github.com/valentincalomme/fiche/pull/67))
+
+### Fixed
+
+- Fix reading a YAML file that has a tab behind a value. ([#64](https://github.com/valentincalomme/fiche/pull/64))
+- Fix adding a broken link to a file that already has the same one. `fiche add`, `rename` and `delete` didn't notice it. ([#65](https://github.com/valentincalomme/fiche/pull/65))
+- Fix refusing to rename or delete a record because of a broken link that was already there. ([#65](https://github.com/valentincalomme/fiche/pull/65))
+
+
 ## 0.2.0 (2027-01-01)
 
 ### Added
