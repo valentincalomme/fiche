@@ -23,6 +23,7 @@ from fiche._collection import (
 from fiche._files import (
     append,
     dump,
+    find_format,
     format_of,
     has_comments,
     holds_list,
@@ -33,7 +34,7 @@ from fiche._files import (
     rewrite,
 )
 from fiche._fix import Change
-from fiche._formats._base import FORMATS
+from fiche._formats._base import FORMATS, ListFormat
 from fiche._paths import matches
 
 if TYPE_CHECKING:
@@ -203,6 +204,18 @@ def _sorted(collection: Collection[Any], path: Path, text: str) -> str:
     if None in models or order == sorted(order):
         return text
     return rewrite(path, text, collection.at, [{} for _ in order], order)
+
+
+def open_places(collection: Collection[Any]) -> list[str] | None:
+    """The files that a new record can go to, or None if that is not open."""
+    if collection.new_records or not re.search(r"[*?\[]", collection.pattern):
+        return None
+    paths = [
+        path.relative_to(collection.root).as_posix()
+        for path in collection._paths()
+        if (found := find_format(path)) is None or issubclass(found, ListFormat)
+    ]
+    return None if len(paths) == 1 else paths
 
 
 def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> Path:

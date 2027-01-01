@@ -60,7 +60,7 @@ class Json(JsonFormat, Document):
     def arrange(self, text: str, order: Sequence[int]) -> str:
         return self._edit(text, lambda items: [items[i] for i in order])
 
-    def _edit(self, text: str, edit: Callable[[Iterable[Any]], list[Any]]) -> str:
+    def _edit(self, text: str, edit: Callable[[Sequence[Any]], Sequence[Any]]) -> str:
         """Change the list of records, or a list with only the single one."""
         data = self.editable(text)
         holder = holder_of(data, self.at)

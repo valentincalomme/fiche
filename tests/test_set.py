@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 import pytest
 
-from fiche import Key, Record, Ref, Store
+from fiche import Headings, Key, Record, Ref, Store, slug
 from fiche.__main__ import main
 from fiche._links import plan_set
 from fiche._move import MoveError
@@ -229,13 +229,78 @@ class TestFiles:
             plan_set(store, "items", "a", {"title": "B"})
 
 
-def test_the_text_of_a_markdown_file_is_left_to_your_editor(tmp_path: Path) -> None:
-    class Note(Record):
-        id: Annotated[str, Key()]
-        content: str
+class TestTheTextOfAMarkdownFile:
+    @pytest.fixture
+    def store(self, tmp_path: Path) -> Store:
+        class Note(Record):
+            id: Annotated[str, Key(slug("content"))]
+            title: str = ""
+            content: Annotated[str, Headings("*", "## Result")]
 
-    (tmp_path / "a.md").write_text("---\nid: a\n---\nText\n")
-    store = Store(tmp_path)
-    store.add(Note, "*.md", name="notes", body="content")
-    with pytest.raises(MoveError, match="edit that in the file"):
-        plan_set(store, "notes", "a", {"content": "New"})
+        store = Store(tmp_path)
+        store.add(Note, "*.md", name="notes", body="content")
+        return store
+
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            pytest.param(
+                "---\nid: a # short\n---\n## Result\nOld\n",
+                "---\nid: a # short\n---\n## Result\nNew\n",
+                id="only the text changes",
+            ),
+            pytest.param(
+                "---\r\nid: a\r\n---\r\n\r\n## Result\r\n",
+                "---\r\nid: a\r\n---\r\n## Result\r\nNew\r\n",
+                id="line endings of Windows stay",
+            ),
+            pytest.param(
+                "---\nid: a\n---", "---\nid: a\n---\n## Result\nNew\n", id="there was no text yet"
+            ),
+        ],
+    )
+    def test_is_replaced(self, store: Store, tmp_path: Path, old: str, new: str) -> None:
+        (tmp_path / "a.md").write_bytes(old.encode())
+        (change,) = plan_set(store, "notes", "a", {"content": "## Result\nNew\n"}).changes
+        assert change.new == new
+
+    def test_can_change_together_with_the_fields_above_it(
+        self, store: Store, tmp_path: Path
+    ) -> None:
+        (tmp_path / "a.md").write_text("---\nid: a\n---\n## Result\n", newline="\n")
+        values = {"content": "Hi\n## Result\n", "title": "A"}
+        (change,) = plan_set(store, "notes", "a", values).changes
+        assert change.new == "---\nid: a\ntitle: A\n---\nHi\n## Result\n"
+
+    def test_has_to_keep_the_headings(self, store: Store, tmp_path: Path) -> None:
+        (tmp_path / "a.md").write_text("---\nid: a\n---\n## Result\n", newline="\n")
+        with pytest.raises(MoveError, match="'## Result' is missing"):
+            plan_set(store, "notes", "a", {"content": "New\n"})
+
+    def test_can_be_emptied(self, tmp_path: Path) -> None:
+        class Note(Record):
+            id: Annotated[str, Key()]
+            content: str
+
+        (tmp_path / "a.md").write_text("---\nid: a\n---\nText\n", newline="\n")
+        store = Store(tmp_path)
+        store.add(Note, "*.md", name="notes", body="content")
+        (change,) = plan_set(store, "notes", "a", {}, ["content"]).changes
+        assert change.new == "---\nid: a\n---\n"
+
+    def test_typed_in_a_terminal_ends_with_a_new_line(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "models.py").write_text(
+            "from typing import Annotated\n"
+            "from fiche import Key, Record, Store\n"
+            "store = Store()\n"
+            "@store.collection('*.md', name='notes', body='content')\n"
+            "class Note(Record):\n"
+            "    id: Annotated[str, Key()]\n"
+            "    content: str\n"
+        )
+        (tmp_path / "a.md").write_text("---\nid: a\n---\nText\n", newline="\n")
+        assert main(["set", "--store", "models.py", "notes", "a", "content=[New]"]) == 0
+        assert (tmp_path / "a.md").read_text() == "---\nid: a\n---\n[New]\n"

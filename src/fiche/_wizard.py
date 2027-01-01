@@ -12,13 +12,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, Source, file_name
-from fiche._files import find_format
-from fiche._formats._base import ListFormat
 from fiche._formats._yaml import _yaml_field
-from fiche._headings import Headings
-from fiche._move import Addition, MoveError, plan_add
+from fiche._move import Addition, MoveError, open_places, plan_add
 from fiche._paths import matches
-from fiche._questions import Question, find_errors, is_generated, question, read_answer
+from fiche._questions import (
+    Question,
+    find_errors,
+    first_text,
+    is_generated,
+    question,
+    read_answer,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, MutableMapping, Sequence
@@ -146,13 +150,9 @@ def _ask_body(
     collection: Collection[Any], field: str, written: str, record: MutableMapping[str, Any]
 ) -> None:
     """Write the text of a Markdown file in the user's own editor."""
-    info = collection.model.model_fields[field]
-    rules = [m for m in info.metadata if isinstance(m, Headings)]
     text = record.get(written)
     if text is None:
-        # "# *" is a heading of which the text is free.
-        headings = [h.removesuffix("*") for r in rules for h in r.expected if h != "*"]
-        text = "\n\n".join(headings) + "\n" if headings else ""
+        text = first_text(collection, field)
     while True:
         input(f"{written}: press Enter to write it in your editor ")
         text = _edit(text)
@@ -182,14 +182,8 @@ def _edit(text: str) -> str:
 
 def _ask_file(collection: Collection[Any]) -> str | None:
     """Ask where the record goes, if the collection leaves that open."""
-    if collection.new_records or not any(c in collection.pattern for c in "*?["):
-        return None
-    paths = [
-        p.relative_to(collection.root).as_posix()
-        for p in collection._paths()
-        if (found := find_format(p)) is None or issubclass(found, ListFormat)
-    ]
-    if len(paths) == 1:
+    paths = open_places(collection)
+    if paths is None:
         return None
     if paths and len(paths) <= SHOWN:
         print("  " + "  ".join(f"{i}) {p}" for i, p in enumerate(paths, 1)))

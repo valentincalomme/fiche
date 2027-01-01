@@ -7,7 +7,15 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from fiche._formats._base import Additions, CommentFormat, FieldFormat, Found, Record, register
+from fiche._formats._base import (
+    Additions,
+    CommentFormat,
+    FieldFormat,
+    Found,
+    Record,
+    _ended,
+    register,
+)
 from fiche._formats._yaml import (
     _add_to_yaml,
     _edit_yaml,
@@ -45,10 +53,14 @@ class Markdown(FieldFormat, CommentFormat):
         yield Found("front matter", None, fields)
 
     def change(self, text: str, changed: Mapping[int, Any]) -> str:
-        start, end, _ = _front_matter(text)
+        start, end, content = _front_matter(text)
+        below = text[end : len(text) - len(content)]  # the line that closes the fields
         (found,) = self.parse(text)
         old, new = ({k: v for k, v in r.items() if k != self.body} for r in (found.raw, changed[0]))
-        return text[:start] + _edit_yaml(text[start:end], None, old, new) + text[end:]
+        wanted = changed[0][self.body] if self.body else content
+        if wanted not in (None, content):
+            content, below = wanted, _ended(below)
+        return text[:start] + _edit_yaml(text[start:end], None, old, new) + below + content
 
     def add_fields(self, text: str, additions: Additions) -> str:
         start, end, _ = _front_matter(text)

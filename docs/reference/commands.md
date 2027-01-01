@@ -96,7 +96,7 @@ See [Change and delete](../guides/rename-delete.md#change-a-field).
 
 ## `fiche edit`
 
-Opens a page in your browser where you can change records. It runs on your own computer until you press Ctrl+C.
+Opens a page in your browser where you can add, change and delete records. It runs on your own computer until you press Ctrl+C.
 
 | Option | Meaning |
 | --- | --- |

@@ -17,7 +17,7 @@ import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 from pydantic import Field
 
-from fiche import Key, Record, Ref, Store, Unique
+from fiche import Key, Record, Ref, Store, Unique, slug
 from fiche._server import EditServer
 
 PAGE = Path(__file__).parents[2] / "src/fiche/_page"
@@ -43,11 +43,20 @@ class Project(Record):
     name: str = Field(description="Shown on the page.")
     status: Literal["active", "finished"]
     started: date | None = None
-    skills: Annotated[list[str], Ref(Skill)] = Field(default=[])
+    skills: Annotated[list[str], Ref(Skill, on_delete="clear")] = Field(default=[])
     tags: list[str] = Field(default=[])
     stars: int = 3
     client: dict[str, str] | None = None
     about: str = ""
+
+
+class Trip(Record):
+    to: str
+
+
+class Tag(Record):
+    id: Annotated[str, Key(slug("name"))]
+    name: str
 
 
 class Link(Record):
@@ -92,6 +101,9 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "projects.yaml").write_text(PROJECTS + "  skills: [git]\n")
     (tmp_path / "links.yaml").write_text("- url: https://example.com\n")
     (tmp_path / "note.md").write_text("---\ntitle: Pruning\n---\nIn winter.\n")
+    (tmp_path / "trips-a.yaml").write_text("- to: Mol\n")
+    (tmp_path / "trips-b.yaml").write_text("- to: Ghent\n")
+    (tmp_path / "tags.yaml").write_text("[]\n")
     return tmp_path
 
 
@@ -102,6 +114,8 @@ def server(folder: Path) -> Generator[EditServer]:
     store.add(Skill, "skills.yaml", must_be_referenced=True)
     store.add(Link, "links.yaml")
     store.add(Note, "*.md", name="notes", body="text")
+    store.add(Trip, "trips-*.yaml", name="trips")
+    store.add(Tag, "tags.yaml")
     with EditServer(store) as server:
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
         thread.start()
@@ -155,7 +169,7 @@ class TestLooking:
         expect(page.get_by_role("heading")).to_have_text("projects")
         expect(page).to_have_title("projects - fiche")
         expect(page.get_by_role("navigation").get_by_role("link")).to_have_text(
-            ["projects 2", "skills 2", "links 1", "notes 1"]
+            ["projects 2", "skills 2", "links 1", "notes 1", "trips 2", "tags 0"]
         )
         expect(page.locator("[aria-current=page]")).to_have_text("projects 2")
         expect(row(page, "Site").get_by_role("cell")).to_have_text(
@@ -170,10 +184,10 @@ class TestLooking:
         page.get_by_role("link", name="Back to notes").click()
         expect(page.get_by_role("heading")).to_have_text("notes")
 
-    def test_a_collection_without_a_key_has_no_forms(self, page: Page) -> None:
+    def test_records_without_a_key_can_not_be_opened(self, page: Page) -> None:
         page.goto("/#links")
-        expect(page.get_by_text("You can only look at these here.")).to_be_visible()
-        expect(page.get_by_role("main").get_by_role("link")).to_have_count(0)
+        expect(page.get_by_text("You can't change these here.")).to_be_visible()
+        expect(page.get_by_role("main").get_by_role("link")).to_have_text(["Add a record"])
 
     def test_problems_are_next_to_their_record(self, page: Page, folder: Path) -> None:
         text = (folder / "projects.yaml").read_text()
@@ -214,11 +228,19 @@ class TestAForm:
             re.compile(r"Written as YAML")
         )
 
-    def test_does_not_offer_to_change_a_key_or_the_text_of_a_file(self, page: Page) -> None:
+    def test_does_not_offer_to_change_a_key(self, page: Page) -> None:
         page.goto("/#notes/Pruning")
         expect(page.get_by_text("Change it with fiche rename")).to_be_visible()
-        expect(page.get_by_text("Change this text in the file.")).to_be_visible()
-        expect(page.get_by_role("textbox")).to_have_count(0)
+        expect(page.get_by_role("textbox")).to_have_count(1)
+
+    def test_changes_the_text_of_a_markdown_file(self, page: Page, folder: Path) -> None:
+        page.goto("/#notes/Pruning")
+        expect(page.get_by_label("text")).to_have_value("In winter.\n")
+        page.get_by_label("text").fill("# When\n\nIn spring.")
+        save(page)
+        expect(message(page)).to_have_text("Saved in note.md. You can now commit it.")
+        text = "---\ntitle: Pruning\n---\n# When\n\nIn spring.\n"
+        assert (folder / "note.md").read_text() == text
 
     def test_saves_every_kind_of_field(self, page: Page, folder: Path) -> None:
         page.goto("/#projects/site")
@@ -328,6 +350,106 @@ class TestAFormForAnInvalidRecord:
         expect(page.get_by_role("group", name="skills").get_by_role("textbox")).to_have_value(
             "python"
         )
+
+
+def add(page: Page) -> None:
+    page.get_by_role("button", name="Add").click()
+
+
+class TestANewRecord:
+    def test_goes_into_the_file_of_the_collection(self, page: Page, folder: Path) -> None:
+        page.goto("/")
+        page.get_by_role("link", name="Add a record").click()
+        expect(page).to_have_title("New in projects - fiche")
+        expect(page.get_by_label("Save in")).to_have_count(0)
+        page.get_by_label("id").fill("garden")
+        page.get_by_label("name").fill("Garden log")
+        page.get_by_label("status").select_option("active")
+        page.get_by_label("git").check()
+        add(page)
+        expect(message(page)).to_have_text("Added to projects.yaml. You can now commit it.")
+        expect(row(page, "Garden log")).to_be_visible()
+        text = "- id: garden\n  name: Garden log\n  status: active\n  skills: [git]\n"
+        assert (folder / "projects.yaml").read_text().endswith(text)
+
+    def test_gets_a_file_that_you_name_if_each_has_its_own(self, page: Page, folder: Path) -> None:
+        page.goto("/#notes//new")
+        expect(page.get_by_label("Save in")).to_have_accessible_description(
+            "Required. A file that exists or a new one, which fits *.md."
+        )
+        page.get_by_label("text").fill("In autumn.")
+        page.get_by_label("Save in").fill("planting.md")
+        add(page)
+        expect(page.get_by_text("This field is required")).to_be_visible()
+        page.get_by_label("title").fill("Planting")
+        add(page)
+        expect(message(page)).to_have_text("Added to planting.md. You can now commit it.")
+        text = "---\ntitle: Planting\n---\nIn autumn.\n"
+        assert (folder / "planting.md").read_text() == text
+
+    def test_can_go_to_one_of_several_files(self, page: Page, folder: Path) -> None:
+        page.goto("/#trips//new")
+        names = page.locator("datalist option")
+        assert names.evaluate_all("all => all.map((one) => one.value)") == [
+            "trips-a.yaml",
+            "trips-b.yaml",
+        ]
+        page.get_by_label("to", exact=True).fill("Bruges")
+        add(page)
+        expect(message(page)).to_contain_text("Say which file the record goes to.")
+        page.get_by_label("Save in").fill("trips-b.yaml")
+        add(page)
+        expect(message(page)).to_contain_text("Added to trips-b.yaml.")
+        assert (folder / "trips-b.yaml").read_text() == "- to: Ghent\n- to: Bruges\n"
+
+    def test_says_when_fiche_makes_the_key(self, page: Page) -> None:
+        page.goto("/#tags//new")
+        expect(page.get_by_label("id")).to_have_accessible_description("If empty, fiche makes one.")
+
+    def test_is_not_lost_when_you_leave(self, page: Page) -> None:
+        page.goto("/#notes//new")
+        page.get_by_label("Save in").fill("planting.md")
+        page.get_by_role("link", name="Back to notes").click()
+        expect(message(page)).to_contain_text("Leave again to lose them.")
+
+
+class TestDeleting:
+    def test_shows_what_goes_and_asks_first(self, page: Page, folder: Path) -> None:
+        page.goto("/#skills/git")
+        page.get_by_role("button", name="Delete").click()
+        expect(page.get_by_role("listitem")).to_have_text(
+            [
+                "skills git (skills.yaml)",
+                "projects tool (projects.yaml): skills.0 refers to git",
+            ]
+        )
+        page.get_by_role("button", name="No, keep").click()
+        expect(page.get_by_role("listitem")).to_have_count(0)
+        assert "git" in (folder / "skills.yaml").read_text()
+
+        page.get_by_role("button", name="Delete").click()
+        page.get_by_role("button", name="Yes, delete").click()
+        expect(message(page)).to_have_text(
+            "Deleted. Changed projects.yaml, skills.yaml. You can now commit it."
+        )
+        expect(page.get_by_role("heading")).to_have_text("skills")
+        assert (folder / "skills.yaml").read_text() == "- id: python\n"
+
+    def test_also_works_when_the_form_has_changes(self, page: Page, folder: Path) -> None:
+        page.goto("/#projects/tool")
+        page.get_by_label("name").fill("Kit")
+        page.get_by_role("button", name="Delete").click()
+        expect(page.get_by_role("listitem")).to_have_text(["projects tool (projects.yaml)"])
+        page.get_by_role("button", name="Yes, delete").click()
+        expect(message(page)).to_contain_text("After this, skills git is not used by any record.")
+        assert (folder / "projects.yaml").read_text() == PROJECTS.partition("- id: tool")[0]
+
+    def test_says_why_it_is_refused(self, page: Page, folder: Path) -> None:
+        page.goto("/#notes/Pruning")
+        page.get_by_role("button", name="Delete").click()
+        expect(message(page)).to_contain_text("no files match")
+        expect(page.get_by_role("button", name="Delete")).to_be_visible()
+        assert (folder / "note.md").exists()
 
 
 class TestLeaving:

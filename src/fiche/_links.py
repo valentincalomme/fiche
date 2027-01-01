@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from fiche._changes import _label
 from fiche._collection import Collection, Problem, _Entry, by_file, file_name, freeze
-from fiche._files import edit, holds_list, other_entries, read_text, rewrite
+from fiche._files import edit, holds_list, is_single, other_entries, read_text, rewrite
 from fiche._fix import Change
 from fiche._move import (
     MoveError,
@@ -131,8 +131,6 @@ def plan_set(
             raise MoveError(f"{name} has no field {written!r}, only {', '.join(fields)}")
         if fields[written] == collection.key:
             raise MoveError(f"{written} is the key, change it with `fiche rename {name} {key} NEW`")
-        if fields[written] == collection.body:
-            raise MoveError(f"{written} is the text below the front matter, edit that in the file")
     entries, before = store._read()
     place = _find(store, entries, name, key)
     entry = entries[name][place[1]]
@@ -140,6 +138,8 @@ def plan_set(
         raise MoveError(f"{key!r} is not in its file yet, add it with `fiche check --fix`")
 
     raw = {n: v for n, v in entry.raw.items() if n not in removed}
+    if collection.body in removed and is_single(entry.source.path):
+        raw[collection.body] = ""  # the text is always there, even if it is empty
     changed = collection._entry({**raw, **values}, entry.source)
     if changed.record is None:
         raise MoveError("nothing was changed:\n" + "\n".join(f"  {e}" for e in changed.errors))

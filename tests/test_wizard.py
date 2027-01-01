@@ -184,7 +184,7 @@ class TestEditor:
         )
         monkeypatch.setenv("VISUAL", f"{sys.executable} {script}")
         answer(monkeypatch, "a.md", "A", "", "")
-        assert ask(note)["text"] == "# Why"
+        assert ask(note)["text"] == "# Why\n"
         assert "'# Why'" in capsys.readouterr().out
 
     def test_starts_from_the_earlier_text_after_a_duplicate(

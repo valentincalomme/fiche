@@ -11,6 +11,7 @@ import yaml
 from pydantic import ValidationError
 
 from fiche._collection import Collection, file_name
+from fiche._headings import Headings
 from fiche._markers import unalias
 from fiche._store import Store, field_ref, target_name
 
@@ -54,12 +55,28 @@ def question(store: Store, collection: Collection[Any], field: str) -> Question:
     )
 
 
+def first_text(collection: Collection[Any], field: str) -> str:
+    """What the text of a new Markdown file starts with: the headings that it must have."""
+    rules = collection.model.model_fields[field].metadata
+    # "# *" is a heading of which the text is free.
+    headings = [
+        heading.removesuffix("*")
+        for rule in rules
+        if isinstance(rule, Headings)
+        for heading in rule.expected
+        if heading != "*"
+    ]
+    return "\n\n".join(headings) + "\n" if headings else ""
+
+
 def is_generated(collection: Collection[Any], field: str) -> bool:
     return collection.generate is not None and field == collection.key
 
 
 def read_answer(collection: Collection[Any], field: str, text: str) -> tuple[Any, str | None]:
     """The value that a text stands for, or what is wrong with it."""
+    if field == collection.body and text and not text.endswith("\n"):
+        text += "\n"  # as an editor does at the end of a file
     written = file_name(collection.model, field)
     options: list[Callable[[], Any]] = [lambda: text, lambda: yaml.safe_load(text)]
     if is_list(collection.model.model_fields[field].annotation) and not text.startswith("["):

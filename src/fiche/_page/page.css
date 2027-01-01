@@ -199,7 +199,29 @@ button {
   cursor: pointer;
 }
 
+section button {
+  border-color: currentcolor;
+  background: transparent;
+  color: inherit;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+button.danger {
+  color: var(--bad);
+}
+
+section {
+  max-width: 42rem;
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+ul {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
 }
