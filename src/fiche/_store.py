@@ -25,11 +25,9 @@ from typing import (
 from pydantic import BaseModel
 
 from fiche._collection import (
-    NOTHING,
     Collection,
     CollectionError,
     Entry,
-    Planned,
     Problem,
     Records,
     file_name,
@@ -37,6 +35,7 @@ from fiche._collection import (
     problem_at,
 )
 from fiche._markers import complete, unalias
+from fiche._snapshot import Snapshot
 
 if TYPE_CHECKING:
     import sqlite3
@@ -300,13 +299,14 @@ class Store:
             yield loc, target_name(self.collections, ref.collection), ref.on_delete, key
 
     def _read(
-        self, planned: Planned = NOTHING, *, unused: bool = True
+        self, files: Snapshot | None = None, *, unused: bool = True
     ) -> tuple[dict[str, list[Entry[Any]]], list[Problem]]:
+        files = files or Snapshot()
         entries: dict[str, list[Entry[Any]]] = {}
         problems: list[Problem] = []
         unread: set[str] = set()  # has files whose records are unknown
         for name, collection in self.collections.items():
-            entries[name], found = collection._read(planned)
+            entries[name], found = collection._read(files)
             problems += found
             if any(not p.where for p in found):
                 unread.add(name)
