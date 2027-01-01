@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, Entry, freeze
+from fiche._errors import FicheError
 from fiche._files import find_format, is_single
 from fiche._move import with_pattern
 
@@ -26,7 +27,7 @@ if TYPE_CHECKING:
 LONGEST = 60  # letters of a value in a commit message
 
 
-class ChangesError(Exception):
+class ChangesError(FicheError):
     pass
 
 

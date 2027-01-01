@@ -25,6 +25,10 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided.* As much as possible is pure Python. Pydantic is worth its compiled core, because the model is the whole idea. PyYAML is the other one. The price is that the code that edits files is our own.
 
+### A command is made of objects
+
+*Working choice.* A `Command` holds an `Action` and its arguments, so the code around it stays the same for a new one. [Add a command](index.md#add-a-command) has the steps. Commands that do nearly the same hold the same kind of action, as `sort` and `populate` do. Unlike file formats, they don't register themselves, because one list gives them their order in `fiche --help`.
+
 ### File formats register themselves
 
 *Decided.* Each format is a `Format` that is registered for an extension. So nothing else changes for a new one, and [people can add their own](../guides/custom-formats.md). A `Format` holds an object for each job, such as a parser and an editor, so what it does follows from its parts and not from its place in a hierarchy. What only some formats can do, such as holding a list, is a part that the others leave out, and two formats can share a part without being related. The price is that these parts are public: a change to them can break the formats of others.

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Generic, TypeVar
 
 from pydantic import BaseModel, Secret, SecretBytes, SecretStr, TypeAdapter, ValidationError
 
+from fiche._errors import FicheError
 from fiche._files import dump, format_of, parse, read_text
 from fiche._markers import marked
 from fiche._paths import matches
@@ -73,7 +74,7 @@ def problem_at(source: Source, message: str, *, fixable: bool = False) -> Proble
     return Problem(source.path, source.position, message, fixable, line=source.line)
 
 
-class CollectionError(ValueError):
+class CollectionError(FicheError, ValueError):
     """Raised by Collection.load(), with every problem found in every file."""
 
     def __init__(self, problems: Sequence[Problem]) -> None:

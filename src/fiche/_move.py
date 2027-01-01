@@ -20,6 +20,7 @@ from fiche._collection import (
     freeze,
     problem_at,
 )
+from fiche._errors import FicheError
 from fiche._files import (
     append,
     dump,
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
     from fiche._store import Store
 
 
-class MoveError(Exception):
+class MoveError(FicheError):
     pass
 
 
