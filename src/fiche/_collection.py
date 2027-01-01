@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, MutableSet, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, MutableSet, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -15,18 +15,15 @@ from typing import TYPE_CHECKING, Annotated, Any, Generic, TypeVar
 from pydantic import BaseModel, Secret, SecretBytes, SecretStr, TypeAdapter, ValidationError
 
 from fiche._errors import FicheError
-from fiche._files import dump, format_of, parse, read_text
+from fiche._files import dump, format_of, parse
 from fiche._markers import marked
 from fiche._paths import matches
+from fiche._snapshot import Snapshot
 
 if TYPE_CHECKING:
     from fiche._generate import Generator
 
 M = TypeVar("M", bound=BaseModel)
-
-# The new text of files, or None for those that will be removed.
-Planned = Mapping[Path, str | None]
-NOTHING: Planned = {}
 
 
 @dataclass(frozen=True)
@@ -257,27 +254,22 @@ class Collection(Generic[M]):
         entries, problems = self._read()
         return problems + self._untidy(entries)
 
-    def _read(self, planned: Planned = NOTHING) -> tuple[list[Entry[M]], list[Problem]]:
-        """Read every file, as if the planned changes were made. None means a removed file."""
+    def _read(self, files: Snapshot | None = None) -> tuple[list[Entry[M]], list[Problem]]:
+        """Read every file, as it is on disk or in a snapshot."""
+        files = files or Snapshot()
         entries: list[Entry[M]] = []
         problems: list[Problem] = []
         seen: dict[Hashable, Source] = {}
 
-        paths = self._paths(planned)
+        paths = self._paths(files)
         if not paths:
             problems.append(Problem(self.root / self.pattern, "", "no files match"))
 
         for path in paths:
             try:
-                text = planned.get(path)
-                if text is None:
-                    text = read_text(path)
-                body = self._text_field(path)
-                found = list(parse(path, text, self.at, body, strict=self._strict))
+                entries += files.records(self, path)
             except (ValueError, OSError) as error:
                 problems.append(Problem(path, "", str(error)))
-                continue
-            entries += [self._entry(f.raw, Source(path, f.position, f.line)) for f in found]
 
         if self.generate is not None and self.key is not None:
             taken = {freeze(e.value(self.model, self.key)) for e in entries}
@@ -298,6 +290,11 @@ class Collection(Generic[M]):
 
         problems.sort(key=lambda p: p.path)  # one file's problems together
         return entries, problems
+
+    def _parse(self, path: Path, text: str) -> list[Entry[M]]:
+        """The records in the text of a file, without what depends on other files."""
+        found = list(parse(path, text, self.at, self._text_field(path), strict=self._strict))
+        return [self._entry(f.raw, Source(path, f.position, f.line)) for f in found]
 
     def _entry(self, raw: Any, source: Source) -> Entry[M]:
         try:
@@ -412,16 +409,8 @@ class Collection(Generic[M]):
         other.root = root
         return other
 
-    def _paths(self, planned: Planned = NOTHING) -> list[Path]:
-        paths = {p for p in self.root.glob(self.pattern) if p.is_file()}
-        for path, text in planned.items():
-            if text is None:
-                paths.discard(path)
-            elif path.is_relative_to(self.root) and matches(
-                self.pattern, path.relative_to(self.root).as_posix()
-            ):
-                paths.add(path)
-        return sorted(paths)
+    def _paths(self, files: Snapshot | None = None) -> list[Path]:
+        return (files or Snapshot()).paths(self.root, self.pattern)
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from itertools import starmap
@@ -13,14 +12,13 @@ from typing import TYPE_CHECKING, Any
 from fiche._collection import (
     Collection,
     Entry,
-    Problem,
     Source,
     by_file,
     file_name,
     freeze,
     problem_at,
 )
-from fiche._errors import FicheError
+from fiche._draft import Draft, MoveError, compare, explained, refuse
 from fiche._files import (
     append,
     dump,
@@ -34,18 +32,14 @@ from fiche._files import (
     read_text,
     rewrite,
 )
-from fiche._fix import Change
 from fiche._formats.base import FORMATS
 from fiche._paths import matches
 
 if TYPE_CHECKING:
     from collections.abc import Hashable, Iterable, Mapping, Sequence
 
+    from fiche._fix import Change
     from fiche._store import Store
-
-
-class MoveError(FicheError):
-    pass
 
 
 @dataclass(frozen=True)
@@ -122,9 +116,10 @@ def plan_add(
     typed: False if every value is still text, as in a CSV file.
     """
     collection = store.collections[name]
+    draft = Draft(store)
     existing: list[Entry[Any]] = []
     if collection._paths():
-        existing, problems = collection._read()
+        existing, problems = collection._read(draft.now)
         refuse(problems, f"fix {name} first")
 
     entries = list(starmap(collection._entry, raws))
@@ -160,45 +155,40 @@ def plan_add(
     for entry in wanted:
         path = file_for(collection, entry, file)
         added.append((path, _values(collection, entry, path, typed)))
-    planned = _with_added(collection, added, one_each="{" in (file or collection.new_records or ""))
-    changes = [Change(p, read_text(p) if p.exists() else None, text) for p, text in planned.items()]
-
-    # Unused records are fine here, or two records that need each other could never be added.
-    before = {(p.path, p.message) for p in store._read(unused=False)[1]}
-    after, problems = store._read(planned, unused=False)
-    refuse([p for p in problems if (p.path, p.message) not in before], "nothing was added")
-    compare([*existing, *wanted], after[name])
-    return Addition(changes, added, skipped)
+    _write(draft, collection, added, one_each="{" in (file or collection.new_records or ""))
+    draft.check({name: [*existing, *wanted]}, "nothing was added")
+    return Addition(draft.changes(), added, skipped)
 
 
-def _with_added(
-    collection: Collection[Any], added: Iterable[tuple[Path, Mapping[str, Any]]], one_each: bool
-) -> dict[Path, str | None]:
-    """The new text of each file that gets records, sorted if the collection asks for it."""
-    planned: dict[Path, str | None] = {}
+def _write(
+    draft: Draft,
+    collection: Collection[Any],
+    added: Iterable[tuple[Path, Mapping[str, Any]]],
+    one_each: bool,
+) -> None:
+    """Add the records to their files, sorted if the collection asks for it."""
     groups: dict[Path, list[Mapping[str, Any]]] = {}
     for path, values in added:
         groups.setdefault(path, []).append(values)
     for path, records in groups.items():
-        try:
+        with explained(path):
             body = collection._text_field(path)
             if one_each or is_single(path):
                 if path.exists() or len(records) > 1:
                     raise MoveError(f"{path.as_posix()} would hold more than one record")
-                planned[path] = dump(path, records, collection.at, body, many=False)
+                draft.texts[path] = dump(path, records, collection.at, body, many=False)
                 continue
             if path.exists():
-                text = append(path, read_text(path), collection.at, records)
+                text = append(path, draft.now.text(path), collection.at, records)
             else:
                 text = dump(path, records, collection.at, body, many=True)
-            planned[path] = sort_file(collection, path, text)
-        except ValueError as error:
-            raise MoveError(f"{path.as_posix()}: {error}") from error
-    return planned
+            draft.texts[path] = sort_file(collection, path, text)
 
 
 def sort_file(collection: Collection[Any], path: Path, text: str) -> str:
     """A file's text with its records in the order that the collection asks for, if any."""
+    if not collection.sort:
+        return text
     raws = [found.raw for found in parse(path, text, collection.at, collection._text_field(path))]
     models = [collection._entry(raw, Source(path, "")).record for raw in raws]
     order = collection._order([m for m in models if m is not None])
@@ -240,10 +230,8 @@ def file_for(collection: Collection[Any], entry: Entry[Any], file: str | None) -
     if not matches(collection.pattern, place):
         raise MoveError(f"{place} doesn't fit the pattern {collection.pattern!r}")
     path = collection.root / place
-    try:
+    with explained(path):
         format_of(path)
-    except ValueError as error:
-        raise MoveError(f"{path.as_posix()}: {error}") from error
     return path
 
 
@@ -306,75 +294,109 @@ def plan_convert(
     into: a file for all records, or one for each, such as "projects/{id}.yaml".
     """
     collection = store.collections[name]
-    entries, problems = collection._read()
+    draft = Draft(store)
+    entries, problems = collection._read(draft.now)
     refuse(problems, f"fix {name} first")
-    groups = by_file(entries)
-    old = {path: read_text(path) for path in collection._paths()}
-
-    targets: dict[Path, list[Entry[Any]]] = {}
-    many: dict[Path, bool] = {}
+    old = collection._paths()
     if to is not None:
-        suffix = "." + to.lower().removeprefix(".")
-        suffix = {".markdown": ".md"}.get(suffix, suffix)
-        if suffix not in FORMATS:
-            raise MoveError(f"unknown format {to!r}, use one of {', '.join(FORMATS)}")
-        for path, text in old.items():
-            target = path.with_suffix(suffix)
-            if target in targets:
-                raise MoveError(f"several files would become {target}")
-            targets[target] = groups.get(path, [])
-            many[target] = holds_list(path, text, collection.at)
-        targets = {p: es for p, es in targets.items() if p not in old}
-        pattern = _with_suffix(collection.pattern, suffix)
+        placement = _in_format(draft, collection, entries, to)
     else:
         assert into is not None
-        into = _from_root(collection, into)
-        pattern = re.sub(r"\{.*?\}", "*", into)
-        placed = with_pattern(collection, pattern)
-        for entry in entries:
-            target = file_for(placed, entry, into)
-            targets.setdefault(target, []).append(entry)
-            many[target] = "{" not in into
-            if not many[target] and len(targets[target]) > 1:
-                raise MoveError(f"several records would go to {target}")
-        if len(targets) == 1 and into == pattern:
-            (target,) = targets
-            order = collection._order([e.record for e in entries])
-            targets[target] = [entries[i] for i in order]
-    if not targets or set(targets) == set(old):
+        placement = _in_place(collection, entries, _from_root(collection, into))
+    targets = placement.targets
+    if not targets or targets.keys() == set(old):
         raise MoveError(f"{name} is already stored that way")
 
-    moved = [p for p in old if to is None or p.with_suffix(suffix) in targets]
+    moved = [p for p in old if to is None or p not in placement.kept]
     for path in moved:
-        others = other_entries(path, old[path], collection.at)
-        if others:
-            raise MoveError(
-                f"{path.as_posix()} also holds {', '.join(others)}, which would be lost"
-            )
-        if has_comments(path, old[path]) and not drop_comments:
-            raise MoveError(
-                f"{path.as_posix()} has comments, which would be lost. Pass --drop-comments"
-            )
-
-    planned: dict[Path, str | None] = dict.fromkeys(moved)
+        _refuse_loss(path, draft.now.text(path), collection.at, drop_comments)
+    draft.texts |= dict.fromkeys(moved)
     for path, group in targets.items():
         if path.exists() and path not in moved:
             raise MoveError(f"{path.as_posix()} already exists")
-        records = [portable(collection, e, format_of(e.source.path).typed) for e in group]
-        try:
+        records = [portable(collection, e, format_of(e.source.path).typed) for e in group.entries]
+        with explained(path):
             body = collection._text_field(path)
-            planned[path] = dump(path, records, collection.at, body, many[path])
-        except ValueError as error:
-            raise MoveError(f"{path.as_posix()}: {error}") from error
+            draft.texts[path] = dump(path, records, collection.at, body, group.many)
 
     fits = all(
         matches(collection.pattern, p.relative_to(collection.root).as_posix()) for p in targets
     )
-    result, problems = (collection if fits else with_pattern(collection, pattern))._read(planned)
+    new = collection if fits else with_pattern(collection, placement.pattern)
+    result, problems = new._read(draft.after)
     refuse(problems, "nothing was converted")
     compare(entries, result)
-    changes = [Change(p, old.get(p), text) for p, text in planned.items()]
-    return Conversion(changes, len(entries), None if fits else pattern)
+    return Conversion(draft.changes(), len(entries), None if fits else placement.pattern)
+
+
+@dataclass
+class _Group:
+    """What a new file holds."""
+
+    entries: list[Entry[Any]]
+    many: bool  # whether it is a list
+
+
+@dataclass(frozen=True)
+class _Placement:
+    """Where the records of a collection go."""
+
+    targets: dict[Path, _Group]
+    pattern: str
+    kept: frozenset[Path] = frozenset()  # files that are already as they should be
+
+
+def _in_format(
+    draft: Draft, collection: Collection[Any], entries: Iterable[Entry[Any]], name: str
+) -> _Placement:
+    """Every file in another format, with the name that it has."""
+    suffix = "." + name.lower().removeprefix(".")
+    suffix = {".markdown": ".md"}.get(suffix, suffix)
+    if suffix not in FORMATS:
+        raise MoveError(f"unknown format {name!r}, use one of {', '.join(FORMATS)}")
+    groups = by_file(entries)
+    old = collection._paths()
+    targets: dict[Path, _Group] = {}
+    for path in old:
+        target = path.with_suffix(suffix)
+        if target in targets:
+            raise MoveError(f"several files would become {target}")
+        many = holds_list(path, draft.now.text(path), collection.at)
+        targets[target] = _Group(groups.get(path, []), many)
+    kept = frozenset(p for p in old if p.with_suffix(suffix) in old)
+    return _Placement(
+        {path: group for path, group in targets.items() if path not in old},
+        _with_suffix(collection.pattern, suffix),
+        kept,
+    )
+
+
+def _in_place(collection: Collection[Any], entries: Sequence[Entry[Any]], into: str) -> _Placement:
+    """One file for all records, or one for each if `into` has a field in it."""
+    pattern = re.sub(r"\{.*?\}", "*", into)
+    placed = with_pattern(collection, pattern)
+    if into == pattern and entries:
+        order = collection._order([e.record for e in entries])
+        target = file_for(placed, entries[0], into)
+        return _Placement({target: _Group([entries[i] for i in order], many=True)}, pattern)
+    targets: dict[Path, _Group] = {}
+    for entry in entries:
+        target = file_for(placed, entry, into)
+        if target in targets:
+            raise MoveError(f"several records would go to {target}")
+        targets[target] = _Group([entry], many=False)
+    return _Placement(targets, pattern)
+
+
+def _refuse_loss(path: Path, text: str, at: str | None, drop_comments: bool) -> None:
+    """Refuse to convert a file with something in it that can't be kept."""
+    others = other_entries(path, text, at)
+    if others:
+        raise MoveError(f"{path.as_posix()} also holds {', '.join(others)}, which would be lost")
+    if has_comments(path, text) and not drop_comments:
+        raise MoveError(
+            f"{path.as_posix()} has comments, which would be lost. Pass --drop-comments"
+        )
 
 
 def with_pattern(collection: Collection[Any], pattern: str) -> Collection[Any]:
@@ -385,19 +407,3 @@ def with_pattern(collection: Collection[Any], pattern: str) -> Collection[Any]:
 
 def _with_suffix(pattern: str, suffix: str) -> str:
     return str(PurePosixPath(pattern).with_suffix(suffix)) if "." in pattern else pattern
-
-
-def refuse(problems: Sequence[Problem], reason: str) -> None:
-    if problems:
-        raise MoveError(f"{reason}:\n" + "\n".join(f"  {p}" for p in problems))
-
-
-def compare(expected: Sequence[Entry[Any]], result: Sequence[Entry[Any]]) -> None:
-    """Make sure that no record is lost or changed."""
-    # An invalid record has nothing but its raw data
-    before, after = (
-        Counter(freeze(e.raw if e.record is None else e.record) for e in entries)
-        for entries in (expected, result)
-    )
-    if before != after:
-        raise MoveError("the new files would not hold the same data, so nothing was changed")

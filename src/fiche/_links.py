@@ -3,30 +3,20 @@
 from __future__ import annotations
 
 import copy
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from fiche._changes import entry_label
-from fiche._collection import Collection, Entry, Problem, by_file, file_name, freeze
-from fiche._files import edit, holds_list, is_single, other_entries, read_text, rewrite
-from fiche._fix import Change
-from fiche._move import (
-    MoveError,
-    as_file_name,
-    compare,
-    file_for,
-    portable,
-    refuse,
-    sort_file,
-)
+from fiche._collection import Collection, Entry, by_file, file_name, freeze
+from fiche._draft import Draft, MoveError, explained, refuse
+from fiche._files import edit, holds_list, is_single, other_entries, rewrite
+from fiche._move import as_file_name, file_for, portable, sort_file
 
 if TYPE_CHECKING:
     from collections.abc import (
         Callable,
         Hashable,
-        Iterable,
         Iterator,
         Mapping,
         MutableMapping,
@@ -34,11 +24,13 @@ if TYPE_CHECKING:
     )
     from pathlib import Path
 
+    from fiche._fix import Change
     from fiche._store import Loc, Store
 
 Entries = dict[str, list[Entry[Any]]]
 Place = tuple[str, int]  # a collection, and the position of a record in it
 GONE = object()
+UNCHANGEABLE = "can't be changed automatically: "
 
 
 @dataclass(frozen=True)
@@ -75,7 +67,8 @@ class Deletion:
 def plan_rename(store: Store, name: str, old: str, new: str) -> Renaming:
     """Plan to change a record's key, every link to it, and its file name if that is the key."""
     collection = store.collections[name]
-    entries = _read_valid(store)
+    draft = Draft(store)
+    entries = _valid_entries(draft)
     place = _find(store, entries, name, old)
     entry = entries[name][place[1]]
     assert collection.key is not None
@@ -106,15 +99,12 @@ def plan_rename(store: Store, name: str, old: str, new: str) -> Renaming:
         if fields and other != place:
             linked.append(_effect(store, entries, other, f"{_dotted(fields[0])} -> {new}"))
 
-    planned = _planned(store, entries, raws)
-    path, text = entry.source.path, planned[entry.source.path]
-    target = _renamed_file(collection, entry, renamed, old_key, new_key)
+    _write(draft, raws)
+    target = _renamed_file(draft, collection, entry, renamed, old_key, new_key)
     if target is not None:
-        if target.exists():
-            raise MoveError(f"{target} already exists")
-        planned |= {path: None, target: text}
-    _check(store, entries, raws, planned)
-    return Renaming(_changes(planned), linked)
+        draft.move(entry.source.path, target)
+    _check(draft, raws)
+    return Renaming(draft.changes(), linked)
 
 
 def plan_set(
@@ -131,7 +121,8 @@ def plan_set(
             raise MoveError(f"{name} has no field {written!r}, only {', '.join(fields)}")
         if fields[written] == collection.key:
             raise MoveError(f"{written} is the key, change it with `fiche rename {name} {key} NEW`")
-    entries, before = store._read()
+    draft = Draft(store)
+    entries = draft.entries
     place = _find(store, entries, name, key)
     entry = entries[name][place[1]]
     if entry.generated is not None:
@@ -155,44 +146,34 @@ def plan_set(
         return Setting([], [])
 
     path = entry.source.path
-    planned: dict[Path, str | None] = {path: _with_fields(collection, entries[name], entry, raw)}
+    draft.texts[path] = _with_fields(draft, collection, entries[name], entry, raw)
     changed = collection._entry(raw, entry.source)
-    target = _renamed_file(collection, entry, changed, key, key) if entry.record else None
+    target = None
+    if entry.record is not None:
+        target = _renamed_file(draft, collection, entry, changed, key, key)
     if target not in (None, path):
-        if target.exists():
-            raise MoveError(f"{target.as_posix()} already exists")
-        planned = {path: None, target: planned[path]}
-
-    after, problems = store._read(planned, unused=False)
-    refuse(_new_ones(problems, before), "nothing was changed")
-    compare([changed if e is entry else e for e in entries[name]], after[name])
-    unused = [p.message for p in _new_ones(store._read(planned)[1], before)]
-    return Setting(_changes(planned), unused)
-
-
-def _new_ones(problems: Iterable[Problem], before: Iterable[Problem]) -> list[Problem]:
-    """The problems that weren't there before, also if the file has another name now."""
-    known = Counter(p.message for p in before)
-    result = []
-    for problem in problems:
-        if known[problem.message]:
-            known[problem.message] -= 1
-        else:
-            result.append(problem)
-    return result
+        draft.move(path, target)
+    draft.check(
+        {name: [changed if e is entry else e for e in entries[name]]}, "nothing was changed"
+    )
+    return Setting(draft.changes(), [p.message for p in draft.newly_unused()])
 
 
 def _with_fields(
-    collection: Collection[Any], entries: Sequence[Entry[Any]], entry: Entry[Any], raw: Any
+    draft: Draft,
+    collection: Collection[Any],
+    entries: Sequence[Entry[Any]],
+    entry: Entry[Any],
+    raw: Any,
 ) -> str:
     """The text of a record's file after its fields became those of `raw`."""
     path = entry.source.path
     group = by_file(entries)[path]
     number = next(i for i, other in enumerate(group) if other is entry)
     raws = [other.raw for other in group]
-    text = read_text(path)
+    text = draft.now.text(path)
     body = collection._text_field(path)
-    try:
+    with explained(path, UNCHANGEABLE):
         # In steps, because one edit can't change, remove and add fields of the same record
         for step in (
             {n: raw.get(n, v) for n, v in entry.raw.items()},
@@ -204,19 +185,18 @@ def _with_fields(
         added[number] = {n: v for n, v in raw.items() if n not in entry.raw}
         text = rewrite(path, text, collection.at, added, range(len(group)))
         return sort_file(collection, path, text)
-    except ValueError as error:
-        raise MoveError(f"{path.as_posix()}: can't be changed automatically: {error}") from error
 
 
 def plan_delete(store: Store, name: str, keys: Sequence[str]) -> Deletion:
     """Plan to delete records, and to do what `on_delete` says with those that refer to them."""
-    entries = _read_valid(store)
+    draft = Draft(store)
+    entries = _valid_entries(draft)
     doomed = {_find(store, entries, name, key): "" for key in keys}
 
     def broken(target: str, key: Hashable) -> bool:
         return any(place[0] == target and _key(store, entries, place) == key for place in doomed)
 
-    changes = _follow(store, entries, doomed, broken)
+    changes = _follow(draft, doomed, broken)
     if changes.left:
         raise MoveError(
             "nothing was deleted, because these records still refer to it:\n"
@@ -233,7 +213,8 @@ def plan_prune(store: Store) -> Deletion:
     Records with a broken link are treated as `on_delete` says. Unused records of a collection
     with must_be_referenced are deleted.
     """
-    entries = _read_valid(store, need_files=True)
+    draft = Draft(store)
+    entries = _valid_entries(draft, need_files=True)
     doomed: dict[Place, str] = {}
 
     def broken(target: str, key: Hashable) -> bool:
@@ -242,18 +223,18 @@ def plan_prune(store: Store) -> Deletion:
             for place in _places(entries, target)
         )
 
-    return _follow(store, entries, doomed, broken, unused=True)
+    return _follow(draft, doomed, broken, unused=True)
 
 
 def _follow(
-    store: Store,
-    entries: Entries,
+    draft: Draft,
     doomed: MutableMapping[Place, str],
     broken: Callable[[str, Hashable], bool],
     *,
     unused: bool = False,
 ) -> Deletion:
     """Work out everything that follows from deleting the doomed records."""
+    store, entries = draft.store, draft.entries
     links = {
         p: [(*link, freeze(link[-1])) for link in store._refs_in(_at(entries, p).record)]
         for p in _places(entries)
@@ -284,14 +265,14 @@ def _follow(
             _replace(raw, loc, value, GONE)
             cleared.append(effect)
 
-    planned = _planned(store, entries, raws)
+    _write(draft, raws)
     if not left or unused:
-        _check(store, entries, raws, planned)
+        _check(draft, raws)
     after = {p: links[p] for p in links if p not in doomed}
     before = set(_unused(store, entries, links, {}))
     newly = [p for p in _unused(store, entries, after, doomed) if p not in before]
     return Deletion(
-        _changes(planned),
+        draft.changes(),
         [_effect(store, entries, p, reason) for p, reason in doomed.items()],
         cleared,
         left,
@@ -321,8 +302,9 @@ def _unused(
                     yield place
 
 
-def _read_valid(store: Store, *, need_files: bool = False) -> Entries:
-    entries, problems = store._read(unused=False)
+def _valid_entries(draft: Draft, *, need_files: bool = False) -> Entries:
+    """The records of every collection, if none of them is unknown."""
+    store, entries, problems = draft.store, draft.entries, draft.problems
     # A link can't be judged while records are unknown. Broken links are fine.
     empty = {c.root / c.pattern for c in store.collections.values() if not c._paths()}
     unknown = [p for p in problems if not p.where and (need_files or p.path not in empty)]
@@ -398,11 +380,16 @@ def _replace(raw: Any, loc: Loc, old: Any, new: Any) -> None:
 
 
 def _renamed_file(
-    collection: Collection[Any], entry: Entry[Any], renamed: Entry[Any], old: Any, new: Any
+    draft: Draft,
+    collection: Collection[Any],
+    entry: Entry[Any],
+    renamed: Entry[Any],
+    old: Any,
+    new: Any,
 ) -> Path | None:
     """Where the record's file should go, if it is named after the record."""
     path = entry.source.path
-    if holds_list(path, read_text(path), collection.at):
+    if holds_list(path, draft.now.text(path), collection.at):
         return None
     if "{" in (collection.new_records or "") and file_for(collection, entry, None) == path:
         target = file_for(collection, renamed, None)
@@ -412,49 +399,36 @@ def _renamed_file(
     return None
 
 
-def _planned(store: Store, entries: Entries, raws: Mapping[Place, Any]) -> dict[Path, str | None]:
-    """The new text of every file, given the new raw records. None removes a record."""
-    planned: dict[Path, str | None] = {}
-    for name, collection in store.collections.items():
-        numbers = {id(entry): number for number, entry in enumerate(entries[name])}
-        for path, group in by_file(entries[name]).items():
+def _write(draft: Draft, raws: Mapping[Place, Any]) -> None:
+    """Give every file its new text, from the new raw records. None removes a record."""
+    for name, collection in draft.store.collections.items():
+        entries = draft.entries[name]
+        numbers = {id(entry): number for number, entry in enumerate(entries)}
+        for path, group in by_file(entries).items():
             places = [(name, numbers[id(entry)]) for entry in group]
             if not any(place in raws for place in places):
                 continue
             records = [raws.get(p, e.raw) for p, e in zip(places, group, strict=True)]
-            text = planned.get(path) or read_text(path)  # two collections can share a file
-            try:
+            text = draft.text(path)
+            with explained(path, UNCHANGEABLE):
                 if records == [None] and not holds_list(path, text, collection.at):
                     if others := other_entries(path, text, collection.at):
                         raise MoveError(f"{path.as_posix()} also holds {', '.join(others)}")
-                    planned[path] = None
+                    draft.texts[path] = None
                     continue
                 text = edit(path, text, collection.at, collection._text_field(path), records)
-                planned[path] = sort_file(collection, path, text)
-            except ValueError as error:
-                raise MoveError(
-                    f"{path.as_posix()}: can't be changed automatically: {error}"
-                ) from error
-    return planned
+                draft.texts[path] = sort_file(collection, path, text)
 
 
-def _check(
-    store: Store, entries: Entries, raws: Mapping[Place, Any], planned: Mapping[Path, str | None]
-) -> None:
+def _check(draft: Draft, raws: Mapping[Place, Any]) -> None:
     """Make sure that only the intended records change, and that no problem is added."""
-    before = {(p.path, p.message) for p in store._read(unused=False)[1]}
-    after, problems = store._read(planned, unused=False)
-    refuse([p for p in problems if (p.path, p.message) not in before], "nothing was changed")
-    for name, collection in store.collections.items():
-        expected = []
-        for number, entry in enumerate(entries[name]):
+    expected: Entries = {}
+    for name, collection in draft.store.collections.items():
+        expected[name] = []
+        for number, entry in enumerate(draft.entries[name]):
             raw = raws.get((name, number), entry.raw)
             if (name, number) not in raws:
-                expected.append(entry)
+                expected[name].append(entry)
             elif raw is not None:
-                expected.append(collection._entry(raw, entry.source))
-        compare(expected, after[name])
-
-
-def _changes(planned: Mapping[Path, str | None]) -> list[Change]:
-    return [Change(p, read_text(p) if p.exists() else None, text) for p, text in planned.items()]
+                expected[name].append(collection._entry(raw, entry.source))
+    draft.check(expected, "nothing was changed")

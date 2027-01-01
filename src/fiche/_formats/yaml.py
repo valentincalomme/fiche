@@ -105,7 +105,8 @@ class YamlLayout(DocumentLayout):
     """A file without anything in it is a list that has no records yet."""
 
     def holds_list(self, text: str) -> bool:
-        return _is_blank(self.loader.load(text), self.at) or super().holds_list(text)
+        data = self.loader.load(text)
+        return _is_blank(data, self.at) or isinstance(holder_of(data, self.at), list)
 
 
 def yaml_format(settings: Settings) -> Format:

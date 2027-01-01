@@ -11,6 +11,7 @@ from fiche._files import dump, edit, parse
 from fiche._fix import write
 from fiche._links import plan_delete, plan_prune, plan_rename
 from fiche._move import MoveError
+from fiche._wizard import add
 
 
 class Skill(BaseModel, extra="forbid"):
@@ -358,3 +359,38 @@ def test_records_without_a_key_can_not_be_found(tmp_path: Path) -> None:
     store = Store(people=Collection(Person, "people.yaml", root=tmp_path))
     with pytest.raises(MoveError, match="people has no key"):
         plan_delete(store, "people", ["ann"])
+
+
+class TestProblemsThatWereThereBefore:
+    """A change doesn't have to solve them, but must not add another one."""
+
+    @pytest.fixture
+    def broken(self, store: Store, tmp_path: Path) -> Store:
+        (tmp_path / "tasks.csv").write_text("id,project\n1,gone\n")
+        return store
+
+    def test_the_same_mistake_again_is_a_new_problem(self, broken: Store) -> None:
+        with pytest.raises(
+            MoveError, match=r"nothing was added:\n.*line 3: project: 'gone' is not in"
+        ):
+            add(broken, "tasks", {"id": 2, "project": "gone"}, None, ask=False)
+
+    def test_another_record_can_still_be_added(self, broken: Store, tmp_path: Path) -> None:
+        write(add(broken, "tasks", {"id": 2, "project": "new"}, None, ask=False).changes)
+        assert (tmp_path / "tasks.csv").read_text() == "id,project\n1,gone\n2,new\n"
+
+    def test_one_can_get_another_place_in_a_list(self, store: Store, tmp_path: Path) -> None:
+        file = tmp_path / "projects.yaml"
+        file.write_text("- id: old\n  skills: [git, gone]\n- id: new\n")
+        write(plan_delete(store, "skills", ["git"]).changes)
+        assert file.read_text() == "- id: old\n  skills: [gone]\n- id: new\n"
+
+    def test_a_file_with_one_can_get_another_name(self, store: Store, tmp_path: Path) -> None:
+        """The problem moves along with the record."""
+        folder = tmp_path / "projects"
+        folder.mkdir()
+        (folder / "site.yaml").write_text("id: site\nparent: gone\n")
+        projects = Collection(Project, "projects/*.yaml", root=tmp_path, key="id")
+        store = Store(projects=projects, skills=store.collections["skills"])
+        write(plan_rename(store, "projects", "site", "page").changes)
+        assert (folder / "page.yaml").read_text() == "id: page\nparent: gone\n"

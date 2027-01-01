@@ -65,6 +65,10 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Working choice.* Libraries that keep comments put them above the wrong record after sorting, when we tried two of them. So fiche moves blocks of text, reads the result back, and writes nothing if the records differ from what was meant. The price is that some files are refused, such as YAML with anchors in the place that has to change.
 
+### Every change is a draft first
+
+*Working choice.* Commands that change records all fill a `Draft` with the new text of each file. It reads the files as if they were written, and refuses a problem that wasn't there before. Broken links that are already there don't block a change somewhere else, or you could only work on data without mistakes. The price is that a small change reads all data. A `Snapshot` makes sure that this happens once for each file.
+
 ### The visual editor is a local web page
 
 *Working choice.* It works in every browser with Python's own web server. A terminal app would need a new dependency, and an extension for VS Code would be a second project in another language. The page is plain JavaScript without a framework, and only shows what the server tells it. A record is deleted after a second click, on a list of everything that goes with it. The price is that its tests need a browser, so they run apart from the others.
