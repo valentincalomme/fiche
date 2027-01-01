@@ -163,7 +163,7 @@ serve-docs:
 # Find dead links in the documentation and the README, on the internet too
 [group("docs")]
 links: docs
-    uv run lychee --config .config/lychee.toml --remap "^https://valentincalomme.github.io/fiche file://{{ justfile_directory() }}/site" site README.md CONTRIBUTING.md .github/SECURITY.md
+    uv run lychee --config .config/lychee.toml --remap "^https://valentincalomme.github.io/fiche(/dev)? file://{{ justfile_directory() }}/site" site README.md CONTRIBUTING.md .github/SECURITY.md
 
 # Check the data of the demo, and build its website
 [group("docs")]

@@ -103,6 +103,10 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided.* The documentation shows files from `tests/usage`, and the tests run its commands and compare the output. The price is that a small change in a message can change many pages, which `just sync` does.
 
+### The website describes the last release
+
+*Decided* that it does, as for [slimify](https://github.com/valentincalomme/slimify), so that people don't read about features that they can't install yet. A *working choice* how: the last release has the main address, and `main` is next to it in [`dev`](releasing.md#what-the-website-shows). Zensical has no versions of its own yet. The price is that a correction in the text waits for the next release, and that there is no menu to choose a version.
+
 ### Merging a release publishes it
 
 *Working choice*, taken from [slimify](https://github.com/valentincalomme/slimify). Everything goes through a pull request, and there is no other button to press.

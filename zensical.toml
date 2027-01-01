@@ -2,6 +2,7 @@
 [project]
 site_name = "fiche"
 site_description = "Typed, validated records in plain files."
+site_url = "https://valentincalomme.github.io/fiche/" # Without it, main gets no banner
 docs_dir = "docs"
 repo_url = "https://github.com/valentincalomme/fiche"
 repo_name = "fiche"
@@ -76,6 +77,7 @@ nav = [
 generator = false # No "Made with Zensical" at the bottom
 
 [project.theme]
+custom_dir = ".config/theme" # A banner on the documentation of main
 icon.repo = "fontawesome/brands/github"
 logo = "assets/logo.png"
 favicon = "assets/logo.png"
