@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, Source, file_name
 from fiche._files import find_format
+from fiche._formats._base import ListFormat
 from fiche._formats._yaml import _yaml_field
 from fiche._headings import Headings
 from fiche._move import Addition, MoveError, plan_add
@@ -186,7 +187,7 @@ def _ask_file(collection: Collection[Any]) -> str | None:
     paths = [
         p.relative_to(collection.root).as_posix()
         for p in collection._paths()
-        if (found := find_format(p)) is None or not found.single
+        if (found := find_format(p)) is None or issubclass(found, ListFormat)
     ]
     if len(paths) == 1:
         return None

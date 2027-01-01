@@ -378,7 +378,7 @@ class Collection(Generic[M]):
         if entry.record is None:
             return {}
         json_values = entry.record.model_dump(mode="json")
-        shows = format_of(entry.source.path).shows
+        blanks = format_of(entry.source.path).blanks
         result = {}
         for field, info in self.model.model_fields.items():
             name = file_name(self.model, field)
@@ -386,7 +386,7 @@ class Collection(Generic[M]):
                 continue
             value = getattr(entry.record, field)
             changing = info.default_factory is not None and value not in ([], {}, set(), ())
-            if (everything or changing) and shows(value):
+            if (everything or changing) and value not in blanks:
                 result[name] = value if type(value) in (date, datetime) else json_values[field]
         return result
 

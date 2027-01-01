@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, datetime
+from itertools import starmap
 from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from fiche._formats._base import (
     Additions,
+    CommentFormat,
     Document,
     Found,
     Record,
@@ -21,63 +23,53 @@ from fiche._formats._base import (
     _plain,
     holder_of,
     records_in,
+    register,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
 
-class Yaml(Document):
-    suffixes = (".yaml", ".yml")
+@register(".yaml", ".yml")
+class Yaml(Document, CommentFormat):
     errors = (yaml.YAMLError,)
     schemas = "yaml"
 
-    def load(self, text: str, *, strict: bool = True) -> Any:
-        return _load_yaml(text, strict)[0]
+    def load(self, text: str) -> Any:
+        return _load_yaml(text, self.strict)[0]
 
-    def parse(
-        self, text: str, at: str | None, body: str | None, *, strict: bool
-    ) -> Iterator[Found]:
-        data, root = _load_yaml(text, strict)
-        if not _is_blank(data, at):
-            holder = holder_of(data, at)
-            lines = [node.start_mark.line + 1 for node in _record_nodes(root, at)[1]]
+    def parse(self, text: str) -> Iterator[Found]:
+        data, root = _load_yaml(text, self.strict)
+        if not _is_blank(data, self.at):
+            holder = holder_of(data, self.at)
+            lines = [node.start_mark.line + 1 for node in _record_nodes(root, self.at)[1]]
             yield from records_in(holder, lines)
 
-    def rewrite(self, text: str, at: str | None, additions: Additions, order: Sequence[int]) -> str:
-        result = _add_to_yaml(text, at, additions)
-        return result if list(order) == sorted(order) else _move_yaml(result, at, order)
+    def change(self, text: str, changed: Mapping[int, Any]) -> str:
+        old = [found.raw for found in self.parse(text)]
+        return _edit_yaml(text, self.at, old, list(starmap(changed.get, enumerate(old))))
 
-    def edit(
-        self,
-        text: str,
-        at: str | None,
-        body: str | None,
-        old: Sequence[Any],
-        new: Sequence[Any | None],
-    ) -> str:
-        # Records that go away are left as they are, and then removed as a whole
-        kept = [o if n is None else n for o, n in zip(old, new, strict=True)]
-        result = _edit_yaml(text, at, old, kept)
-        order = [i for i, record in enumerate(new) if record is not None]
-        return result if len(order) == len(new) else _move_yaml(result, at, order)
+    def add_fields(self, text: str, additions: Additions) -> str:
+        return _add_to_yaml(text, self.at, additions)
 
-    def dump(
-        self, records: Sequence[Record], at: str | None, body: str | None, *, many: bool
-    ) -> str:
-        column = 0 if at is None else 2
-        start = _yaml_start(at)
-        if many:
-            items = "".join(_yaml_item(r, column) for r in records)
-            return start + (items or " " * column + "[]\n")
-        fields = "".join(_yaml_field(k, v, column) for k, v in records[0].items())
-        return start + " " * column + fields.rstrip(" ")
+    def arrange(self, text: str, order: Sequence[int]) -> str:
+        return _move_yaml(text, self.at, order)
 
-    def append(self, text: str, at: str | None, records: Sequence[Record]) -> str:
-        return _append_yaml(text, at, records)
+    def dump_one(self, record: Record) -> str:
+        column = 0 if self.at is None else 2
+        fields = "".join(_yaml_field(k, v, column) for k, v in record.items())
+        return _yaml_start(self.at) + " " * column + fields.rstrip(" ")
 
-    def holds_list(self, text: str, at: str | None) -> bool:
-        return _is_blank(self.load(text), at) or super().holds_list(text, at)
+    def dump_list(self, records: Sequence[Record]) -> str:
+        column = 0 if self.at is None else 2
+        items = "".join(_yaml_item(r, column) for r in records)
+        return _yaml_start(self.at) + (items or " " * column + "[]\n")
+
+    def append(self, text: str, records: Sequence[Record]) -> str:
+        return _append_yaml(text, self.at, records)
+
+    def holds_list(self, text: str) -> bool:
+        return _is_blank(self.load(text), self.at) or super().holds_list(text)
 
     def has_comments(self, text: str) -> bool:
         return _yaml_has_comments(text)
@@ -144,8 +136,6 @@ def _record_nodes(root: Any, at: str | None) -> tuple[Any, list[Any]]:
 
 
 def _add_to_yaml(text: str, at: str | None, additions: Additions) -> str:
-    if not any(additions):
-        return text
     _, nodes = _yaml_records(text, at)
     if nodes == [None]:  # nothing but comments
         block = "".join(_yaml_field(k, v, 0) for k, v in additions[0].items())
@@ -185,6 +175,7 @@ class _Dumper(yaml.SafeDumper):
     """Writes texts of several lines as a block, and never uses anchors."""
 
     # PyYAML calls it with the value
+    # ruff: ignore[unused-method-parameter]
     def ignore_aliases(self, data: Any) -> bool:
         return True
 
@@ -254,8 +245,6 @@ def _append_yaml(text: str, at: str | None, records: Sequence[Mapping[str, Any]]
 
 
 def _edit_yaml(text: str, at: str | None, old: Any, new: Any) -> str:
-    if old == new:
-        return text
     root, _ = _yaml_records(text, at)
     if isinstance(old, list) and not isinstance(root, yaml.SequenceNode):
         ((old,), (new,)) = (old, new)

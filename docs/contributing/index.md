@@ -47,14 +47,13 @@ Each tool has its settings in `.config`, with the reasons next to them. `biome.j
 
 ## Add a file format
 
-Two steps teach every command to read and write another format:
+Write a class in `src/fiche/_formats`, as in [Your own file format](../guides/custom-formats.md). fiche imports each module in that folder, and each class registers itself, so there is no list to change. Before you start, read [which formats fit](decisions.md#only-formats-that-git-can-show-line-by-line).
 
-1. Write a class for it in `src/fiche/_formats`. `_base.py` says what each method has to do. Extend `Rows` if a file is always a list, such as CSV, `Document` if a file is one value, such as JSON, or else `Format`. If the format only differs a little from one that exists, extend that one. `Tsv` is `Csv` with another separator.
-2. Add it to `FORMATS` in `src/fiche/_files.py`, and to the table in [File formats](../reference/formats.md).
+Formats that look alike share a class. CSV and TSV are both `Delimited`, and only differ in the separator. The JSON formats are all `JsonFormat`.
 
-`tests/test_formats.py` then checks the new format together with the others. It also has a small format as an example. Before you start, read [which formats fit](decisions.md#only-formats-that-git-can-show-line-by-line).
+Then add the format to the table in [File formats](../reference/formats.md). `tests/test_formats.py` checks that you did, and tests the format together with the others.
 
-The rest of the code never looks at the extension of a file. If it has to know something about a format, add that to `Format`, as `typed` and `single` do.
+The rest of the code never looks at the extension of a file. If it has to know something about a format, add that to `Format`, as `typed` does.
 
 ## Write tests
 

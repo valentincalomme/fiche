@@ -169,3 +169,7 @@ Raised by `load()`. It's a `ValueError`, and `problems` holds every `Problem`.
 ## `__version__`
 
 The version of fiche as text. `fiche --version` prints the same.
+
+## File formats
+
+`fiche.formats` has what you need for [a file format of your own](../guides/custom-formats.md).

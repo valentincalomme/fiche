@@ -26,13 +26,14 @@ from fiche._files import (
     format_of,
     has_comments,
     holds_list,
+    is_single,
     other_entries,
     parse,
     read_text,
     rewrite,
-    suffixes,
 )
 from fiche._fix import Change
+from fiche._formats._base import FORMATS
 from fiche._paths import matches
 
 if TYPE_CHECKING:
@@ -80,11 +81,10 @@ def plan_import(
     body = collection.body
     try:
         source = format_of(path)
-        if not source.named and len(model.model_fields) != 1:
+        if not source.named:
             # The values have no name of their own, so `names` can use this one
-            body = "value"
-        elif not source.named:
-            body = collection._text_field(path)
+            one = len(model.model_fields) == 1
+            body = collection._text_field(path) if one else "value"
         found = list(parse(path, read_text(path), at, body))
     except (ValueError, OSError) as error:
         raise MoveError(f"{path.as_posix()}: {error}") from error
@@ -180,7 +180,7 @@ def _with_added(
     for path, records in groups.items():
         try:
             body = collection._text_field(path)
-            if one_each or format_of(path).single:
+            if one_each or is_single(path):
                 if path.exists() or len(records) > 1:
                     raise MoveError(f"{path.as_posix()} would hold more than one record")
                 planned[path] = dump(path, records, collection.at, body, many=False)
@@ -212,7 +212,7 @@ def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> 
         place = collection.pattern
     if place is None:
         paths = collection._paths()
-        if len(paths) == 1 and not format_of(paths[0]).single:
+        if len(paths) == 1 and not is_single(paths[0]):
             return paths[0]
         raise MoveError(
             "say which file new records go to: set new_records= on the collection, or pass --file"
@@ -302,8 +302,8 @@ def plan_convert(
     if to is not None:
         suffix = "." + to.lower().removeprefix(".")
         suffix = {".markdown": ".md"}.get(suffix, suffix)
-        if suffix not in suffixes():
-            raise MoveError(f"unknown format {to!r}, use one of {', '.join(suffixes())}")
+        if suffix not in FORMATS:
+            raise MoveError(f"unknown format {to!r}, use one of {', '.join(FORMATS)}")
         for path, text in old.items():
             target = path.with_suffix(suffix)
             if target in targets:

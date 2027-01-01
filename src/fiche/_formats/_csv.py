@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from fiche._formats._base import (
     Additions,
+    FieldFormat,
     Found,
     Record,
     RewriteError,
@@ -16,28 +17,31 @@ from fiche._formats._base import (
     _goes_first,
     _plain,
     _refuse_repeated,
+    register,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
 
-class Csv(Rows):
-    suffixes = (".csv",)
+# The header and its own text, then the last line number, cells and own text of each row
+Table = tuple[list[str], str, list[tuple[int, list[str], str]]]
+
+
+class Delimited(Rows, FieldFormat):
+    """A table as text, with a header. Its formats differ in what separates the cells."""
+
     errors = (csv.Error,)
     typed = False
-    delimiter: ClassVar[str] = ","
+    blanks = (None, "")
+    delimiter: ClassVar[str]
 
-    def shows(self, value: Any) -> bool:
-        return value not in (None, "")
+    def rows(self, text: str) -> Table:
+        return _csv_rows(text, self.delimiter)
 
-    def parse(
-        self, text: str, at: str | None, body: str | None, *, strict: bool
-    ) -> Iterator[Found]:
-        header, _, rows = _csv_rows(text, self.delimiter)
-        if strict:
-            if self.delimiter == "," and len(header) == 1 and ";" in header[0]:
-                raise ValueError("the columns are separated by semicolons, save it with commas")
+    def parse(self, text: str) -> Iterator[Found]:
+        header, _, rows = self.rows(text)
+        if self.strict:
             _refuse_repeated([name for name in header if name])
         for number, cells, _ in rows:
             if len(cells) > len(header):
@@ -46,29 +50,42 @@ class Csv(Rows):
             fields = {k: v for k, v in zip(header, cells, strict=False) if v}
             yield Found(f"line {number}", number, fields)
 
-    def rewrite(self, text: str, at: str | None, additions: Additions, order: Sequence[int]) -> str:
-        return _rewrite_csv(text, additions, order, self.delimiter)
+    def change(self, text: str, changed: Mapping[int, Any]) -> str:
+        header, top, rows = self.rows(text)
+        lines = [own for _, _, own in rows]
+        for i, record in changed.items():
+            cells = _cells(record)
+            lines[i] = _csv_line([cells.get(name, "") for name in header], self.delimiter)
+        return top + "".join(lines)
 
-    def edit(
-        self,
-        text: str,
-        at: str | None,
-        body: str | None,
-        old: Sequence[Any],
-        new: Sequence[Any | None],
-    ) -> str:
-        return _edit_csv(text, new, old, self.delimiter)
+    def add_fields(self, text: str, additions: Additions) -> str:
+        return _add_to_csv(text, additions, self.delimiter)
 
-    def append(self, text: str, at: str | None, records: Sequence[Record]) -> str:
+    def arrange(self, text: str, order: Sequence[int]) -> str:
+        _, top, rows = self.rows(text)
+        return top + "".join(rows[i][2] for i in order)
+
+    def append(self, text: str, records: Sequence[Record]) -> str:
         return _append_csv(text, records, self.delimiter)
 
 
-class Tsv(Csv):
-    suffixes = (".tsv",)
+@register(".csv")
+class Csv(Delimited):
+    delimiter = ","
+
+    def rows(self, text: str) -> Table:
+        header, top, rows = super().rows(text)
+        if self.strict and len(header) == 1 and ";" in header[0]:
+            raise ValueError("the columns are separated by semicolons, save it with commas")
+        return header, top, rows
+
+
+@register(".tsv")
+class Tsv(Delimited):
     delimiter = "\t"
 
 
-def _csv_rows(text: str, delimiter: str) -> tuple[list[str], str, list[tuple[int, list[str], str]]]:
+def _csv_rows(text: str, delimiter: str) -> Table:
     """The header and its own text, then each row's last line number, cells and own text."""
     lines = io.StringIO(text, newline="").readlines()
     reader = csv.reader(lines, delimiter=delimiter, strict=True)
@@ -90,7 +107,7 @@ def _csv_line(cells: Sequence[str], delimiter: str) -> str:
     return out.getvalue()
 
 
-def _rewrite_csv(text: str, additions: Additions, order: Sequence[int], delimiter: str) -> str:
+def _add_to_csv(text: str, additions: Additions, delimiter: str) -> str:
     header, own_header, rows = _csv_rows(text, delimiter)
     columns = list(dict.fromkeys(name for new in additions for name in new if name not in header))
     front = [c for c in columns if any(_goes_first(c, new) for new in additions)]
@@ -103,19 +120,7 @@ def _rewrite_csv(text: str, additions: Additions, order: Sequence[int], delimite
             result.append(_csv_line([values.get(name, "") for name in names], delimiter))
         else:
             result.append(own)
-    return head + "".join(result[i] for i in order)
-
-
-def _edit_csv(text: str, records: Sequence[Any | None], old: Sequence[Any], delimiter: str) -> str:
-    header, top, rows = _csv_rows(text, delimiter)
-    result = _ended(top)
-    for (_, _, line), before, record in zip(rows, old, records, strict=True):
-        if record == before:
-            result += _ended(line)
-        elif record is not None:
-            cells = _cells(record)
-            result += _csv_line([cells.get(name, "") for name in header], delimiter)
-    return result
+    return head + "".join(result)
 
 
 def _append_csv(text: str, records: Sequence[Mapping[str, Any]], delimiter: str) -> str:
@@ -124,7 +129,7 @@ def _append_csv(text: str, records: Sequence[Mapping[str, Any]], delimiter: str)
     names = header + columns
     if columns:
         blank: list[dict[str, Any]] = [dict.fromkeys(columns, "") for _ in rows]
-        kept = _rewrite_csv(text, blank, range(len(rows)), delimiter) if rows else ""
+        kept = _add_to_csv(text, blank, delimiter) if rows else ""
         text = kept or _csv_line(names, delimiter)
     lines = [_cells(r) for r in records]
     return _ended(text) + "".join(

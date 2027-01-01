@@ -6,20 +6,22 @@ The tests of the formats themselves are with the subject that they are about.
 from __future__ import annotations
 
 import re
+from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from fiche import _files
 from fiche.__main__ import main
-from fiche._files import FORMATS, append, dump, edit, format_of, holds_list, parse, rewrite
-from fiche._formats._base import Found, Rows
+from fiche._files import append, dump, edit, format_of, holds_list, parse, rewrite
+from fiche._formats._base import FORMATS
+from fiche.formats import FieldFormat, Found, Lines, ListFormat, RewriteError, Rows, register
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
-    from fiche._formats._base import Format
+    from fiche.formats import Format
+
 
 PAGE = Path(__file__).parent.parent / "docs/reference/formats.md"
 TOOLS = """
@@ -35,23 +37,19 @@ class Tool(Record):
 """
 
 
-def name_of(one: Format) -> str:
-    return type(one).__name__
+EACH_FORMAT = pytest.mark.parametrize(("suffix", "one"), FORMATS.items())
 
 
-EACH_FORMAT = pytest.mark.parametrize("one", FORMATS, ids=name_of)
-
-
-def sample(one: Format) -> tuple[Path, str, list[dict[str, str]], str | None]:
+def sample(suffix: str, one: type[Format]) -> tuple[Path, str, list[dict[str, str]], str | None]:
     """A new file with two records if the format can hold them: its path, text, records and `at`."""
-    path = Path(f"a{one.suffixes[0]}")
-    at = None if one.single else "items"
+    path = Path(f"a{suffix}")
+    at = "items" if issubclass(one, ListFormat) else None
     records = [{"id": "b"}, {"id": "a"}]
     if one.named:
         records = [{**record, "name": "é, 'x'"} for record in records]
-    if one.single:
+    if not issubclass(one, ListFormat):
         records = records[:1]
-    return path, dump(path, records, at, None, many=not one.single), records, at
+    return path, dump(path, records, at, None, many=issubclass(one, ListFormat)), records, at
 
 
 def raws(path: Path, text: str, at: str | None) -> list[Any]:
@@ -63,31 +61,40 @@ class TestEveryFormat:
     """Code that uses a format doesn't know which one it has, so they all keep these promises."""
 
     @EACH_FORMAT
-    def test_reads_what_it_wrote(self, one: Format) -> None:
-        path, text, records, at = sample(one)
+    def test_reads_what_it_wrote(self, suffix: str, one: type[Format]) -> None:
+        path, text, records, at = sample(suffix, one)
         assert raws(path, text, at) == records
 
     @EACH_FORMAT
-    def test_keeps_a_text_without_changes(self, one: Format) -> None:
-        path, text, records, at = sample(one)
+    def test_writes_a_file_with_one_record(self, suffix: str, one: type[Format]) -> None:
+        path, _, records, at = sample(suffix, one)
+        assert raws(path, dump(path, records[:1], at, None, many=False), at) == records[:1]
+
+    @EACH_FORMAT
+    def test_keeps_a_text_without_changes(self, suffix: str, one: type[Format]) -> None:
+        path, text, records, at = sample(suffix, one)
         text = text.replace("\n", "\r\n")
         body = None if one.named else "id"
         assert edit(path, text, at, body, records) == text
         assert rewrite(path, text, at, [{} for _ in records], range(len(records))) == text
 
     @EACH_FORMAT
-    def test_either_takes_more_records_or_says_that_it_holds_one(self, one: Format) -> None:
-        path, text, records, at = sample(one)
-        assert holds_list(path, text, at) is not one.single
-        if one.single:
+    def test_either_takes_more_records_or_says_that_it_holds_one(
+        self, suffix: str, one: type[Format]
+    ) -> None:
+        path, text, records, at = sample(suffix, one)
+        assert holds_list(path, text, at) is issubclass(one, ListFormat)
+        if not issubclass(one, ListFormat):
             with pytest.raises(ValueError, match="a single record"):
                 append(path, text, at, records)
         else:
             assert raws(path, append(path, text, at, records), at) == records * 2
 
-    @pytest.mark.parametrize("one", [f for f in FORMATS if not f.single], ids=name_of)
-    def test_sorts_and_removes_records(self, one: Format) -> None:
-        path, text, records, at = sample(one)
+    @pytest.mark.parametrize(
+        ("suffix", "one"), [(s, f) for s, f in FORMATS.items() if issubclass(f, ListFormat)]
+    )
+    def test_sorts_and_removes_records(self, suffix: str, one: type[Format]) -> None:
+        path, text, records, at = sample(suffix, one)
         assert raws(path, rewrite(path, text, at, [{}, {}], [1, 0]), at) == records[::-1]
         body = None if one.named else "id"
         assert raws(path, edit(path, text, at, body, [None, records[1]]), at) == records[1:]
@@ -110,61 +117,46 @@ class TestEveryFormat:
         with pytest.raises(ValueError, match=r"."):
             list(parse(Path(name), text, None, None))
 
-    def test_has_extensions_of_its_own(self) -> None:
-        found = _files.suffixes()
-        assert len(found) == len(set(found))
-
     def test_is_in_the_documentation(self) -> None:
         rows = re.findall(r"^\| [^|]+ \| (`\.[^|]+) \|", PAGE.read_text("utf-8"), re.MULTILINE)
         documented = re.findall(r"`([^`]+)`", " ".join(rows))
-        assert sorted(documented) == sorted(_files.suffixes())
+        assert sorted(documented) == sorted(FORMATS)
 
 
-class Recfile(Rows):
+class Recfile(Rows, FieldFormat):
     """A small part of GNU recfiles: `name: value` lines, and an empty line between records."""
 
-    suffixes = (".rec",)
     typed = False
 
-    def parse(
-        self, text: str, at: str | None, body: str | None, *, strict: bool
-    ) -> Iterator[Found]:
+    def parse(self, text: str) -> Iterator[Found]:
         for number, block in enumerate(text.split("\n\n"), start=1):
-            if block.strip():
-                fields = dict(line.split(": ", 1) for line in block.strip().split("\n"))
-                yield Found(f"record {number}", None, fields)
+            fields = dict(line.split(": ", 1) for line in block.strip().split("\n"))
+            yield Found(f"record {number}", None, fields)
 
-    def rewrite(
-        self,
-        text: str,
-        at: str | None,
-        additions: Sequence[Mapping[str, Any]],
-        order: Sequence[int],
-    ) -> str:
-        old = [found.raw for found in self.parse(text, at, None, strict=True)]
-        return self.append("", at, [{**old[i], **additions[i]} for i in order])
+    def change(self, text: str, changed: Mapping[int, Any]) -> str:
+        return self.dump_list(list(starmap(changed.get, enumerate(self.records(text)))))
 
-    def edit(
-        self,
-        text: str,
-        at: str | None,
-        body: str | None,
-        old: Sequence[Any],
-        new: Sequence[Any | None],
-    ) -> str:
-        return self.append("", at, [record for record in new if record is not None])
+    def arrange(self, text: str, order: Sequence[int]) -> str:
+        return self.dump_list([self.records(text)[i] for i in order])
 
-    def append(self, text: str, at: str | None, records: Sequence[Mapping[str, Any]]) -> str:
+    def add_fields(self, text: str, additions: Sequence[Mapping[str, Any]]) -> str:
+        pairs = zip(self.records(text), additions, strict=True)
+        return self.dump_list([{**record, **new} for record, new in pairs])
+
+    def append(self, text: str, records: Sequence[Mapping[str, Any]]) -> str:
         blocks = ["".join(f"{k}: {v}\n" for k, v in record.items()) for record in records]
         return "\n".join([*([text] if text else []), *blocks])
 
+    def records(self, text: str) -> list[dict[str, str]]:
+        return [found.raw for found in self.parse(text)]
+
 
 class TestANewFormat:
-    """One class and a place in FORMATS are enough for every command."""
+    """One class that is registered is enough for every command."""
 
     @pytest.fixture(autouse=True)
     def tools(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(_files, "FORMATS", (*FORMATS, Recfile()))
+        monkeypatch.setitem(FORMATS, ".rec", Recfile)
         monkeypatch.chdir(tmp_path)
         Path("data.py").write_text(TOOLS, encoding="utf-8")
         Path("pyproject.toml").write_text('[tool.fiche]\nstore = "data.py"\n', encoding="utf-8")
@@ -196,6 +188,44 @@ class TestANewFormat:
         Path("more.rec").write_text("name: ty\n", encoding="utf-8")
         assert main(["import", "tools", "more.rec", "--map", "name=id"]) == 0
         assert Path("tools.rec").read_text(encoding="utf-8").endswith("\nid: ty\n")
+
+
+class TestRegistering:
+    def test_an_extension_has_one_format(self) -> None:
+        with pytest.raises(TypeError, match=r"\.csv files already have the format Csv"):
+            register(".csv")(Recfile)
+
+    def test_a_module_can_be_loaded_again(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setitem(FORMATS, ".rec", Recfile)
+        again = type("Recfile", (Recfile,), {"__module__": Recfile.__module__})
+        assert register(".rec")(again) is again
+        assert FORMATS[".rec"] is again
+
+    @pytest.mark.parametrize("suffix", ["rec", ".REC", ".tar.gz"])
+    def test_an_extension_that_never_matches_is_refused(self, suffix: str) -> None:
+        with pytest.raises(TypeError, match="in lowercase, with one dot"):
+            register(suffix)(Recfile)
+
+    def test_a_format_that_is_not_finished_is_refused(self) -> None:
+        class Half(Lines):
+            def read_line(self, line: str) -> str:
+                return line
+
+        with pytest.raises(TypeError, match="the format Half still needs write_line"):
+            register(".half")(Half)
+
+
+def test_a_format_without_room_for_more_fields_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Names(Lines):
+        def read_line(self, line: str) -> dict[str, str]:
+            return {"name": line}
+
+        def write_line(self, record: Mapping[str, Any]) -> str:
+            return f"{record['name']}\n"
+
+    monkeypatch.setitem(FORMATS, ".names", Names)
+    with pytest.raises(RewriteError, match="there is no place for id in this format"):
+        rewrite(Path("a.names"), "git\n", None, [{"id": "a"}], [0])
 
 
 def test_a_record_does_not_go_to_a_file_that_fiche_can_not_read(

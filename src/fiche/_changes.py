@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, _Entry, freeze
-from fiche._files import find_format, format_of
+from fiche._files import find_format, is_single
 from fiche._move import _with_pattern
 
 if TYPE_CHECKING:
@@ -227,9 +227,7 @@ def _same_page(
     """Pairs of records without a key that come from the same file, if it holds only one."""
     if new.key is not None or new.unique:
         return []
-    pages = {
-        e.source.path.relative_to(old.root): e for e in removed if format_of(e.source.path).single
-    }
+    pages = {e.source.path.relative_to(old.root): e for e in removed if is_single(e.source.path)}
     found = ((pages.get(e.source.path.relative_to(new.root)), e) for e in added)
     return [(before, after) for before, after in found if before is not None]
 

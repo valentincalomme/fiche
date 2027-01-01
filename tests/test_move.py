@@ -10,8 +10,9 @@ from pydantic import BaseModel
 from answers import answer
 from fiche import Collection, Key, Ref, Store, content_hash
 from fiche.__main__ import main
-from fiche._files import append, dump, has_comments, parse, suffixes
+from fiche._files import append, dump, has_comments, parse
 from fiche._fix import write
+from fiche._formats._base import FORMATS
 from fiche._move import MoveError, plan_convert, plan_import
 from fiche._paths import matches
 from fiche._wizard import add
@@ -54,7 +55,7 @@ def test_convert_keeps_every_value(tmp_path: Path, start: str, end: str) -> None
     assert list(items(tmp_path, f"*{end}").load()) == expected
 
 
-@pytest.mark.parametrize("suffix", [s for s in suffixes() if s not in (*LISTS[4:], ".txt")])
+@pytest.mark.parametrize("suffix", [s for s in FORMATS if s not in (*LISTS[4:], ".txt")])
 def test_convert_to_a_file_each_and_back(tmp_path: Path, suffix: str) -> None:
     text = dump(Path("all.yaml"), ITEMS, None, None, many=True)
     (tmp_path / "all.yaml").write_text(text, encoding="utf-8")

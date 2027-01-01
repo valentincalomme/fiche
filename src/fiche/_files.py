@@ -1,21 +1,24 @@
 """Read records from files of any format, and rewrite those files with small edits.
 
-`FORMATS` is the only place that connects the extension of a file to a format.
-
 These functions do what is the same for every format, and leave the rest to its class.
 """
 
 from __future__ import annotations
 
 from contextlib import contextmanager
+from importlib import import_module
+from pkgutil import iter_modules
 from typing import TYPE_CHECKING, Any
 
-from fiche._formats._csv import Csv, Tsv
-from fiche._formats._json import Json, Jsonc, Jsonl
-from fiche._formats._markdown import Markdown
-from fiche._formats._text import Text
-from fiche._formats._toml import Toml
-from fiche._formats._yaml import Yaml
+from fiche import _formats
+from fiche._formats._base import (
+    FORMATS,
+    CommentFormat,
+    Document,
+    FieldFormat,
+    ListFormat,
+    RewriteError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
@@ -23,47 +26,41 @@ if TYPE_CHECKING:
 
     from fiche._formats._base import Format, Found
 
-# All of these are plain text that Git can show line by line. Formats such as Excel
-# workbooks or SQLite databases are left out on purpose, since their changes can't be read.
-FORMATS: tuple[Format, ...] = (
-    Yaml(),
-    Toml(),
-    Json(),
-    Jsonc(),
-    Jsonl(),
-    Csv(),
-    Tsv(),
-    Text(),
-    Markdown(),
-)
+# Each module in the folder registers its formats, so that there is no list to keep up to date.
+# All of them are plain text that Git can show line by line. Formats such as Excel workbooks or
+# SQLite databases are left out on purpose, since their changes can't be read.
+for _module in iter_modules(_formats.__path__):
+    import_module(f"{_formats.__name__}.{_module.name}")
 
 
-def suffixes() -> list[str]:
-    return [suffix for one in FORMATS for suffix in one.suffixes]
-
-
-def find_format(path: PurePath) -> Format | None:
+def find_format(path: PurePath) -> type[Format] | None:
     """The format of a file, from its extension, or None if fiche can't read it."""
-    suffix = path.suffix.lower()
-    return next((one for one in FORMATS if suffix in one.suffixes), None)
+    return FORMATS.get(path.suffix.lower())
 
 
-def format_of(path: PurePath) -> Format:
+def is_single(path: PurePath) -> bool:
+    """Whether a file like this always holds one record, and never a list."""
+    return not issubclass(format_of(path), ListFormat)
+
+
+def format_of(path: PurePath) -> type[Format]:
     """The format of a file, or a ValueError that says which ones there are."""
     found = find_format(path)
     if found is None:
         suffix = path.suffix.lower()
-        raise ValueError(f"unsupported file type {suffix!r}, use one of {', '.join(suffixes())}")
+        raise ValueError(f"unsupported file type {suffix!r}, use one of {', '.join(FORMATS)}")
     return found
 
 
 @contextmanager
-def _format(path: PurePath) -> Generator[Format]:
+def _format(
+    path: PurePath, at: str | None = None, body: str | None = None, *, strict: bool = True
+) -> Generator[Format]:
     """The format of a file, of which every error is a ValueError."""
-    found = format_of(path)
+    kind = format_of(path)
     try:
-        yield found
-    except found.errors as error:
+        yield kind(at, body, strict)
+    except kind.errors as error:
         raise ValueError(str(error)) from error
 
 
@@ -100,8 +97,8 @@ def parse(
     Unless `strict`, accept a field that is written twice, and use its last value. Also accept
     a CSV file that uses semicolons, which then has a single column.
     """
-    with _format(path) as found:
-        yield from found.parse(_normal(text), at, body, strict=strict)
+    with _format(path, at, body, strict=strict) as found:
+        yield from found.parse(_normal(text))
 
 
 def rewrite(
@@ -116,8 +113,17 @@ def rewrite(
     `additions` has an entry per record in the file. Everything else in the text, such as
     comments, stays as it is. The caller must check the result by parsing it.
     """
-    with _format(path) as found:
-        return _keeping_line_ends(text, lambda t: found.rewrite(t, at, additions, order))
+    with _format(path, at) as found:
+
+        def change(text: str) -> str:
+            if any(additions):
+                if not isinstance(found, FieldFormat):
+                    names = ", ".join(dict.fromkeys(name for new in additions for name in new))
+                    raise RewriteError(f"there is no place for {names} in this format")
+                text = found.add_fields(text, additions)
+            return text if list(order) == sorted(order) else _arrange(found, text, order)
+
+        return _keeping_line_ends(text, change)
 
 
 def edit(
@@ -130,38 +136,61 @@ def edit(
     the result by parsing it.
     """
     old = [found.raw for found in parse(path, text, at, body)]
-    with _format(path) as found:
-        return _keeping_line_ends(text, lambda t: found.edit(t, at, body, old, records))
+    pairs = list(enumerate(zip(old, records, strict=True)))
+    changed = {i: new for i, (before, new) in pairs if new is not None and new != before}
+    kept = [i for i, (_, new) in pairs if new is not None]
+    with _format(path, at, body) as found:
+
+        def change(text: str) -> str:
+            if changed:
+                text = found.change(text, changed)
+            return text if len(kept) == len(records) else _arrange(found, text, kept)
+
+        return _keeping_line_ends(text, change)
+
+
+def _arrange(found: Format, text: str, order: Sequence[int]) -> str:
+    assert isinstance(found, ListFormat)  # a single record can't be moved, and goes with its file
+    return found.arrange(text, order)
 
 
 def dump(
     path: Path, records: Sequence[Mapping[str, Any]], at: str | None, body: str | None, many: bool
 ) -> str:
     """The text of a new file. Unless `many`, it holds a single record and not a list."""
-    with _format(path) as found:
-        return found.dump(records, at, body, many=many)
+    with _format(path, at, body) as found:
+        if not many:
+            (record,) = records
+            return found.dump_one(record)
+        if not isinstance(found, ListFormat):
+            raise RewriteError(f"a {type(found).__name__} file holds a single record")
+        return found.dump_list(records)
 
 
 def append(path: Path, text: str, at: str | None, records: Sequence[Mapping[str, Any]]) -> str:
     """Add records at the end of a file's list, and leave the rest of the text as it is."""
-    with _format(path) as found:
-        return _keeping_line_ends(text, lambda t: found.append(t, at, records))
+    with _format(path, at) as found:
+        if not isinstance(found, ListFormat):
+            raise RewriteError("this file holds a single record, not a list")
+        return _keeping_line_ends(text, lambda t: found.append(t, records))
 
 
 def holds_list(path: Path, text: str, at: str | None) -> bool:
-    with _format(path) as found:
-        return found.holds_list(_normal(text), at)
+    with _format(path, at) as found:
+        if isinstance(found, Document):
+            return found.holds_list(_normal(text))
+        return isinstance(found, ListFormat)
 
 
 def other_entries(path: Path, text: str, at: str | None) -> list[str]:
     """What a file holds next to the entry with its records."""
-    with _format(path) as found:
-        return found.other_entries(_normal(text), at)
+    with _format(path, at) as found:
+        return found.other_entries(_normal(text)) if isinstance(found, Document) else []
 
 
 def has_comments(path: Path, text: str) -> bool:
     with _format(path) as found:
-        return found.has_comments(_normal(text))
+        return isinstance(found, CommentFormat) and found.has_comments(_normal(text))
 
 
 def _normal(text: str) -> str:

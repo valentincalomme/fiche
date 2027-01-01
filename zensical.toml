@@ -38,6 +38,7 @@ nav = [
             { "Suggestions in VS Code" = "guides/editor.md" },
             { "Git hooks and CI" = "guides/ci.md" },
             { "Coding agents" = "guides/agents.md" },
+            { "Your own file format" = "guides/custom-formats.md" },
         ] },
         { "Understand it" = [
             { "Problems and solutions" = "guides/problems.md" },

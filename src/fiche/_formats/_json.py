@@ -4,63 +4,82 @@ from __future__ import annotations
 
 import json
 import re
+from itertools import starmap
 from typing import TYPE_CHECKING, Any
 
 from fiche._formats._base import (
     Additions,
+    CommentFormat,
     Document,
-    Found,
+    FieldFormat,
+    Lines,
     Record,
     RewriteError,
-    Rows,
-    _ended,
     _goes_first,
     _plain,
     _refuse_repeated,
     holder_of,
+    register,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 
-class Json(Document):
-    suffixes = (".json",)
+class JsonFormat(FieldFormat):
+    """What files with one JSON value and files with many have in common."""
+
+    def read(self, text: str) -> Any:
+        """A JSON value. Unless `strict`, a field that is written twice has its last value."""
+        return json.loads(text, object_pairs_hook=_fields if self.strict else None)
+
+
+@register(".json")
+class Json(JsonFormat, Document):
     schemas = "json"
 
-    def load(self, text: str, *, strict: bool = True) -> Any:
-        return _load_json(text, strict)
+    def load(self, text: str) -> Any:
+        return self.read(text)
 
     def editable(self, text: str) -> Any:
         """The value of a file that is about to be written again."""
         return json.loads(text)
 
-    def rewrite(self, text: str, at: str | None, additions: Additions, order: Sequence[int]) -> str:
-        return _rewrite_json(text, self.editable(text), at, additions, order)
+    def change(self, text: str, changed: Mapping[int, Any]) -> str:
+        return self._edit(text, lambda items: list(starmap(changed.get, enumerate(items))))
 
-    def edit(
-        self,
-        text: str,
-        at: str | None,
-        body: str | None,
-        old: Sequence[Any],
-        new: Sequence[Any | None],
-    ) -> str:
+    def add_fields(self, text: str, additions: Additions) -> str:
+        return self._edit(
+            text,
+            lambda items: [
+                _merged(item, new) if new else item
+                for item, new in zip(items, additions, strict=True)
+            ],
+        )
+
+    def arrange(self, text: str, order: Sequence[int]) -> str:
+        return self._edit(text, lambda items: [items[i] for i in order])
+
+    def _edit(self, text: str, edit: Callable[[Iterable[Any]], list[Any]]) -> str:
+        """Change the list of records, or a list with only the single one."""
         data = self.editable(text)
-        many = isinstance(holder_of(data, at), list)
-        records = _plain([record for record in new if record is not None] if many else new[0])
-        return str(_json_style(text)(records if at is None else {**data, at: records}))
+        holder = holder_of(data, self.at)
+        records = edit(holder) if isinstance(holder, list) else edit([holder])[0]
+        new = _plain(records)
+        return str(_json_style(text)(new if self.at is None else {**data, self.at: new}))
 
-    def dump(
-        self, records: Sequence[Record], at: str | None, body: str | None, *, many: bool
-    ) -> str:
-        plain = [_plain(record) for record in records]
-        data = plain if many else plain[0]
-        return _new_json(data if at is None else {at: data})
+    def dump_one(self, record: Record) -> str:
+        return self._dump(_plain(record))
 
-    def append(self, text: str, at: str | None, records: Sequence[Record]) -> str:
+    def dump_list(self, records: Sequence[Record]) -> str:
+        return self._dump([_plain(record) for record in records])
+
+    def _dump(self, data: Any) -> str:
+        return _new_json(data if self.at is None else {self.at: data})
+
+    def append(self, text: str, records: Sequence[Record]) -> str:
         data = self.editable(text)
-        items = holder_of(data, at)
+        items = holder_of(data, self.at)
         if not isinstance(items, list):
             raise RewriteError("this file holds a single record, not a list")
         items += [_plain(r) for r in records]
@@ -68,11 +87,10 @@ class Json(Document):
         return str((_json_style(text) if len(items) > len(records) else _new_json)(data))
 
 
-class Jsonc(Json):
-    suffixes = (".jsonc",)
-
-    def load(self, text: str, *, strict: bool = True) -> Any:
-        return super().load(_without_comments(text), strict=strict)
+@register(".jsonc")
+class Jsonc(Json, CommentFormat):
+    def load(self, text: str) -> Any:
+        return super().load(_without_comments(text))
 
     def editable(self, text: str) -> Any:
         if _without_comments(text) != text:
@@ -84,76 +102,24 @@ class Jsonc(Json):
         return re.search(r"//|/\*", re.sub(string, "", text)) is not None
 
 
-class Jsonl(Rows):
-    suffixes = (".jsonl",)
+@register(".jsonl")
+class Jsonl(JsonFormat, Lines):
+    def read_line(self, line: str) -> Any:
+        return self.read(line)
 
-    def parse(
-        self, text: str, at: str | None, body: str | None, *, strict: bool
-    ) -> Iterator[Found]:
-        for number, line in enumerate(text.split("\n"), start=1):
-            if line.strip():
-                try:
-                    yield Found(f"line {number}", number, _load_json(line, strict))
-                except ValueError as error:
-                    raise ValueError(f"line {number}: {error}") from error
+    def write_line(self, record: Record) -> str:
+        return json.dumps(_plain(record), ensure_ascii=False) + "\n"
 
-    def rewrite(self, text: str, at: str | None, additions: Additions, order: Sequence[int]) -> str:
-        lines = [line for line in text.split("\n") if line.strip()]
-        lines = [
-            _json_line(_merged(json.loads(line), new)) if new else line + "\n"
-            for line, new in zip(lines, additions, strict=True)
-        ]
-        return "".join(lines[i] for i in order)
-
-    def edit(
-        self,
-        text: str,
-        at: str | None,
-        body: str | None,
-        old: Sequence[Any],
-        new: Sequence[Any | None],
-    ) -> str:
-        lines = [line for line in text.split("\n") if line.strip()]
-        return "".join(
-            line + "\n" if record == before else _json_line(record)
-            for line, before, record in zip(lines, old, new, strict=True)
-            if record is not None
-        )
-
-    def append(self, text: str, at: str | None, records: Sequence[Record]) -> str:
-        return _ended(text) + "".join(map(_json_line, records))
+    def add_fields(self, text: str, additions: Additions) -> str:
+        records = enumerate(zip(self.parse(text), additions, strict=True))
+        return self.change(text, {i: _merged(old.raw, new) for i, (old, new) in records if new})
 
 
-def _json_line(record: Any) -> str:
-    return json.dumps(_plain(record), ensure_ascii=False) + "\n"
-
-
-def _load_json(text: str, strict: bool) -> Any:
-    def fields(pairs: Sequence[tuple[str, Any]]) -> dict[str, Any]:
-        result = dict(pairs)
-        if len(result) < len(pairs):
-            _refuse_repeated([name for name, _ in pairs])
-        return result
-
-    return json.loads(text, object_pairs_hook=fields if strict else None)
-
-
-def _rewrite_json(
-    text: str, data: Any, at: str | None, additions: Additions, order: Sequence[int]
-) -> str:
-    dump = _json_style(text)
-    records = data if at is None else data[at]
-    many = isinstance(records, list)
-    items = [
-        _merged(item, new) if new else item
-        for item, new in zip(records if many else [records], additions, strict=True)
-    ]
-    changed = [items[i] for i in order] if many else items[0]
-    if at is None:
-        data = changed
-    else:
-        data[at] = changed
-    return str(dump(data))
+def _fields(pairs: Sequence[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) < len(pairs):
+        _refuse_repeated([name for name, _ in pairs])
+    return result
 
 
 def _merged(record: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:

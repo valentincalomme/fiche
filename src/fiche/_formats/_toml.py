@@ -10,57 +10,49 @@ from typing import TYPE_CHECKING, Any
 
 from fiche._formats._base import (
     Additions,
+    CommentFormat,
     Document,
     Record,
     RewriteError,
     _ended,
     _move,
     _plain,
+    register,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 
-class Toml(Document):
-    suffixes = (".toml",)
+@register(".toml")
+class Toml(Document, CommentFormat):
+    blanks = (None,)
     schemas = "toml"
 
-    def shows(self, value: Any) -> bool:
-        return value is not None
-
-    def load(self, text: str, *, strict: bool = True) -> Any:
+    def load(self, text: str) -> Any:
         return tomllib.loads(text)
 
-    def rewrite(self, text: str, at: str | None, additions: Additions, order: Sequence[int]) -> str:
-        result = _add_to_toml(text, at, additions)
-        return result if list(order) == sorted(order) else _move_toml(result, at, order)
+    def change(self, text: str, changed: Mapping[int, Any]) -> str:
+        return _edit_toml(text, self.at, changed, [found.raw for found in self.parse(text)])
 
-    def edit(
-        self,
-        text: str,
-        at: str | None,
-        body: str | None,
-        old: Sequence[Any],
-        new: Sequence[Any | None],
-    ) -> str:
-        result = _edit_toml(text, at, new, old)
-        order = [i for i, record in enumerate(new) if record is not None]
-        return result if len(order) == len(new) else _move_toml(result, at, order)
+    def add_fields(self, text: str, additions: Additions) -> str:
+        return _add_to_toml(text, self.at, additions)
 
-    def dump(
-        self, records: Sequence[Record], at: str | None, body: str | None, *, many: bool
-    ) -> str:
-        if many:
-            return self.append("", at, records)
-        return ("" if at is None else f"[{_toml_key(at)}]\n") + _toml_fields(records[0])
+    def arrange(self, text: str, order: Sequence[int]) -> str:
+        return _move_toml(text, self.at, order)
 
-    def append(self, text: str, at: str | None, records: Sequence[Record]) -> str:
-        if at is None:
+    def dump_one(self, record: Record) -> str:
+        return ("" if self.at is None else f"[{_toml_key(self.at)}]\n") + _toml_fields(record)
+
+    def dump_list(self, records: Sequence[Record]) -> str:
+        return self.append("", records)
+
+    def append(self, text: str, records: Sequence[Record]) -> str:
+        if self.at is None:
             raise RewriteError("a TOML list needs a name, so set at= on the collection")
         for record in records:
             gap = "\n" if text.strip() else ""
-            text = f"{_ended(text)}{gap}[[{_toml_key(at)}]]\n{_toml_fields(record)}"
+            text = f"{_ended(text)}{gap}[[{_toml_key(self.at)}]]\n{_toml_fields(record)}"
         return text
 
     def has_comments(self, text: str) -> bool:
@@ -81,8 +73,6 @@ def _toml_starts(lines: Sequence[str], at: str, count: int) -> list[int]:
 
 
 def _add_to_toml(text: str, at: str | None, additions: Additions) -> str:
-    if not any(additions):
-        return text
     lines = text.split("\n")
     if at is None:
         first = (i for i, v in enumerate(lines) if v.strip() and not v.lstrip().startswith("#"))
@@ -100,7 +90,7 @@ def _add_to_toml(text: str, at: str | None, additions: Additions) -> str:
     return "\n".join(lines)
 
 
-def _edit_toml(text: str, at: str | None, records: Sequence[Any | None], old: Sequence[Any]) -> str:
+def _edit_toml(text: str, at: str | None, changed: Mapping[int, Any], old: Sequence[Any]) -> str:
     lines = text.split("\n")
     if at is None:
         starts = [-1]
@@ -108,9 +98,8 @@ def _edit_toml(text: str, at: str | None, records: Sequence[Any | None], old: Se
         starts = [i for i, line in enumerate(lines) if line.strip() == f"[{at}]"]
     else:
         starts = _toml_starts(lines, at, len(old))
-    for i, before, record in reversed(list(zip(range(len(old)), old, records, strict=True))):
-        if record is None:
-            continue
+    for i, record in sorted(changed.items(), reverse=True):
+        before = old[i]
         for name in [n for n in before if n not in record or record[n] != before[n]]:
             field = re.compile(rf"""\s*(["']?){re.escape(name)}\1\s*=""")
             stop = starts[i + 1] if i + 1 < len(starts) else len(lines)

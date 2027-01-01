@@ -10,7 +10,8 @@ from itertools import starmap
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from fiche._files import FORMATS, find_format
+from fiche._files import find_format
+from fiche._formats._base import FORMATS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -112,8 +113,8 @@ def _globs(pattern: str) -> dict[str, str]:
     if found is not None and found.schemas:
         return {pattern: found.schemas}
     if pattern.endswith("/*"):
-        kinds = sorted((one.schemas, one.suffixes) for one in FORMATS if one.schemas)
-        return {pattern + suffix: kind for kind, suffixes in kinds for suffix in suffixes}
+        kinds = sorted((one.schemas, suffix) for suffix, one in FORMATS.items() if one.schemas)
+        return {pattern + suffix: kind for kind, suffix in kinds}
     return {}
 
 
