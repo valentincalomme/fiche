@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from fiche._paths import near
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from fiche._collection import Collection
     from fiche._store import Store
@@ -123,6 +123,7 @@ def plan_skill(stores: Mapping[str, Store], file: Path, given: str | None) -> di
         table=_table(stores, file, here),
     )
     paths = [here / folder / NAME / "SKILL.md" for folder in FOLDERS]
+    _refuse_links(paths, here)
     changes = {}
     for path in paths:
         old = path.read_text(encoding="utf-8") if path.exists() else None
@@ -131,6 +132,22 @@ def plan_skill(stores: Mapping[str, Store], file: Path, given: str | None) -> di
         if old != text:
             changes[path] = text
     return changes
+
+
+def _refuse_links(paths: Sequence[Path], here: Path) -> None:
+    """Writing through a link would change a file elsewhere, such as the skill of another project.
+
+    One folder that links to the other is fine, and a way to have the skill only once.
+    """
+    own = {here.resolve() / path.relative_to(here) for path in paths}
+    for path in paths:
+        if path.resolve() not in own:
+            parts = [*reversed(path.parents), path]
+            link = next(p for p in parts if p.is_relative_to(here) and p.is_symlink())
+            raise SkillError(
+                f"{link.relative_to(here).as_posix()} is a link to another place, "
+                "so nothing was changed"
+            )
 
 
 def write_skill(files: Mapping[Path, str]) -> None:

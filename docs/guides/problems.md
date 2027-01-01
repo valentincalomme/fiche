@@ -170,6 +170,7 @@ fiche changes text, and [refuses](tidy.md#how-files-are-changed) when it can't k
 | `has comments or isn't plain JSON, so it was left alone` | Add what the message shows to `.vscode/settings.json` yourself |
 | `that was edited, remove it first` | Remove that entry from `tombi.toml`, and run `fiche vscode` again |
 | `was not written by this command, so it was left alone` | You have a skill of your own with this name. Rename it. |
+| `is a link to another place, so nothing was changed` | `fiche skill` would change files outside of this project. Replace the link with a folder. |
 | `a database in memory only works from Python` | Give `fiche sqlite` the name of a file, or use [`to_sqlite`](../cookbook/sql.md#from-python) |
 | `exists and was not made by this command, so it was left alone` | Choose another file for the database |
 | `can't write the database` | What follows is what SQLite says. `table ... already exists` means that the open database has it already, or that a collection is called `projects_history`. A number can also be too large for SQLite. |

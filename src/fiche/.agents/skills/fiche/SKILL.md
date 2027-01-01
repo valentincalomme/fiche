@@ -75,6 +75,7 @@ site = data[Project].get("recipe-site")
 
 - Extend `Record` for what has its own files, and `BaseModel` for a part of a record.
 - The decorator says where the files are, relative to the folder of the store. The model doesn't.
+- A collection is called after its file or folder, here `skills` and `projects`. Commands take that name, and not the one of the class.
 - `Key()` is an ID that people write, and `Key(slug("name"))` one that is made if it's missing. Leave IDs out if nothing refers to the record.
 - `Unique()` is for a value that can't repeat, and `unique=["folder", "title"]` in the decorator for a combination.
 - `Ref(Skill)` holds the ID of another record. Never copy the fields of that record.
