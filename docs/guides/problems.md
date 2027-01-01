@@ -191,6 +191,7 @@ fiche changes text, and [refuses](tidy.md#how-files-are-changed) when it can't k
 | --- | --- |
 | `Nothing was saved. Look at` | The fields that it names have a message of their own |
 | `This field is required` | Fill it in |
+| `Nothing was saved. Say which file the record goes to.` | Choose a file at **Save in**, or type the name of a new one |
 | `changed in the file meanwhile. Reload the page.` | Someone or something else changed this field. Reload to see the new value, and make your change again. |
 | `is no longer in the files. Reload the page.` | The record was removed or got another ID |
 | `fiche doesn't answer. Is it still running in your terminal?` | Start `fiche edit` again, and open the new address |

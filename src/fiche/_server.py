@@ -10,10 +10,12 @@ import json
 import os
 import threading
 from collections.abc import Mapping
+from contextlib import contextmanager
 from datetime import date, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from importlib import resources
+from pathlib import Path
 from socketserver import ThreadingTCPServer
 from typing import TYPE_CHECKING, Any, get_args, get_origin
 from urllib.parse import unquote
@@ -22,18 +24,27 @@ import yaml
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
-from fiche._collection import file_name
+from fiche._collection import Source, file_name
 from fiche._files import _yaml_scalar
 from fiche._fix import write
-from fiche._links import plan_set
-from fiche._move import MoveError
+from fiche._links import plan_delete, plan_set
+from fiche._move import MoveError, open_places, plan_add
 from fiche._paths import from_here, near
-from fiche._questions import Question, bare, find_errors, question, read_answer
+from fiche._questions import (
+    Question,
+    bare,
+    find_errors,
+    first_text,
+    is_generated,
+    question,
+    read_answer,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Generator, Iterable, Sequence
 
     from fiche._collection import Collection, Problem, _Entry
+    from fiche._links import Effect
     from fiche._store import Store
 
 HOST = "127.0.0.1"
@@ -113,18 +124,29 @@ class _Handler(BaseHTTPRequestHandler):
         # Only a browser sends this, and a page can't change it
         if self.headers["Origin"] is None:
             raise RequestError(HTTPStatus.FORBIDDEN, "only the page itself can save")
-        if self.path != "/set":
+        if self.path not in ("/set", "/add", "/delete"):
             raise RequestError(HTTPStatus.NOT_FOUND, "there is nothing here")
         if body is None:
             raise RequestError(HTTPStatus.BAD_REQUEST, "this request is too large")
         try:
-            asked = json.loads(body)
-            name, key = str(asked["collection"]), str(asked["key"])
-            values, before = dict(asked["values"]), dict(asked["before"])
+            change = self._change(json.loads(body))
         except (KeyError, TypeError, ValueError) as error:
             raise RequestError(HTTPStatus.BAD_REQUEST, "can't read this request") from error
         with self._site.saving:
-            return save(self._site.store, name, key, values, before)
+            return change(self._site.store)
+
+    def _change(self, asked: Any) -> Callable[[Store], dict[str, Any]]:
+        """What a request asks for. Raises an error if a part of it is missing."""
+        name = str(asked["collection"])
+        if self.path == "/add":
+            new, file = dict(asked["values"]), str(asked["file"] or "")
+            return lambda store: add(store, name, new, file)
+        key, before = str(asked["key"]), dict(asked["before"])
+        if self.path == "/delete":
+            agreed = asked["agreed"]
+            return lambda store: delete(store, name, key, before, agreed)
+        values = dict(asked["values"])
+        return lambda store: save(store, name, key, values, before)
 
     def _answer(self, make: Any, kind: str = "application/json") -> None:
         status = HTTPStatus.OK
@@ -171,9 +193,12 @@ def show_collection(store: Store, name: str) -> dict[str, Any]:
     places = {entry.source.place for entry in entries[name]}
     patterns = {collection.root / collection.pattern, *collection._paths()}
     questions = _questions(store, collection)
+    body = collection.body
     return {
         "name": name,
         "key": file_name(collection.model, collection.key) if collection.key else None,
+        "pattern": collection.pattern,
+        "places": open_places(collection),
         "fields": [
             {
                 "name": asked.name,
@@ -181,7 +206,9 @@ def show_collection(store: Store, name: str) -> dict[str, Any]:
                 "kind": _kind(collection, asked, entries[name]),
                 "choices": asked.choices,
                 "target": asked.target,
-                "required": asked.required,
+                "required": _is_required(collection, asked),
+                "generated": is_generated(collection, asked.field),
+                "start": first_text(collection, asked.field) if asked.field == body else None,
                 "default": _default(collection, asked),
             }
             for asked in questions
@@ -210,21 +237,93 @@ def save(
 ) -> dict[str, Any]:
     """Change the fields in `values`, unless a file has something else than `before` by now."""
     collection = _find_collection(store, name)
-    asked = {q.name: q for q in _questions(store, collection)}
+    asked = _questions(store, collection)
+    _refuse_changed(collection, asked, key, before)
+    given = _given(collection, asked, values)
+    with _refused():
+        setting = plan_set(store, name, key, given, [n for n in values if n not in given])
+        write(setting.changes)
+    return {"files": [near(c.path) for c in setting.changes], "unused": setting.unused}
+
+
+def add(store: Store, name: str, values: Mapping[str, Any], file: str) -> dict[str, Any]:
+    """Add a record. `file` is where, if the collection leaves that open."""
+    collection = _find_collection(store, name)
+    asked = _questions(store, collection)
+    given = _given(collection, asked, {**{q.name: None for q in asked}, **values})
+    if collection.body is not None:
+        given.setdefault(file_name(collection.model, collection.body), "")
+    if not file and open_places(collection) is not None:
+        message = "Nothing was saved. Say which file the record goes to."
+        raise RequestError(HTTPStatus.UNPROCESSABLE_ENTITY, message)
+    with _refused():
+        source = Source(Path("new record"), "")
+        addition = plan_add(store, name, [(given, source)], typed=False, file=file or None)
+        write(addition.changes)
+    return {"files": [near(c.path) for c in addition.changes], "unused": []}
+
+
+def delete(
+    store: Store, name: str, key: str, before: Mapping[str, Any], agreed: Any
+) -> dict[str, Any]:
+    """Delete a record, if `agreed` is exactly what that does. Otherwise, only say what it does."""
+    collection = _find_collection(store, name)
+    _refuse_changed(collection, _questions(store, collection), key, before)
+    with _refused():
+        deletion = plan_delete(store, name, [key])
+        effects = {
+            "deleted": [_effect(e) for e in deletion.deleted],
+            "changed": [_effect(e) for e in deletion.cleared],
+        }
+        done = agreed == effects
+        if done:
+            write(deletion.changes)
+    return {
+        "done": done,
+        "effects": effects,
+        "files": [near(c.path) for c in deletion.changes],
+        "unused": [f"{label} is not used by any record" for label in deletion.unused],
+    }
+
+
+def _effect(effect: Effect) -> str:
+    reason = f": {effect.reason}" if effect.reason else ""
+    return f"{effect.name} {effect.label} ({near(effect.path)}){reason}"
+
+
+@contextmanager
+def _refused() -> Generator[None]:
+    """Tell the page why a change can't be made."""
+    try:
+        yield
+    except (MoveError, OSError) as error:
+        raise RequestError(HTTPStatus.UNPROCESSABLE_ENTITY, str(error)) from error
+
+
+def _refuse_changed(
+    collection: Collection[Any], asked: Iterable[Question], key: str, before: Mapping[str, Any]
+) -> None:
+    """Stop if the files have something else by now than what the page shows."""
     entry = next((e for e in collection._read()[0] if _key(collection, e) == key), None)
     if entry is None:
         raise RequestError(
             HTTPStatus.CONFLICT, f"{key} is no longer in the files. Reload the page."
         )
-    changed = {n: "" for n in values if n in asked and _shown(asked[n], entry) != before.get(n)}
+    changed = [q.name for q in asked if q.name in before and _shown(q, entry) != before[q.name]]
     if changed:
         message = f"{', '.join(changed)} changed in the file meanwhile. Reload the page."
         raise RequestError(HTTPStatus.CONFLICT, message)
 
+
+def _given(
+    collection: Collection[Any], questions: Iterable[Question], values: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The values to write for what was filled in, without the fields that are empty."""
+    asked = {q.name: q for q in questions}
     given, wrong = {}, {}
     for field, answer in values.items():
         if answer in (None, "", []):
-            if field in asked and asked[field].required:
+            if field in asked and _is_required(collection, asked[field]):
                 wrong[field] = "This field is required"
             continue
         given[field] = answer
@@ -235,12 +334,12 @@ def save(
     if wrong:
         message = f"Nothing was saved. Look at {', '.join(wrong)}."
         raise RequestError(HTTPStatus.UNPROCESSABLE_ENTITY, message, wrong)
-    try:
-        setting = plan_set(store, name, key, given, [n for n in values if n not in given])
-        write(setting.changes)
-    except (MoveError, OSError) as error:
-        raise RequestError(HTTPStatus.UNPROCESSABLE_ENTITY, str(error)) from error
-    return {"files": [near(c.path) for c in setting.changes], "unused": setting.unused}
+    return given
+
+
+def _is_required(collection: Collection[Any], asked: Question) -> bool:
+    # A Markdown file without text has an empty text, and the model decides if that is fine
+    return asked.required and asked.field != collection.body
 
 
 def _find_collection(store: Store, name: str) -> Collection[Any]:
@@ -267,8 +366,8 @@ def _words(problem: Problem) -> str:
 
 def _kind(collection: Collection[Any], asked: Question, entries: Sequence[_Entry[Any]]) -> str:
     """How the page asks for a field."""
-    if asked.field in (collection.key, collection.body):
-        return "fixed"
+    if asked.field == collection.body:
+        return "body"
     if asked.choices or asked.target:
         return "choices" if asked.many else "choice"
     kind = bare(collection.model.model_fields[asked.field].annotation)
@@ -294,7 +393,7 @@ def _is_simple(kind: Any) -> bool:
 
 def _default(collection: Collection[Any], asked: Question) -> str:
     info = collection.model.model_fields[asked.field]
-    if info.is_required() or not info.default:
+    if info.is_required() or not info.default or asked.field == collection.body:
         return ""
     # Unlike a value from a file, this can be of any type. A secret one becomes asterisks.
     return _text(asked, to_jsonable_python(info.default, fallback=str))
@@ -326,7 +425,7 @@ def _text(asked: Question, value: Any) -> str:
 
 
 def _read(collection: Collection[Any], asked: Question, answer: Any) -> tuple[Any, str | None]:
-    if isinstance(answer, str) and answer[:1] not in ("[", "{"):
+    if isinstance(answer, str) and (answer[:1] not in ("[", "{") or asked.field == collection.body):
         return read_answer(collection, asked.field, answer)
     value = answer
     if isinstance(answer, str):

@@ -55,7 +55,7 @@ def make_parser() -> argparse.ArgumentParser:
         ("import", "add the records of another file"),
         ("convert", "change the format or layout of a collection's files"),
         ("set", "change fields of a record"),
-        ("edit", "change records in a web page on this computer"),
+        ("edit", "add, change and delete records in a web page on this computer"),
         ("rename", "change a record's key, and every link to it"),
         ("delete", "remove records, and what depends on them"),
         ("prune", "clean up after records that were removed by hand"),
