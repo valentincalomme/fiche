@@ -75,6 +75,8 @@ def is_generated(collection: Collection[Any], field: str) -> bool:
 
 def read_answer(collection: Collection[Any], field: str, text: str) -> tuple[Any, str | None]:
     """The value that a text stands for, or what is wrong with it."""
+    if field == collection.body and text and not text.endswith("\n"):
+        text += "\n"  # as an editor does at the end of a file
     written = file_name(collection.model, field)
     options: list[Callable[[], Any]] = [lambda: text, lambda: yaml.safe_load(text)]
     if is_list(collection.model.model_fields[field].annotation) and not text.startswith("["):

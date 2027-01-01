@@ -134,8 +134,6 @@ def plan_set(
             raise MoveError(f"{name} has no field {written!r}, only {', '.join(fields)}")
         if fields[written] == collection.key:
             raise MoveError(f"{written} is the key, change it with `fiche rename {name} {key} NEW`")
-        if fields[written] == collection.body:
-            raise MoveError(f"{written} is the text below the front matter, edit that in the file")
     entries, before = store._read()
     place = _find(store, entries, name, key)
     entry = entries[name][place[1]]
@@ -143,6 +141,8 @@ def plan_set(
         raise MoveError(f"{key!r} is not in its file yet, add it with `fiche check --fix`")
 
     raw = {n: v for n, v in entry.raw.items() if n not in removed}
+    if collection.body in removed and entry.source.path.suffix.lower() in (".md", ".markdown"):
+        raw[collection.body] = ""  # a Markdown file always has this field
     changed = collection._entry({**raw, **values}, entry.source)
     if changed.record is None:
         raise MoveError("nothing was changed:\n" + "\n".join(f"  {e}" for e in changed.errors))

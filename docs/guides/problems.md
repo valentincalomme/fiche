@@ -107,7 +107,6 @@ Python stops with one of these at the class, or when the store is first used.
 | `has no key to find a record by` | Give the class a `Key` |
 | `has no record`, `has several records` | Correct the ID. If several have it, `fiche check` shows where. |
 | `is the key, change it with` | Use [`fiche rename`](rename-delete.md#change-an-id), which also changes the links |
-| `is the text below the front matter, edit that in the file` | Open the Markdown file in your editor |
 | `is not in its file yet, add it with` | Run `fiche check --fix` first, which writes the ID down |
 | `can't be used:` | The new ID doesn't fit the type of the field |
 | `is already called that` | The old and the new ID are the same |
