@@ -12,23 +12,21 @@ from fiche._collection import Collection, Entry, by_file, file_name, freeze
 from fiche._draft import Draft, MoveError, explained, refuse
 from fiche._files import edit, holds_list, is_single, other_entries, rewrite
 from fiche._move import as_file_name, file_for, portable, sort_file
+from fiche._refs import Links
 
 if TYPE_CHECKING:
     from collections.abc import (
-        Callable,
-        Hashable,
-        Iterator,
+        Iterable,
         Mapping,
-        MutableMapping,
         Sequence,
     )
     from pathlib import Path
 
     from fiche._fix import Change
-    from fiche._store import Loc, Store
+    from fiche._refs import Link, Loc, Place
+    from fiche._store import Store
 
 Entries = dict[str, list[Entry[Any]]]
-Place = tuple[str, int]  # a collection, and the position of a record in it
 GONE = object()
 UNCHANGEABLE = "can't be changed automatically: "
 
@@ -88,23 +86,20 @@ def plan_rename(store: Store, name: str, old: str, new: str) -> Renaming:
         value = renamed.record.model_dump(mode="json")[collection.key]
 
     raws: dict[Place, Any] = {place: {**entry.raw, written: value}}
-    linked = []
-    for other in _places(entries):
-        fields = []
-        for loc, to, _, key in store._refs_in(_at(entries, other).record):
-            if to == name and freeze(key) == freeze(old_key):
-                raw = raws.setdefault(other, copy.deepcopy(_at(entries, other).raw))
-                _replace(raw, loc, key, value)
-                fields.append(loc)
-        if fields and other != place:
-            linked.append(_effect(store, entries, other, f"{_dotted(fields[0])} -> {new}"))
+    linked: dict[Place, Effect] = {}
+    for other, link in Links(store.collections, entries).items():
+        if link.target == name and link.key == freeze(old_key):
+            raw = raws.setdefault(other, copy.deepcopy(_at(entries, other).raw))
+            _replace(raw, link.loc, link.value, value)
+            if other != place:
+                linked.setdefault(other, _effect(store, entries, other, f"{link.dotted} -> {new}"))
 
     _write(draft, raws)
     target = _renamed_file(draft, collection, entry, renamed, old_key, new_key)
     if target is not None:
         draft.move(entry.source.path, target)
     _check(draft, raws)
-    return Renaming(draft.changes(), linked)
+    return Renaming(draft.changes(), list(linked.values()))
 
 
 def plan_set(
@@ -191,12 +186,7 @@ def plan_delete(store: Store, name: str, keys: Sequence[str]) -> Deletion:
     """Plan to delete records, and to do what `on_delete` says with those that refer to them."""
     draft = Draft(store)
     entries = _valid_entries(draft)
-    doomed = {_find(store, entries, name, key): "" for key in keys}
-
-    def broken(target: str, key: Hashable) -> bool:
-        return any(place[0] == target and _key(store, entries, place) == key for place in doomed)
-
-    changes = _follow(draft, doomed, broken)
+    changes = _follow(draft, [_find(store, entries, name, key) for key in keys])
     if changes.left:
         raise MoveError(
             "nothing was deleted, because these records still refer to it:\n"
@@ -214,63 +204,59 @@ def plan_prune(store: Store) -> Deletion:
     with must_be_referenced are deleted.
     """
     draft = Draft(store)
-    entries = _valid_entries(draft, need_files=True)
+    _valid_entries(draft, need_files=True)
+    return _follow(draft, [], everything=True)
+
+
+def _follow(draft: Draft, chosen: Iterable[Place], *, everything: bool = False) -> Deletion:
+    """Work out everything that follows from deleting the chosen records.
+
+    With `everything`, also solve broken links and unused records that were there before.
+    """
+    store, entries = draft.store, draft.entries
+    links = Links(store.collections, entries)
+    earlier = set() if everything else {(link.target, link.key) for _, link in links.broken()}
+    unused_before = set(links.unused())
+
+    def lost(link: Link) -> bool:
+        return links.is_broken(link) and (link.target, link.key) not in earlier
+
     doomed: dict[Place, str] = {}
 
-    def broken(target: str, key: Hashable) -> bool:
-        return not any(
-            place not in doomed and _key(store, entries, place) == key
-            for place in _places(entries, target)
-        )
+    def doom(place: Place, reason: str) -> None:
+        if place not in doomed:
+            doomed[place] = reason
+            links.remove(place)
 
-    return _follow(draft, doomed, broken, unused=True)
-
-
-def _follow(
-    draft: Draft,
-    doomed: MutableMapping[Place, str],
-    broken: Callable[[str, Hashable], bool],
-    *,
-    unused: bool = False,
-) -> Deletion:
-    """Work out everything that follows from deleting the doomed records."""
-    store, entries = draft.store, draft.entries
-    links = {
-        p: [(*link, freeze(link[-1])) for link in store._refs_in(_at(entries, p).record)]
-        for p in _places(entries)
-    }
+    for place in chosen:
+        doom(place, "")
     size = -1
     while size != len(doomed):  # one deletion can lead to another
         size = len(doomed)
-        for place, refs in links.items():
-            for loc, target, on_delete, _, key in refs:
-                if place not in doomed and on_delete == "cascade" and broken(target, key):
-                    doomed[place] = f"{_dotted(loc)} refers to {_text(key)}"
-        if unused:
-            for place in _unused(store, entries, links, doomed):
-                doomed[place] = "not used by any record"
+        for place, link in list(links.items()):
+            if link.on_delete == "cascade" and lost(link):
+                doom(place, f"{link.dotted} refers to {_text(link.key)}")
+        if everything:
+            for place in links.unused():
+                doom(place, "not used by any record")
 
     raws: dict[Place, Any] = dict.fromkeys(doomed)
     cleared, left = [], []
-    for place, refs in links.items():
-        if place in doomed:
+    for place, link in links.items():
+        if not lost(link):
             continue
-        lost = [(loc, then, value) for loc, to, then, value, key in refs if broken(to, key)]
-        for loc, on_delete, value in lost:
-            effect = _effect(store, entries, place, f"{_dotted(loc)} refers to {_text(value)}")
-            if on_delete == "restrict":
-                left.append(effect)
-                continue
-            raw = raws.setdefault(place, copy.deepcopy(_at(entries, place).raw))
-            _replace(raw, loc, value, GONE)
-            cleared.append(effect)
+        effect = _effect(store, entries, place, f"{link.dotted} refers to {_text(link.value)}")
+        if link.on_delete == "restrict":
+            left.append(effect)
+            continue
+        raw = raws.setdefault(place, copy.deepcopy(_at(entries, place).raw))
+        _replace(raw, link.loc, link.value, GONE)
+        cleared.append(effect)
 
     _write(draft, raws)
-    if not left or unused:
+    if not left or everything:
         _check(draft, raws)
-    after = {p: links[p] for p in links if p not in doomed}
-    before = set(_unused(store, entries, links, {}))
-    newly = [p for p in _unused(store, entries, after, doomed) if p not in before]
+    newly = [p for p in links.unused() if p not in unused_before]
     return Deletion(
         draft.changes(),
         [_effect(store, entries, p, reason) for p, reason in doomed.items()],
@@ -278,28 +264,6 @@ def _follow(
         left,
         [f"{p[0]} {_effect(store, entries, p).label}" for p in newly],
     )
-
-
-def _unused(
-    store: Store,
-    entries: Entries,
-    links: Mapping[Place, Sequence[tuple[Loc, str, str, Any, Hashable]]],
-    doomed: Mapping[Place, str],
-) -> Iterator[Place]:
-    """The records that nothing refers to, in collections where that is a problem."""
-    used = {
-        (target, key)
-        for place, refs in links.items()
-        if place not in doomed
-        for _, target, _, _, key in refs
-        # A record that refers to itself doesn't count as being used.
-        if (target, key) != (place[0], _key(store, entries, place))
-    }
-    for name, collection in store.collections.items():
-        if collection.must_be_referenced:
-            for place in _places(entries, name):
-                if place not in doomed and (name, _key(store, entries, place)) not in used:
-                    yield place
 
 
 def _valid_entries(draft: Draft, *, need_files: bool = False) -> Entries:
@@ -320,35 +284,20 @@ def _find(store: Store, entries: Entries, name: str, key: str) -> Place:
     model, field = store.collections[name].model, store.collections[name].key
     if field is None:
         raise MoveError(f"{name} has no key to find a record by")
-    found = [p for p in _places(entries, name) if _text(_at(entries, p).value(model, field)) == key]
+    found = [(name, n) for n, e in enumerate(entries[name]) if _text(e.value(model, field)) == key]
     if len(found) != 1:
         raise MoveError(f"{name} has {'several records' if found else 'no record'} {key!r}")
     return found[0]
-
-
-def _places(entries: Entries, name: str | None = None) -> Iterator[Place]:
-    for collection in entries if name is None else [name]:
-        for number in range(len(entries[collection])):
-            yield collection, number
 
 
 def _at(entries: Entries, place: Place) -> Any:
     return entries[place[0]][place[1]]
 
 
-def _key(store: Store, entries: Entries, place: Place) -> Hashable:
-    field = store.collections[place[0]].key
-    return None if field is None else freeze(getattr(_at(entries, place).record, field))
-
-
 def _effect(store: Store, entries: Entries, place: Place, reason: str = "") -> Effect:
     entry = _at(entries, place)
     label = entry_label(entry, store.collections[place[0]])
     return Effect(place[0], label, entry.source.path, reason)
-
-
-def _dotted(loc: Loc) -> str:
-    return ".".join(map(str, loc))
 
 
 def _text(value: Any) -> str:

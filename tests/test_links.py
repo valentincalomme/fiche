@@ -394,3 +394,9 @@ class TestProblemsThatWereThereBefore:
         store = Store(projects=projects, skills=store.collections["skills"])
         write(plan_rename(store, "projects", "site", "page").changes)
         assert (folder / "page.yaml").read_text() == "id: page\nparent: gone\n"
+
+
+def test_a_record_can_be_deleted_for_two_reasons(store: Store, tmp_path: Path) -> None:
+    """Both of these tasks go with a project, and one of them was also chosen."""
+    write(plan_delete(store, "projects", ["old", "new", "old"]).changes)
+    assert (tmp_path / "tasks.csv").read_text() == "id,project,reviewer\n"

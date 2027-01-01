@@ -5,7 +5,8 @@ from fiche._generate import content_hash, slug, uuid
 from fiche._headings import Headings
 from fiche._markers import Key, Unique
 from fiche._record import Record
-from fiche._store import Ref, Store, StoreData
+from fiche._refs import Ref
+from fiche._store import Store, StoreData
 from fiche._version import __version__
 
 __all__ = [
