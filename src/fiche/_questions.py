@@ -11,6 +11,7 @@ import yaml
 from pydantic import ValidationError
 
 from fiche._collection import Collection, file_name
+from fiche._headings import Headings
 from fiche._markers import unalias
 from fiche._store import Store, field_ref, target_name
 
@@ -52,6 +53,20 @@ def question(store: Store, collection: Collection[Any], field: str) -> Question:
         points_to,
         info.is_required() and not is_generated(collection, field),
     )
+
+
+def first_text(collection: Collection[Any], field: str) -> str:
+    """What the text of a new Markdown file starts with: the headings that it must have."""
+    rules = collection.model.model_fields[field].metadata
+    # "# *" is a heading of which the text is free.
+    headings = [
+        heading.removesuffix("*")
+        for rule in rules
+        if isinstance(rule, Headings)
+        for heading in rule.expected
+        if heading != "*"
+    ]
+    return "\n\n".join(headings) + "\n" if headings else ""
 
 
 def is_generated(collection: Collection[Any], field: str) -> bool:
