@@ -14,6 +14,8 @@ include_fragments = "anchor-only"
 exclude_path = ['^site/404\.html$']
 
 exclude = [
+    # `just record` makes these, and not `just docs`. A test checks that each has a script.
+    '/assets/recordings/\w+\.gif$',
     # PyPI adds this tab with JavaScript, so it isn't in the page that lychee gets
     '^https://pypi\.org/project/fiche/#history$',
 ]

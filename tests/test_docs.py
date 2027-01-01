@@ -1,4 +1,5 @@
 import argparse
+import os
 import re
 from pathlib import Path
 
@@ -46,6 +47,21 @@ def test_every_usage_file_is_shown() -> None:
     left_out = {"__pycache__", ".ruff.toml"}
     usage = {p.relative_to(ROOT).as_posix() for p in files if left_out.isdisjoint(p.parts)}
     assert usage == {name for name in shown if name.startswith("tests/usage/")}
+
+
+def test_every_recording_has_a_script_and_is_shown() -> None:
+    shown = set()
+    for page in PAGES:
+        text = page.read_text(encoding="utf-8")
+        for target in re.findall(r'^<img src="([^"]+)" alt="', text, re.MULTILINE):
+            path = Path(os.path.normpath(page.parent / target))
+            assert path.parent == ROOT / "docs/assets/recordings", f"{page.name}: {target}"
+            shown.add(path.stem)
+    scripts = {path.stem: path for path in (ROOT / "docs/recordings").glob("*.tape")}
+    assert shown == set(scripts)
+    for name, path in scripts.items():
+        output = f"Output site/assets/recordings/{name}.gif\n"
+        assert output in path.read_text(encoding="utf-8"), path
 
 
 def test_every_page_is_in_the_navigation() -> None:

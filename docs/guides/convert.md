@@ -28,6 +28,8 @@ Files that already have the format stay as they are.
 
 Use `--into` with a path, relative to the folder of the store. Fields between braces give each record its own file:
 
+<img src="../assets/recordings/convert.gif" alt="A terminal, where fiche convert turns one file with two projects into a file for each.">
+
 ``` console
 $ fiche convert projects --into 'projects/{id}.yaml'
 removed data/projects/personal.yaml

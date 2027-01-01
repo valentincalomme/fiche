@@ -1,0 +1,40 @@
+name: record
+# Records the terminal, so that a mistake in a script shows before the merge, and the reviewer
+# can look at the result. It is only a preview: deploy-docs.yml makes what people see.
+on:
+  pull_request:
+    paths:
+      - .config/mise.record.*
+      - .github/workflows/record.yml
+      - docs/recordings/**
+      # What the recordings show
+      - example/**
+      - src/**
+      - tests/usage/guides/**
+      - tests/usage/quickstart/**
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: record-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: $/.github/actions/setup
+
+      # Installs VHS, ffmpeg and the font first, with the versions in .config/mise.record.toml
+      - name: Record the terminal
+        run: just record
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recordings
+          path: site/assets/recordings
+          if-no-files-found: error

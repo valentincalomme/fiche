@@ -12,6 +12,8 @@ It never deletes a record or changes a value that you wrote.
 
 ## Sorting
 
+<img src="../assets/recordings/tidy.gif" alt="A terminal, where fiche check --fix sorts a file with links by title, and each comment stays with its link.">
+
 ``` python
 @store.collection("links/**/*.yaml", sort=["category", "title"])
 class Link(Record):

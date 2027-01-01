@@ -34,6 +34,7 @@ just check                   # runs the linters, type checker and tests
 | `just test-on 3.14` | The tests on another version of Python |
 | `just test-lowest` | The tests with the oldest dependencies that `pyproject.toml` allows |
 | `just growth` | After `just build`, what makes the wheel larger than the last release |
+| `just record` | Records the terminal for the documentation, see [Record the terminal](#record-the-terminal) |
 | `just sync` | Puts the real output of every command into the documentation |
 | `just serve-docs` | Shows the documentation while you work on it |
 
@@ -86,4 +87,14 @@ The test suite follows each page from top to bottom, in a new folder with a copy
 
 Write the `$` lines, and `just sync` fills in the output. Read the difference before you commit it: the command records what happens, and not what should happen.
 
-Tests also check that every command, option and public name is documented, that links between pages work, that each file in `tests/usage` is shown, and that each page is in the navigation.
+Tests also check that every command, option and public name is documented, that links between pages work, that each file in `tests/usage` and each recording is shown, and that each page is in the navigation.
+
+## Record the terminal
+
+Some pages show a recording of a command. [VHS](https://github.com/charmbracelet/vhs) makes it from a script in `docs/recordings`, which types real commands and waits for what they print. If something else appears, recording fails.
+
+1. Write `docs/recordings/NAME.tape`. Copy one that is there, and change the commands and the height. All of them share the look and the project in `docs/recordings/shared`.
+2. Run `just record NAME`, and open `site/assets/recordings/NAME.gif`. The first time, mise downloads VHS, ffmpeg and the font, about 70 MB. Record after `just docs`, which empties `site`.
+3. Show it on a page with `<img src="../assets/recordings/NAME.gif" alt="What happens in it">`. Zensical would report the Markdown for an image, because the file is made later. Describe it for people who can't see it, and keep the same output on the page as text, so that it can be copied, searched and tested.
+
+The recordings are not in the repository. The `deploy-docs` workflow makes them for both versions of the site. When a pull request changes a script or the code, the `record` workflow makes a preview, which you find under "Artifacts" in its run. So you don't need VHS, which is useful on Windows, where `just record` doesn't work.

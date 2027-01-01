@@ -17,6 +17,8 @@ example: false
 
 fiche turns a folder of data files into typed records. You describe a record as a [Pydantic](https://docs.pydantic.dev) model and say which files hold them. fiche then loads the files, finds mistakes, keeps the files tidy, and hands the records to your website or anything else that needs them. The files stay ordinary YAML, TOML, JSON, CSV, text or Markdown that you edit by hand and keep in Git.
 
+<img src="assets/recordings/check.gif" alt="A terminal, where fiche check finds a URL without https in links.yaml. After the correction there are no problems, and fiche export writes the records as JSON.">
+
 The idea behind it is that a list of projects, certifications or links deserves the same care as code: a definition in one place, checks before it's published, and a history that says what changed.
 
 ## Where to start

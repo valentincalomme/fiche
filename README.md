@@ -22,6 +22,8 @@ Some data belongs in your repository: the projects on your website, a list of li
 
 fiche does. Describe a record as a [Pydantic](https://docs.pydantic.dev) model, say which files hold them, and get typed, validated records back. The files stay ordinary YAML, TOML, JSON, CSV, text or Markdown.
 
+![A terminal, where fiche check finds a URL without https in links.yaml. After the correction there are no problems, and fiche export writes the records as JSON.](https://valentincalomme.github.io/fiche/assets/recordings/check.gif)
+
 ## Install
 
 You need Python 3.11 or later. Pydantic and PyYAML are the only dependencies.

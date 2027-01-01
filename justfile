@@ -29,11 +29,11 @@ install:
     uv sync
     uv run prek install --prepare-hooks
 
-# Upgrade uv, just, Biome and all dependencies. Needs mise.
+# Upgrade uv, just, Biome, VHS and all dependencies. Needs mise.
 [group("setup")]
 upgrade:
-    mise upgrade --bump
-    mise lock
+    mise --env record upgrade --bump
+    mise --env record lock
     uv lock --upgrade
     uv sync
 
@@ -154,6 +154,12 @@ docs:
     @# The badge of slimify in the README reads site/badge.json, which is published with the site
     just wheel
     uv run --group release slimify badge built/*.whl --format json -o site/badge.json
+
+# Record the terminal for the documentation, or some of it, such as `just record tidy`.
+# Needs mise, which gets the rest. Run it after `just docs`, which clears the folder.
+[group("docs")]
+record name="*":
+    ls docs/recordings/{{ name }}.tape | mise --env record exec -- xargs -I {} -P {{ num_cpus() }} uv run vhs --quiet {}
 
 # Show the documentation while you work on it
 [group("docs")]
