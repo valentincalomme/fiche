@@ -33,6 +33,7 @@ just check                   # runs the linters, type checker and tests
 | `just test -k links` | Some of the tests, with any options for pytest |
 | `just test-on 3.14` | The tests on another version of Python |
 | `just test-lowest` | The tests with the oldest dependencies that `pyproject.toml` allows |
+| `just growth` | After `just build`, what makes the wheel larger than the last release |
 | `just sync` | Puts the real output of every command into the documentation |
 | `just serve-docs` | Shows the documentation while you work on it |
 
