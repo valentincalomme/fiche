@@ -1,4 +1,4 @@
-/* The blue of the logo, for buttons, links and the active page */
+/* Blue, for buttons, links and the active page */
 :root > * {
   --md-primary-fg-color: #0062c4;
   --md-primary-fg-color--light: #0080f0;
