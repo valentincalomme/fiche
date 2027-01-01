@@ -133,7 +133,7 @@ For a change that isn't possible, raise `fiche.formats.RewriteError` with the re
 | `errors` | `()` | What your parser raises, apart from `ValueError` |
 | `schemas` | `None` | `"json"`, `"yaml"` or `"toml"` if VS Code can check the files as one of those |
 
-To change a part of a format that you have, such as what `lines` returns, use `dataclasses.replace`.
+`lines` takes `typed`, `named` and `fields` too.
 
 ### Settings of the collection
 

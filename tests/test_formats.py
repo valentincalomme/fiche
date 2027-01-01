@@ -248,7 +248,7 @@ class TestRegistering:
         register(".csv", delimited(";"))
         assert dump(Path("a.csv"), [{"a": 1, "b": 2}], None, None, many=True) == "a;b\n1;2\n"
 
-    @pytest.mark.parametrize("suffix", ["rec", ".REC", ".tar.gz"])
+    @pytest.mark.parametrize("suffix", ["", "rec", ".REC", ".tar.gz"])
     def test_an_extension_that_never_matches_is_refused(self, suffix: str) -> None:
         with pytest.raises(TypeError, match="in lowercase, with one dot"):
             register(suffix, RECFILE)

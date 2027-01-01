@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fiche._formats.base import Format
-from fiche._formats.parts import Editor, ListEditor, Parser, Writer
+from fiche._formats.parts import Editor, FieldAdder, ListEditor, Parser, Writer
 from fiche._formats.records import Found, RawRecord, Value
 from fiche._formats.tools import ended
 
@@ -80,7 +80,9 @@ class ListOfOne(Writer):
         return self.lists.write([record])
 
 
-def lines(line: Line, *, typed: bool = True) -> Format:
+def lines(
+    line: Line, *, fields: FieldAdder | None = None, typed: bool = True, named: bool = True
+) -> Format:
     """A format with a record on each line."""
     lists = LineList(line)
     return Format(
@@ -88,7 +90,9 @@ def lines(line: Line, *, typed: bool = True) -> Format:
         editor=LineEditor(line),
         writer=ListOfOne(lists),
         lists=lists,
+        fields=fields,
         typed=typed,
+        named=named,
     )
 
 

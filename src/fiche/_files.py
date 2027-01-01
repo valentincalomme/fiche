@@ -173,20 +173,18 @@ def append(path: Path, text: str, at: str | None, records: Sequence[Mapping[str,
 
 def holds_list(path: Path, text: str, at: str | None) -> bool:
     with _format(path, at) as found:
-        if found.layout is None:
-            return found.lists is not None
-        return found.layout.holds_list(_normal(text))
+        return found.holds_list(_normal(text))
 
 
 def other_entries(path: Path, text: str, at: str | None) -> list[str]:
     """What a file holds next to the entry with its records."""
     with _format(path, at) as found:
-        return found.layout.other_entries(_normal(text)) if found.layout else []
+        return found.other_entries(_normal(text))
 
 
 def has_comments(path: Path, text: str) -> bool:
     with _format(path) as found:
-        return found.comments is not None and found.comments.has_comments(_normal(text))
+        return found.has_comments(_normal(text))
 
 
 def _normal(text: str) -> str:

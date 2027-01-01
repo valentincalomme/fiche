@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
+from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 
 if TYPE_CHECKING:
@@ -36,7 +36,6 @@ class Settings:
 DEFAULTS = Settings()
 
 
-@dataclass(frozen=True, kw_only=True)
 class Format:
     """How fiche reads and changes files of one kind: an object for each thing it has to do.
 
@@ -47,36 +46,46 @@ class Format:
     What only some formats can do is None for the others, so that no format has to pretend.
     """
 
-    parser: Parser
-    editor: Editor
-    writer: Writer
+    def __init__(
+        self,
+        *,
+        parser: Parser,
+        editor: Editor,
+        writer: Writer,
+        lists: ListEditor | None = None,
+        layout: Layout | None = None,
+        fields: FieldAdder | None = None,
+        comments: CommentFinder | None = None,
+        errors: Iterable[type[Exception]] = (),
+        typed: bool = True,
+        named: bool = True,
+        blanks: Collection[Any] = (),
+        schemas: Literal["json", "yaml", "toml"] | None = None,
+    ) -> None:
+        self.parser = parser
+        self.editor = editor
+        self.writer = writer
+        self.lists = lists  # None if a file always holds one record
+        self.layout = layout  # None if all files are alike, and hold nothing but records
+        self.fields = fields  # None if a record can't get more fields
+        self.comments = comments  # None if there can't be any comments
+        self.errors = tuple(errors)  # what the parser raises, apart from ValueError
+        self.typed = typed  # False if every value is text, such as in CSV
+        self.named = named  # False if a record is one value, for the only field of its model
+        self.blanks = blanks  # values that look the same as a field that was left out
+        self.schemas = schemas  # what VS Code can check these files as, with a JSON Schema
 
-    lists: ListEditor | None = None
-    """None if a file always holds one record."""
+    def holds_list(self, text: str) -> bool:
+        """Whether this file holds a list, and not a single record."""
+        return self.layout.holds_list(text) if self.layout else self.lists is not None
 
-    layout: Layout | None = None
-    """None if all files are alike, and hold nothing but records."""
+    def other_entries(self, text: str) -> list[str]:
+        """What is in the file next to the entry with its records."""
+        return self.layout.other_entries(text) if self.layout else []
 
-    fields: FieldAdder | None = None
-    """None if a record can't get more fields."""
-
-    comments: CommentFinder | None = None
-    """None if there can't be any comments."""
-
-    errors: tuple[type[Exception], ...] = ()
-    """What its parser raises, apart from ValueError."""
-
-    typed: bool = True
-    """False if every value is text, such as in CSV."""
-
-    named: bool = True
-    """False if a record is one value, for the only field of its model."""
-
-    blanks: tuple[Any, ...] = ()
-    """Values that look the same in a file as a field that was left out."""
-
-    schemas: Literal["json", "yaml", "toml"] | None = None
-    """The kind of editor support that checks these files with a JSON Schema, if there is any."""
+    def has_comments(self, text: str) -> bool:
+        """Whether there are comments, which another format could lose."""
+        return self.comments is not None and self.comments.has_comments(text)
 
 
 Builder: TypeAlias = Callable[[Settings], Format]
@@ -84,14 +93,13 @@ Builder: TypeAlias = Callable[[Settings], Format]
 FORMATS: dict[str, Format | Builder] = {}
 """Every format, by the extension of its files. `register` fills it."""
 
-SUFFIX = re.compile(r"\.[^.A-Z]+")
-
 
 def register(suffix: str, one: Format | Builder) -> None:
     """Use a format for files with this extension, such as ".csv".
 
     A format that depends on the settings of a collection is a function that takes them.
     """
-    if not SUFFIX.fullmatch(suffix):
+    # Files are found by their suffix in lowercase, so any other one would never match
+    if not suffix or PurePath(f"file{suffix}").suffix.lower() != suffix:
         raise TypeError(f"write the extension {suffix!r} in lowercase, with one dot")
     FORMATS[suffix] = one

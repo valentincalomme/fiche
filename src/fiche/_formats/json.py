@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import starmap
 from typing import TYPE_CHECKING, Any
 
 from fiche._formats.base import Format, Settings, register
 from fiche._formats.documents import DocumentLayout, DocumentParser, Loader
-from fiche._formats.lines import Line, lines
+from fiche._formats.lines import Line, LineEditor, LineParser, lines
 from fiche._formats.parts import CommentFinder, Editor, FieldAdder, ListEditor, Parser, Writer
 from fiche._formats.records import RawRecord, RewriteError, Value
 from fiche._formats.tools import goes_first, holder_of, plain, refuse_repeated
@@ -169,11 +169,13 @@ def json_format(settings: Settings) -> Format:
 
 def jsonc_format(settings: Settings) -> Format:
     file = JsonFile(LosslessLoader(JsonLoader(strict=False)), settings.at)
-    document = _document(settings, JsoncLoader(JsonLoader(settings.strict)), file)
-    return replace(document, comments=JsoncComments())
+    loader = JsoncLoader(JsonLoader(settings.strict))
+    return _document(settings, loader, file, JsoncComments())
 
 
-def _document(settings: Settings, loader: Loader, file: JsonFile) -> Format:
+def _document(
+    settings: Settings, loader: Loader, file: JsonFile, comments: CommentFinder | None = None
+) -> Format:
     return Format(
         parser=DocumentParser(loader, settings.at),
         editor=JsonEditor(file),
@@ -181,13 +183,14 @@ def _document(settings: Settings, loader: Loader, file: JsonFile) -> Format:
         lists=JsonList(file),
         layout=DocumentLayout(loader, settings.at),
         fields=JsonFieldAdder(file),
+        comments=comments,
         schemas="json",
     )
 
 
 def jsonl_format(settings: Settings) -> Format:
-    each = lines(JsonLine(JsonLoader(settings.strict)))
-    return replace(each, fields=JsonLineFieldAdder(each.parser, each.editor))
+    line = JsonLine(JsonLoader(settings.strict))
+    return lines(line, fields=JsonLineFieldAdder(LineParser(line), LineEditor(line)))
 
 
 def _fields(pairs: Sequence[tuple[str, Value]]) -> dict[str, Value]:

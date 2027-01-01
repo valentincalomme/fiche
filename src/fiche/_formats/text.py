@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from fiche._formats.base import Format, Settings, register
 from fiche._formats.csv import write_cell
@@ -28,7 +28,7 @@ class TextLine(Line):
 
 
 def text_format(settings: Settings) -> Format:
-    return replace(lines(TextLine(settings.body), typed=False), named=False)
+    return lines(TextLine(settings.body), typed=False, named=False)
 
 
 register(".txt", text_format)
