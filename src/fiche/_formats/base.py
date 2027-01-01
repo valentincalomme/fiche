@@ -4,30 +4,13 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from datetime import date, datetime, time
-from typing import Any, ClassVar, Literal, NamedTuple, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar
 
-Record = Mapping[str, Any]
-Additions = Sequence[Record]
+from fiche._formats.records import Additions, Found, RawRecord, Value
+from fiche._formats.tools import ended, holder_of, records_in
 
-
-class Found(NamedTuple):
-    """A raw record in a file, and where it starts."""
-
-    position: str  # "line 3" or "record 2"
-    line: int | None  # only for formats whose parser tells it
-    raw: Any
-
-
-class RewriteError(ValueError):
-    """The file can't be rewritten safely, so it is left alone."""
-
-
-class First(dict[str, Any]):
-    """Additions of which one, the record's ID, belongs at the top of the record."""
-
-    key: str | None = None
+if TYPE_CHECKING:
+    from collections.abc import Callable, Collection, Iterator, Mapping
 
 
 class Format(ABC):
@@ -74,13 +57,14 @@ class Format(ABC):
         """Replace records, given by their number. They have no fields that they didn't have."""
 
     @abstractmethod
-    def dump_one(self, record: Record) -> str:
+    def dump_one(self, record: RawRecord) -> str:
         """The text of a new file with a single record."""
 
 
 FORMATS: dict[str, type[Format]] = {}
 """Every format, by the extensions of its files. `register` fills it."""
 
+SUFFIX = re.compile(r"\.[^.A-Z]+")
 F = TypeVar("F", bound=Format)
 
 
@@ -91,7 +75,7 @@ def register(*suffixes: str) -> Callable[[type[F]], type[F]]:
         if missing := sorted(getattr(kind, "__abstractmethods__", ())):
             raise TypeError(f"the format {kind.__name__} still needs {', '.join(missing)}")
         for suffix in suffixes:
-            if not re.fullmatch(r"\.[^.A-Z]+", suffix):
+            if not SUFFIX.fullmatch(suffix):
                 raise TypeError(f"write the extension {suffix!r} in lowercase, with one dot")
             # A module can be loaded again, as in a notebook
             if (old := FORMATS.get(suffix)) and _full_name(old) != _full_name(kind):
@@ -110,15 +94,15 @@ class ListFormat(Format):
     """A format whose files can hold a list of records."""
 
     @abstractmethod
-    def dump_list(self, records: Sequence[Record]) -> str:
+    def dump_list(self, records: Collection[RawRecord]) -> str:
         """The text of a new file with a list."""
 
     @abstractmethod
-    def append(self, text: str, records: Sequence[Record]) -> str:
+    def append(self, text: str, records: Collection[RawRecord]) -> str:
         """Add records at the end."""
 
     @abstractmethod
-    def arrange(self, text: str, order: Sequence[int]) -> str:
+    def arrange(self, text: str, order: Collection[int]) -> str:
         """Put the records in this order, and remove those that are not in it."""
 
 
@@ -141,10 +125,10 @@ class CommentFormat(Format):
 class Rows(ListFormat):
     """A format whose files are always a list, with one record after the other."""
 
-    def dump_one(self, record: Record) -> str:
+    def dump_one(self, record: RawRecord) -> str:
         return self.append("", [record])
 
-    def dump_list(self, records: Sequence[Record]) -> str:
+    def dump_list(self, records: Collection[RawRecord]) -> str:
         return self.append("", records)
 
 
@@ -152,11 +136,11 @@ class Lines(Rows):
     """A format with a record on each line. Empty lines mean nothing."""
 
     @abstractmethod
-    def read_line(self, line: str) -> Any:
+    def read_line(self, line: str) -> Value:
         """The raw record on a line."""
 
     @abstractmethod
-    def write_line(self, record: Record) -> str:
+    def write_line(self, record: RawRecord) -> str:
         """A record as a line, with its line break."""
 
     def parse(self, text: str) -> Iterator[Found]:
@@ -173,23 +157,23 @@ class Lines(Rows):
             lines[places[i]] = self.write_line(record)
         return "".join(lines)
 
-    def arrange(self, text: str, order: Sequence[int]) -> str:
+    def arrange(self, text: str, order: Collection[int]) -> str:
         lines, places = _lines(text)
         if list(order) != sorted(order):
             # The groups that empty lines make mean nothing any more after sorting
             return "".join(lines[places[i]] for i in order)
-        gone = {place for i, place in enumerate(places) if i not in order}
+        gone = set(places) - {places[i] for i in order}
         return "".join(line for place, line in enumerate(lines) if place not in gone)
 
-    def append(self, text: str, records: Sequence[Record]) -> str:
-        return _ended(text) + "".join(map(self.write_line, records))
+    def append(self, text: str, records: Collection[RawRecord]) -> str:
+        return ended(text) + "".join(map(self.write_line, records))
 
 
 class Document(ListFormat, FieldFormat):
     """A format whose files are one value, with the records at the top or in the entry `at`."""
 
     @abstractmethod
-    def load(self, text: str) -> Any:
+    def load(self, text: str) -> Value:
         """The value of the whole file."""
 
     def parse(self, text: str) -> Iterator[Found]:
@@ -201,88 +185,11 @@ class Document(ListFormat, FieldFormat):
 
     def other_entries(self, text: str) -> list[str]:
         """What a file holds next to the entry with its records."""
-        if self.at is None:
-            return []
-        return [str(name) for name in self.load(text) or () if name != self.at]
-
-
-def holder_of(data: Any, at: str | None) -> Any:
-    """The part of a whole file's value that holds the records."""
-    if at is None:
-        return data
-    if not isinstance(data, dict) or at not in data:
-        raise ValueError(f"no top-level entry {at!r}")
-    return data[at]
-
-
-def records_in(data: Any, lines: Sequence[int] | None = None) -> Iterator[Found]:
-    """The records in a list, or a single one, which start on these lines."""
-    if isinstance(data, list):
-        for number, item in enumerate(data, start=1):
-            yield Found(f"record {number}", lines[number - 1] if lines else None, item)
-    elif isinstance(data, dict):
-        yield Found("record 1", lines[0] if lines else None, data)
-    else:
-        # Every problem with a file is a ValueError
-        # ruff: ignore[type-check-without-type-error]
-        raise ValueError(f"expected a list or a mapping, found {type(data).__name__}")
+        data = None if self.at is None else self.load(text)
+        return [str(name) for name in data if name != self.at] if isinstance(data, dict) else []
 
 
 def _lines(text: str) -> tuple[list[str], list[int]]:
     """Every line, and the places of those that hold a record."""
-    lines = [line + "\n" for line in _ended(text).split("\n")[:-1]]
+    lines = [line + "\n" for line in ended(text).split("\n")[:-1]]
     return lines, [place for place, line in enumerate(lines) if line.strip()]
-
-
-def _refuse_repeated(names: Sequence[str]) -> None:
-    for name in names:
-        if names.count(name) > 1:
-            raise ValueError(f"{name!r} is written twice")
-
-
-def _ended(text: str) -> str:
-    return text if not text or text.endswith("\n") else text + "\n"
-
-
-def _goes_first(name: str, new: Mapping[str, Any]) -> bool:
-    return isinstance(new, First) and new.key == name
-
-
-def _plain(value: Any) -> Any:
-    """Dates as text, and mappings as plain dictionaries."""
-    if isinstance(value, (date, datetime, time)):
-        return value.isoformat()
-    if isinstance(value, Mapping):
-        return {k: _plain(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_plain(v) for v in value]
-    return value
-
-
-def _move(
-    lines: Sequence[str], starts: Sequence[int], end: int, order: Sequence[int], empty: str = ""
-) -> str:
-    """Reorder blocks of lines. A block owns the comment lines directly above it.
-
-    Blocks that are not in `order` are removed. If none is left, `empty` takes their place.
-
-    The blank lines between blocks stay where they are.
-    """
-    tops = []
-    for start in starts:
-        top = start
-        while top > 0 and lines[top - 1].lstrip().startswith("#"):
-            top -= 1
-        tops.append(top)
-    blocks = []
-    for top, stop in zip(tops, [*tops[1:], end], strict=True):
-        filled = stop
-        while filled > top and not lines[filled - 1].strip():
-            filled -= 1
-        blocks.append((lines[top:filled], lines[filled:stop]))
-    moved = [*lines[: tops[0]]]
-    for position, index in enumerate(order):
-        moved += [*blocks[index][0], *blocks[position][1]]
-    if empty:
-        moved.append(empty)
-    return "\n".join([*moved, *lines[end:]])

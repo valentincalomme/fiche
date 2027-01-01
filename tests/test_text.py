@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, HttpUrl
 from fiche import Collection, Key, Ref, Store, Unique
 from fiche._files import append
 from fiche._fix import plan, write
-from fiche._formats._base import RewriteError
+from fiche._formats.records import RewriteError
 from fiche._links import plan_delete, plan_rename
 from fiche._move import MoveError, plan_convert, plan_import
 from fiche._skill import model_rules

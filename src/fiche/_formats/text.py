@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from fiche._formats._base import Lines, Record, RewriteError, register
-from fiche._formats._csv import _cell
+from fiche._formats.base import Lines, register
+from fiche._formats.csv import write_cell
+from fiche._formats.records import RawRecord, RewriteError
 
 
 @register(".txt")
@@ -15,9 +16,9 @@ class Text(Lines):
         assert self.body is not None
         return {self.body: line.strip()}
 
-    def write_line(self, record: Record) -> str:
+    def write_line(self, record: RawRecord) -> str:
         for name, value in record.items():
-            text = "" if isinstance(value, (list, dict)) else _cell(name, value)
+            text = "" if isinstance(value, (list, dict)) else write_cell(name, value)
             if not text or text != text.strip() or len(text.splitlines()) > 1:
                 raise RewriteError(f"{name}: {value!r} doesn't fit on a line of a text file")
             return text + "\n"

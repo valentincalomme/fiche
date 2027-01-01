@@ -41,7 +41,8 @@ Each tool has its settings in `.config`, with the reasons next to them. `biome.j
 ## Write code
 
 - **When a linter complains, change the code.** If the rule is wrong about a line, name the rule in a comment above that line, with the reason in a comment above that. `just lint` refuses an exception without one.
-- **A parameter asks for no more than the function uses**: `Iterable` or `Mapping`, not `list` or `dict`. What a function returns is precise.
+- **A parameter asks for no more than the function uses**: `Iterable` or `Mapping`, not `list` or `dict`. What a function returns is precise, so avoid `Any` there.
+- **Names that another module needs have no underscore.** One underscore in the path of a module is enough, as in `fiche._formats.base`. `just lint` checks this.
 - **The page of `fiche edit` follows the same rules.** Biome checks and formats its HTML, CSS and JavaScript, as Ruff does with Python. You work on the readable files, and only the wheel gets minified ones.
 - **Explain a line that someone could "improve" by mistake**, in a comment.
 

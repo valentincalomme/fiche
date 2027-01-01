@@ -7,29 +7,27 @@ import re
 from itertools import starmap
 from typing import TYPE_CHECKING, Any
 
-from fiche._formats._base import (
-    Additions,
-    CommentFormat,
-    Document,
-    FieldFormat,
-    Lines,
-    Record,
-    RewriteError,
-    _goes_first,
-    _plain,
-    _refuse_repeated,
-    holder_of,
-    register,
-)
+from fiche._formats.base import CommentFormat, Document, FieldFormat, Lines, register
+from fiche._formats.records import RawRecord, RewriteError, Value
+from fiche._formats.tools import goes_first, holder_of, plain, refuse_repeated
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
+
+STRING = r'"(?:[^"\\]|\\.)*"'
+TEXT = re.compile(STRING)
+COMMENT_SIGN = re.compile(r"//|/\*")
+# Strings too, so that what looks like a comment inside one is left alone
+COMMENT = re.compile(rf"{STRING}|//[^\n]*|/\*.*?\*/", re.DOTALL)
+TRAILING_COMMA = re.compile(rf"{STRING}|,(?=\s*[\]}}])")
+NOT_LINE_BREAK = re.compile(r"[^\n]")
+INDENT = re.compile(r"[\[{]\n([ \t]+)")
 
 
 class JsonFormat(FieldFormat):
     """What files with one JSON value and files with many have in common."""
 
-    def read(self, text: str) -> Any:
+    def read(self, text: str) -> Value:
         """A JSON value. Unless `strict`, a field that is written twice has its last value."""
         return json.loads(text, object_pairs_hook=_fields if self.strict else None)
 
@@ -38,17 +36,17 @@ class JsonFormat(FieldFormat):
 class Json(JsonFormat, Document):
     schemas = "json"
 
-    def load(self, text: str) -> Any:
+    def load(self, text: str) -> Value:
         return self.read(text)
 
-    def editable(self, text: str) -> Any:
+    def editable(self, text: str) -> Value:
         """The value of a file that is about to be written again."""
         return json.loads(text)
 
     def change(self, text: str, changed: Mapping[int, Any]) -> str:
         return self._edit(text, lambda items: list(starmap(changed.get, enumerate(items))))
 
-    def add_fields(self, text: str, additions: Additions) -> str:
+    def add_fields(self, text: str, additions: Iterable[RawRecord]) -> str:
         return self._edit(
             text,
             lambda items: [
@@ -57,7 +55,7 @@ class Json(JsonFormat, Document):
             ],
         )
 
-    def arrange(self, text: str, order: Sequence[int]) -> str:
+    def arrange(self, text: str, order: Iterable[int]) -> str:
         return self._edit(text, lambda items: [items[i] for i in order])
 
     def _edit(self, text: str, edit: Callable[[Sequence[Any]], Sequence[Any]]) -> str:
@@ -65,79 +63,85 @@ class Json(JsonFormat, Document):
         data = self.editable(text)
         holder = holder_of(data, self.at)
         records = edit(holder) if isinstance(holder, list) else edit([holder])[0]
-        new = _plain(records)
-        return str(_json_style(text)(new if self.at is None else {**data, self.at: new}))
+        new = plain(records)
+        if self.at is not None and isinstance(data, dict):
+            new = {**data, self.at: new}
+        return _json_style(text)(new)
 
-    def dump_one(self, record: Record) -> str:
-        return self._dump(_plain(record))
+    def dump_one(self, record: RawRecord) -> str:
+        return self._dump(plain(record))
 
-    def dump_list(self, records: Sequence[Record]) -> str:
-        return self._dump([_plain(record) for record in records])
+    def dump_list(self, records: Iterable[RawRecord]) -> str:
+        return self._dump([plain(record) for record in records])
 
-    def _dump(self, data: Any) -> str:
+    def _dump(self, data: Value) -> str:
         return _new_json(data if self.at is None else {self.at: data})
 
-    def append(self, text: str, records: Sequence[Record]) -> str:
+    def append(self, text: str, records: Iterable[RawRecord]) -> str:
         data = self.editable(text)
         items = holder_of(data, self.at)
         if not isinstance(items, list):
             raise RewriteError("this file holds a single record, not a list")
-        items += [_plain(r) for r in records]
         # An empty list doesn't show how to write one with records.
-        return str((_json_style(text) if len(items) > len(records) else _new_json)(data))
+        write = _json_style(text) if items else _new_json
+        items += [plain(r) for r in records]
+        return write(data)
 
 
 @register(".jsonc")
 class Jsonc(Json, CommentFormat):
-    def load(self, text: str) -> Any:
+    def load(self, text: str) -> Value:
         return super().load(_without_comments(text))
 
-    def editable(self, text: str) -> Any:
+    def editable(self, text: str) -> Value:
         if _without_comments(text) != text:
             raise RewriteError("JSON with comments or trailing commas can only be read for now")
         return super().editable(text)
 
     def has_comments(self, text: str) -> bool:
-        string = r'"(?:[^"\\]|\\.)*"'
-        return re.search(r"//|/\*", re.sub(string, "", text)) is not None
+        return COMMENT_SIGN.search(TEXT.sub("", text)) is not None
 
 
 @register(".jsonl")
 class Jsonl(JsonFormat, Lines):
-    def read_line(self, line: str) -> Any:
+    def read_line(self, line: str) -> Value:
         return self.read(line)
 
-    def write_line(self, record: Record) -> str:
-        return json.dumps(_plain(record), ensure_ascii=False) + "\n"
+    def write_line(self, record: RawRecord) -> str:
+        return json.dumps(plain(record), ensure_ascii=False) + "\n"
 
-    def add_fields(self, text: str, additions: Additions) -> str:
+    def add_fields(self, text: str, additions: Iterable[RawRecord]) -> str:
         records = enumerate(zip(self.parse(text), additions, strict=True))
         return self.change(text, {i: _merged(old.raw, new) for i, (old, new) in records if new})
 
 
-def _fields(pairs: Sequence[tuple[str, Any]]) -> dict[str, Any]:
+def _fields(pairs: Sequence[tuple[str, Value]]) -> dict[str, Value]:
     result = dict(pairs)
     if len(result) < len(pairs):
-        _refuse_repeated([name for name, _ in pairs])
+        refuse_repeated([name for name, _ in pairs])
     return result
 
 
-def _merged(record: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
-    first = {k: _plain(v) for k, v in new.items() if _goes_first(k, new)}
-    return {**first, **{k: v for k, v in record.items() if k not in first}, **_plain(new)}
+def _merged(record: RawRecord, new: RawRecord) -> dict[str, Value]:
+    first = {k: plain(v) for k, v in new.items() if goes_first(k, new)}
+    return {
+        **first,
+        **{k: v for k, v in record.items() if k not in first},
+        **{k: plain(v) for k, v in new.items()},
+    }
 
 
-def _new_json(value: Any) -> str:
+def _new_json(value: Value) -> str:
     return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
 
 
-def _json_style(text: str) -> Any:
+def _json_style(text: str) -> Callable[[Value], str]:
     """A function that writes JSON the way this text is written, as far as can be told."""
     end = "\n" if text.endswith("\n") else ""
-    indent = re.search(r"^[\[{]\n([ \t]+)", text)
+    indent = INDENT.match(text)
     ascii_only = "\\u" in text and text.isascii()
 
-    def dump(value: Any) -> str:
+    def dump(value: Value) -> str:
         width = indent.group(1) if indent else None
         return json.dumps(value, indent=width, ensure_ascii=ascii_only) + end
 
@@ -146,11 +150,9 @@ def _json_style(text: str) -> Any:
 
 def _without_comments(text: str) -> str:
     """Blank out comments and trailing commas, so that error positions stay right."""
-    string = r'"(?:[^"\\]|\\.)*"'
 
     def blank(match: re.Match[str]) -> str:
         found = match.group()
-        return found if found.startswith('"') else re.sub(r"[^\n]", " ", found)
+        return found if found.startswith('"') else NOT_LINE_BREAK.sub(" ", found)
 
-    text = re.sub(rf"{string}|//[^\n]*|/\*.*?\*/", blank, text, flags=re.DOTALL)
-    return re.sub(rf"{string}|,(?=\s*[\]}}])", blank, text)
+    return TRAILING_COMMA.sub(blank, COMMENT.sub(blank, text))

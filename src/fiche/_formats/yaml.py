@@ -6,28 +6,22 @@ import json
 import re
 from datetime import date, datetime
 from itertools import starmap
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 import yaml
 
-from fiche._formats._base import (
-    Additions,
-    CommentFormat,
-    Document,
-    Found,
-    Record,
-    RewriteError,
-    _ended,
-    _goes_first,
-    _move,
-    _plain,
-    holder_of,
-    records_in,
-    register,
-)
+from fiche._formats.base import CommentFormat, Document, register
+from fiche._formats.records import Additions, Found, RawRecord, RewriteError, Value
+from fiche._formats.tools import ended, goes_first, holder_of, move_blocks, plain, records_in
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+
+# The start and end of a part of a text, and what takes its place
+Edit: TypeAlias = tuple[int, int, str]
+
+LINE_BREAK_BEFORE_TEXT = re.compile(r"\n(?=[^\n])")
+COMMENT_LINE = re.compile(r"^\s*#", re.MULTILINE)
 
 
 @register(".yaml", ".yml")
@@ -35,11 +29,11 @@ class Yaml(Document, CommentFormat):
     errors = (yaml.YAMLError,)
     schemas = "yaml"
 
-    def load(self, text: str) -> Any:
-        return _load_yaml(text, self.strict)[0]
+    def load(self, text: str) -> Value:
+        return load_yaml(text, self.strict)[0]
 
     def parse(self, text: str) -> Iterator[Found]:
-        data, root = _load_yaml(text, self.strict)
+        data, root = load_yaml(text, self.strict)
         if not _is_blank(data, self.at):
             holder = holder_of(data, self.at)
             lines = [node.start_mark.line + 1 for node in _record_nodes(root, self.at)[1]]
@@ -47,32 +41,32 @@ class Yaml(Document, CommentFormat):
 
     def change(self, text: str, changed: Mapping[int, Any]) -> str:
         old = [found.raw for found in self.parse(text)]
-        return _edit_yaml(text, self.at, old, list(starmap(changed.get, enumerate(old))))
+        return edit_yaml(text, self.at, old, list(starmap(changed.get, enumerate(old))))
 
     def add_fields(self, text: str, additions: Additions) -> str:
-        return _add_to_yaml(text, self.at, additions)
+        return add_to_yaml(text, self.at, additions)
 
-    def arrange(self, text: str, order: Sequence[int]) -> str:
+    def arrange(self, text: str, order: Collection[int]) -> str:
         return _move_yaml(text, self.at, order)
 
-    def dump_one(self, record: Record) -> str:
+    def dump_one(self, record: RawRecord) -> str:
         column = 0 if self.at is None else 2
-        fields = "".join(_yaml_field(k, v, column) for k, v in record.items())
+        fields = "".join(yaml_field(k, v, column) for k, v in record.items())
         return _yaml_start(self.at) + " " * column + fields.rstrip(" ")
 
-    def dump_list(self, records: Sequence[Record]) -> str:
+    def dump_list(self, records: Iterable[RawRecord]) -> str:
         column = 0 if self.at is None else 2
         items = "".join(_yaml_item(r, column) for r in records)
         return _yaml_start(self.at) + (items or " " * column + "[]\n")
 
-    def append(self, text: str, records: Sequence[Record]) -> str:
+    def append(self, text: str, records: Iterable[RawRecord]) -> str:
         return _append_yaml(text, self.at, records)
 
     def holds_list(self, text: str) -> bool:
         return _is_blank(self.load(text), self.at) or super().holds_list(text)
 
     def has_comments(self, text: str) -> bool:
-        return _yaml_has_comments(text)
+        return yaml_has_comments(text)
 
 
 class _StrictLoader(yaml.SafeLoader):
@@ -103,7 +97,7 @@ def _is_blank(data: Any, at: str | None) -> bool:
     return data is None
 
 
-def _load_yaml(text: str, strict: bool) -> tuple[Any, yaml.Node | None]:
+def load_yaml(text: str, strict: bool) -> tuple[Value, yaml.Node | None]:
     """The data, and the node it was made from, which knows the lines."""
     # These are the steps of yaml.load(), which would need a second pass to find the lines.
     loader = (_StrictLoader if strict else _FastLoader)(text)
@@ -114,7 +108,7 @@ def _load_yaml(text: str, strict: bool) -> tuple[Any, yaml.Node | None]:
         loader.dispose()
 
 
-def _yaml_has_comments(text: str) -> bool:
+def yaml_has_comments(text: str) -> bool:
     end = 0
     for token in yaml.scan(text, Loader=yaml.SafeLoader):
         if "#" in text[end : token.start_mark.index]:
@@ -123,22 +117,26 @@ def _yaml_has_comments(text: str) -> bool:
     return "#" in text[end:]
 
 
-def _yaml_records(text: str, at: str | None) -> tuple[Any, list[Any]]:
+def _yaml_records(text: str, at: str | None) -> tuple[yaml.Node | None, list[yaml.Node]]:
     """The node that holds the records, and a node for each."""
     return _record_nodes(yaml.compose(text, Loader=yaml.SafeLoader), at)
 
 
-def _record_nodes(root: Any, at: str | None) -> tuple[Any, list[Any]]:
+def _record_nodes(
+    root: yaml.Node | None, at: str | None
+) -> tuple[yaml.Node | None, list[yaml.Node]]:
     if at is not None and isinstance(root, yaml.MappingNode):
         # From the end, because fields that are merged in with "<<" are put before the own ones
         root = next(value for key, value in reversed(root.value) if key.value == at)
+    if root is None:
+        return None, []
     return root, root.value if isinstance(root, yaml.SequenceNode) else [root]
 
 
-def _add_to_yaml(text: str, at: str | None, additions: Additions) -> str:
-    _, nodes = _yaml_records(text, at)
-    if nodes == [None]:  # nothing but comments
-        block = "".join(_yaml_field(k, v, 0) for k, v in additions[0].items())
+def add_to_yaml(text: str, at: str | None, additions: Additions) -> str:
+    root, nodes = _yaml_records(text, at)
+    if root is None:  # nothing but comments
+        block = "".join(yaml_field(k, v, 0) for k, v in additions[0].items())
         return text + ("" if not text or text.endswith("\n") else "\n") + block
     # From the end, so that earlier positions stay right.
     for node, new in reversed(list(zip(nodes, additions, strict=True))):
@@ -150,19 +148,17 @@ def _add_to_yaml(text: str, at: str | None, additions: Additions) -> str:
         if node.flow_style:
             if text[start] != "{":
                 raise RewriteError("a record uses an anchor or tag")
-            fields = {
-                k: f"{k}: {json.dumps(_plain(v), ensure_ascii=False)}" for k, v in new.items()
-            }
-            head = [f for k, f in fields.items() if _goes_first(k, new)]
-            tail = [f for k, f in fields.items() if not _goes_first(k, new)]
+            fields = {k: f"{k}: {json.dumps(plain(v), ensure_ascii=False)}" for k, v in new.items()}
+            head = [f for k, f in fields.items() if goes_first(k, new)]
+            tail = [f for k, f in fields.items() if not goes_first(k, new)]
             inside = text[start + 1 : node.end_mark.index - 1]
             parts = [*head, *([inside] if node.value else []), *tail]
             text = f"{text[: start + 1]}{', '.join(parts)}{text[node.end_mark.index - 1 :]}"
             continue
         first = node.value[0][0].start_mark
-        keys = [k for k in new if _goes_first(k, new)]
-        front = "".join(_yaml_field(k, new[k], first.column) for k in keys)
-        rest = "".join(_yaml_field(k, v, first.column) for k, v in new.items() if k not in keys)
+        keys = [k for k in new if goes_first(k, new)]
+        front = "".join(yaml_field(k, new[k], first.column) for k in keys)
+        rest = "".join(yaml_field(k, v, first.column) for k, v in new.items() if k not in keys)
         if rest:
             end = _line_end(text, _last_line(text, node))
             block = " " * first.column + rest.rstrip(" ")
@@ -189,13 +185,13 @@ def _write_text(dumper: _Dumper, value: str) -> yaml.ScalarNode:
 _Dumper.add_representer(str, _write_text)
 
 
-def _yaml_field(name: str, value: Any, column: int, *, block: bool = False) -> str:
+def yaml_field(name: str, value: Any, column: int, *, block: bool = False) -> str:
     """`name: value`, ending where the next field at this column can start.
 
     With `block`, a list has a line for each item, instead of only when it holds nested data.
     """
     if not isinstance(value, (date, datetime)):
-        value = _plain(value)
+        value = plain(value)
     text = yaml.dump(
         {name: value},
         Dumper=_Dumper,
@@ -207,30 +203,30 @@ def _yaml_field(name: str, value: Any, column: int, *, block: bool = False) -> s
     if text.startswith("{"):  # a lone field is written as {name: value}
         text = text.strip()[1:-1] + "\n"
     indent = " " * column
-    return re.sub(r"\n(?=[^\n])", "\n" + indent, text) + indent
+    return LINE_BREAK_BEFORE_TEXT.sub("\n" + indent, text) + indent
 
 
 def _yaml_start(at: str | None) -> str:
-    return "" if at is None else _yaml_field(at, None, 0).split(":")[0] + ":\n"
+    return "" if at is None else yaml_field(at, None, 0).split(":")[0] + ":\n"
 
 
 def _yaml_item(record: Mapping[str, Any], column: int) -> str:
     """A record as an item of a list."""
-    fields = "".join(_yaml_field(k, v, column + 2) for k, v in record.items())
+    fields = "".join(yaml_field(k, v, column + 2) for k, v in record.items())
     return " " * column + "- " + (fields.rstrip(" ") or "{}\n")
 
 
-def _append_yaml(text: str, at: str | None, records: Sequence[Mapping[str, Any]]) -> str:
+def _append_yaml(text: str, at: str | None, records: Iterable[RawRecord]) -> str:
     root, nodes = _yaml_records(text, at)
     empty = root is None or root.tag == "tag:yaml.org,2002:null"
     if empty or (isinstance(root, yaml.SequenceNode) and not root.value):
         column = 0 if at is None else 2
         items = "".join(_yaml_item(r, column) for r in records)
         if root is None:
-            return _ended(text) + _yaml_start(at) + items
+            return ended(text) + _yaml_start(at) + items
         before = text[: root.start_mark.index].rstrip(" ")
         after = text[root.end_mark.index :]
-        return _ended(before) + items + after.lstrip(" ").removeprefix("\n")
+        return ended(before) + items + after.lstrip(" ").removeprefix("\n")
     if not isinstance(root, yaml.SequenceNode):
         raise RewriteError("this file holds a single record, not a list")
     if root.flow_style:
@@ -241,10 +237,10 @@ def _append_yaml(text: str, at: str | None, records: Sequence[Mapping[str, Any]]
     gap = "\n" if spaced else ""
     items = "".join(gap + _yaml_item(r, root.start_mark.column) for r in records)
     end = _line_end(text, _last_line(text, nodes[-1]))
-    return _ended(text[:end]) + items + text[end:]
+    return ended(text[:end]) + items + text[end:]
 
 
-def _edit_yaml(text: str, at: str | None, old: Any, new: Any) -> str:
+def edit_yaml(text: str, at: str | None, old: Any, new: Any) -> str:
     root, _ = _yaml_records(text, at)
     if isinstance(old, list) and not isinstance(root, yaml.SequenceNode):
         ((old,), (new,)) = (old, new)
@@ -254,7 +250,7 @@ def _edit_yaml(text: str, at: str | None, old: Any, new: Any) -> str:
     return text
 
 
-def _yaml_edits(text: str, node: Any, old: Any, new: Any) -> Iterator[tuple[int, int, str]]:
+def _yaml_edits(text: str, node: Any, old: Any, new: Any) -> Iterator[Edit]:
     """The (start, end, text) replacements that turn one value into another."""
     if old == new:
         return
@@ -277,7 +273,7 @@ def _yaml_edits(text: str, node: Any, old: Any, new: Any) -> Iterator[tuple[int,
                 # The brackets may have to be on the line of the name.
                 end = _line_end(text, _last_line(text, value))
                 # A comment behind an item goes with it, as when the item is removed on its own.
-                if re.search(r"^\s*#", text[key.end_mark.index : end], re.MULTILINE):
+                if COMMENT_LINE.search(text[key.end_mark.index : end]):
                     raise RewriteError(f"{name} has a comment that would be lost")
                 yield key.end_mark.index, end, ": []\n"
             elif old[name] != new[name]:
@@ -301,14 +297,14 @@ def _yaml_edits(text: str, node: Any, old: Any, new: Any) -> Iterator[tuple[int,
             raise RewriteError("a value uses an anchor or tag")
         # Nothing is written for an empty value, and then the name is right before it
         gap = " " if start == end else ""
-        yield start, end, gap + _yaml_scalar(new, node.style)
+        yield start, end, gap + yaml_scalar(new, node.style)
     else:
         raise RewriteError("can't change this value")
 
 
 def _yaml_value_edits(
     text: str, node: yaml.MappingNode, key: Any, value: Any, old: Any, new: Any
-) -> list[tuple[int, int, str]]:
+) -> list[Edit]:
     """Change the value of a field with small edits, or else write the whole field again."""
     lines = isinstance(new, str) and "\n" in new and not node.flow_style
     try:
@@ -325,7 +321,7 @@ def _yaml_value_edits(
 
 def _yaml_whole_field(
     text: str, node: yaml.MappingNode, key: Any, value: Any, new: Any
-) -> tuple[int, int, str] | None:
+) -> Edit | None:
     """The edit that writes a field again, or None if that would lose something."""
     start, column = key.start_mark.index, key.start_mark.column
     collection = isinstance(value, yaml.CollectionNode)
@@ -337,39 +333,39 @@ def _yaml_whole_field(
         return None
     # The scanner takes a comment behind the sign of a block of text as a part of it
     sign = isinstance(value, yaml.ScalarNode) and value.style in ("|", ">")
-    if _yaml_has_comments(own) or (sign and "#" in own.partition("\n")[0]):
+    if yaml_has_comments(own) or (sign and "#" in own.partition("\n")[0]):
         return None
     if inline:
-        return value.start_mark.index, end, _yaml_scalar(new, None)
-    field = _yaml_field(key.value, new, column, block=collection).rstrip(" ")
+        return value.start_mark.index, end, yaml_scalar(new, None)
+    field = yaml_field(key.value, new, column, block=collection).rstrip(" ")
     if isinstance(new, list) and isinstance(value, yaml.SequenceNode):
         # Items may be further to the right than the name, or right below it
         shift = " " * (value.start_mark.column - column)
-        field = re.sub(r"\n(?=[^\n])", "\n" + shift, field)
+        field = LINE_BREAK_BEFORE_TEXT.sub("\n" + shift, field)
     return start, end, field
 
 
-def _yaml_items_after(text: str, node: yaml.SequenceNode, items: Sequence[Any]) -> Any:
+def _yaml_items_after(text: str, node: yaml.SequenceNode, items: Iterable[Any]) -> Edit:
     """The edit that adds items at the end of a list."""
     if node.flow_style:
         if text[node.start_mark.index] != "[":
             raise RewriteError("a list uses an anchor or tag")
         place = node.value[-1].end_mark.index if node.value else node.start_mark.index + 1
-        added = ", ".join(_yaml_scalar(item, None) for item in items)
+        added = ", ".join(yaml_scalar(item, None) for item in items)
         return place, place, f", {added}" if node.value else added
     place = _line_end(text, _last_line(text, node))
     indent = " " * node.start_mark.column
-    lines = "".join(f"{indent}- {_yaml_scalar(item, None)}\n" for item in items)
+    lines = "".join(f"{indent}- {yaml_scalar(item, None)}\n" for item in items)
     return place, place, lines if text[:place].endswith("\n") else "\n" + lines
 
 
-def _yaml_scalar(value: Any, style: str | None) -> str:
+def yaml_scalar(value: Any, style: str | None) -> str:
     if isinstance(value, str) and style == '"':
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, str) and style == "'" and "\n" not in value:
         return "'" + value.replace("'", "''") + "'"
     if not isinstance(value, (date, datetime)):
-        value = _plain(value)
+        value = plain(value)
     # Written as in [a, b], which is right outside of brackets too.
     text = yaml.dump(
         [value],
@@ -384,7 +380,7 @@ def _yaml_scalar(value: Any, style: str | None) -> str:
 
 def _yaml_removals(
     text: str, node: Any, parts: Sequence[tuple[Any, Any]], kept: Sequence[bool]
-) -> Iterator[tuple[int, int, str]]:
+) -> Iterator[Edit]:
     """Remove some fields of a mapping, or items of a list, given as (first, last) nodes."""
     if any(last.end_mark.index < first.start_mark.index for first, last in parts):
         raise RewriteError("a record uses an alias")
@@ -449,10 +445,11 @@ def _line_end(text: str, line: int) -> int:
     return index
 
 
-def _move_yaml(text: str, at: str | None, order: Sequence[int]) -> str:
+def _move_yaml(text: str, at: str | None, order: Collection[int]) -> str:
     if not text.endswith("\n"):
         text += "\n"  # the last record may end up elsewhere
     root, nodes = _yaml_records(text, at)
+    assert isinstance(root, yaml.SequenceNode)  # a single record is not moved
     if root.flow_style:
         raise RewriteError("can't reorder or remove records of a YAML list written inside [ ]")
     lines = text.split("\n")
@@ -464,4 +461,4 @@ def _move_yaml(text: str, at: str | None, order: Sequence[int]) -> str:
             line -= 1
         starts.append(line)
     empty = "" if order else ("[]" if at is None else " " * (dash + 2) + "[]")
-    return _move(lines, starts, _last_line(text, nodes[-1]) + 1, order, empty)
+    return move_blocks(lines, starts, _last_line(text, nodes[-1]) + 1, order, empty)

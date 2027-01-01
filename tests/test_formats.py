@@ -14,11 +14,20 @@ import pytest
 
 from fiche.__main__ import main
 from fiche._files import append, dump, edit, format_of, holds_list, parse, rewrite
-from fiche._formats._base import FORMATS
-from fiche.formats import FieldFormat, Found, Lines, ListFormat, RewriteError, Rows, register
+from fiche._formats.base import FORMATS
+from fiche.formats import (
+    FieldFormat,
+    Found,
+    Lines,
+    ListFormat,
+    RawRecord,
+    RewriteError,
+    Rows,
+    register,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Iterable, Iterator, Mapping
 
     from fiche.formats import Format
 
@@ -136,14 +145,14 @@ class Recfile(Rows, FieldFormat):
     def change(self, text: str, changed: Mapping[int, Any]) -> str:
         return self.dump_list(list(starmap(changed.get, enumerate(self.records(text)))))
 
-    def arrange(self, text: str, order: Sequence[int]) -> str:
+    def arrange(self, text: str, order: Iterable[int]) -> str:
         return self.dump_list([self.records(text)[i] for i in order])
 
-    def add_fields(self, text: str, additions: Sequence[Mapping[str, Any]]) -> str:
+    def add_fields(self, text: str, additions: Iterable[RawRecord]) -> str:
         pairs = zip(self.records(text), additions, strict=True)
         return self.dump_list([{**record, **new} for record, new in pairs])
 
-    def append(self, text: str, records: Sequence[Mapping[str, Any]]) -> str:
+    def append(self, text: str, records: Iterable[RawRecord]) -> str:
         blocks = ["".join(f"{k}: {v}\n" for k, v in record.items()) for record in records]
         return "\n".join([*([text] if text else []), *blocks])
 
@@ -220,7 +229,7 @@ def test_a_format_without_room_for_more_fields_says_so(monkeypatch: pytest.Monke
         def read_line(self, line: str) -> dict[str, str]:
             return {"name": line}
 
-        def write_line(self, record: Mapping[str, Any]) -> str:
+        def write_line(self, record: RawRecord) -> str:
             return f"{record['name']}\n"
 
     monkeypatch.setitem(FORMATS, ".names", Names)

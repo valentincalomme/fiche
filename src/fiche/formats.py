@@ -3,19 +3,18 @@
 The guide is at https://valentincalomme.github.io/fiche/guides/custom-formats/
 """
 
-from fiche._formats._base import (
+from fiche._formats.base import (
     CommentFormat,
     Document,
     FieldFormat,
     Format,
-    Found,
     Lines,
     ListFormat,
-    RewriteError,
     Rows,
     register,
 )
-from fiche._formats._csv import Delimited
+from fiche._formats.csv import Delimited
+from fiche._formats.records import Found, RawRecord, RewriteError, Value
 
 __all__ = [
     "CommentFormat",
@@ -26,7 +25,9 @@ __all__ = [
     "Found",
     "Lines",
     "ListFormat",
+    "RawRecord",
     "RewriteError",
     "Rows",
+    "Value",
     "register",
 ]

@@ -12,7 +12,7 @@ from fiche import Collection, Key, Ref, Store, content_hash
 from fiche.__main__ import main
 from fiche._files import append, dump, has_comments, parse
 from fiche._fix import write
-from fiche._formats._base import FORMATS
+from fiche._formats.base import FORMATS
 from fiche._move import MoveError, plan_convert, plan_import
 from fiche._paths import matches
 from fiche._wizard import add

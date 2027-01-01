@@ -73,6 +73,7 @@ $ cat finished.log
 ```
 
 - **Raise a `ValueError`** if a line is wrong. `fiche check` shows it with the number of the line.
+- **`read_line` returns the fields by their names.** `RawRecord` is the type of a mapping like that, and `Value` of anything else that a parser returns.
 - **`typed = False`** says that every value is text, which your model still has to turn into a date or number.
 
 ## Any other format

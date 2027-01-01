@@ -8,20 +8,16 @@ import tomllib
 from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Any
 
-from fiche._formats._base import (
-    Additions,
-    CommentFormat,
-    Document,
-    Record,
-    RewriteError,
-    _ended,
-    _move,
-    _plain,
-    register,
-)
+from fiche._formats.base import CommentFormat, Document, register
+from fiche._formats.records import Additions, RawRecord, RewriteError, Value
+from fiche._formats.tools import ended, move_blocks, plain
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
+
+TEXT = re.compile(r"\"{3}.*?\"{3}|'{3}.*?'{3}|\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'", re.DOTALL)
+COMMENT_OR_END = re.compile(r"[ \t]*#|$")
+BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 
 
 @register(".toml")
@@ -29,7 +25,7 @@ class Toml(Document, CommentFormat):
     blanks = (None,)
     schemas = "toml"
 
-    def load(self, text: str) -> Any:
+    def load(self, text: str) -> Value:
         return tomllib.loads(text)
 
     def change(self, text: str, changed: Mapping[int, Any]) -> str:
@@ -38,21 +34,21 @@ class Toml(Document, CommentFormat):
     def add_fields(self, text: str, additions: Additions) -> str:
         return _add_to_toml(text, self.at, additions)
 
-    def arrange(self, text: str, order: Sequence[int]) -> str:
+    def arrange(self, text: str, order: Collection[int]) -> str:
         return _move_toml(text, self.at, order)
 
-    def dump_one(self, record: Record) -> str:
+    def dump_one(self, record: RawRecord) -> str:
         return ("" if self.at is None else f"[{_toml_key(self.at)}]\n") + _toml_fields(record)
 
-    def dump_list(self, records: Sequence[Record]) -> str:
+    def dump_list(self, records: Iterable[RawRecord]) -> str:
         return self.append("", records)
 
-    def append(self, text: str, records: Sequence[Record]) -> str:
+    def append(self, text: str, records: Iterable[RawRecord]) -> str:
         if self.at is None:
             raise RewriteError("a TOML list needs a name, so set at= on the collection")
         for record in records:
             gap = "\n" if text.strip() else ""
-            text = f"{_ended(text)}{gap}[[{_toml_key(self.at)}]]\n{_toml_fields(record)}"
+            text = f"{ended(text)}{gap}[[{_toml_key(self.at)}]]\n{_toml_fields(record)}"
         return text
 
     def has_comments(self, text: str) -> bool:
@@ -60,8 +56,7 @@ class Toml(Document, CommentFormat):
 
 
 def _toml_has_comments(text: str) -> bool:
-    strings = r"\"{3}.*?\"{3}|'{3}.*?'{3}|\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'"
-    return "#" in re.sub(strings, "", text, flags=re.DOTALL)
+    return "#" in TEXT.sub("", text)
 
 
 def _toml_starts(lines: Sequence[str], at: str, count: int) -> list[int]:
@@ -121,7 +116,7 @@ def _toml_value_end(lines: Sequence[str], start: int, name: str) -> tuple[int, s
     """The line after a field, and the comment behind its value."""
     for end in range(start + 1, len(lines) + 1):
         field = "\n".join(lines[start:end])
-        for sign in [*re.finditer(r"[ \t]*#|$", field)]:
+        for sign in COMMENT_OR_END.finditer(field):
             comment = field[sign.start() :]
             if "\n" in comment:
                 continue
@@ -135,7 +130,7 @@ def _toml_value_end(lines: Sequence[str], start: int, name: str) -> tuple[int, s
     raise RewriteError(f"can't find the end of {name}")
 
 
-def _move_toml(text: str, at: str | None, order: Sequence[int]) -> str:
+def _move_toml(text: str, at: str | None, order: Collection[int]) -> str:
     assert at is not None  # a file without it is a single record
     lines = text.split("\n")
     starts = _toml_starts(lines, at, len(tomllib.loads(text)[at]))
@@ -147,11 +142,11 @@ def _move_toml(text: str, at: str | None, order: Sequence[int]) -> str:
             break
     while end > starts[-1] and not lines[end - 1].strip():
         end -= 1
-    return _move(lines, starts, end, order, "" if order else f"{_toml_key(at)} = []")
+    return move_blocks(lines, starts, end, order, "" if order else f"{_toml_key(at)} = []")
 
 
 def _toml_key(name: str) -> str:
-    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name)
+    return name if BARE_KEY.fullmatch(name) else json.dumps(name)
 
 
 def _toml_fields(record: Mapping[str, Any]) -> str:
@@ -162,7 +157,7 @@ def _toml_fields(record: Mapping[str, Any]) -> str:
 def _toml(value: Any) -> str:
     if isinstance(value, (date, datetime, time)):
         return value.isoformat()
-    value = _plain(value)
+    value = plain(value)
     if isinstance(value, list):
         return "[" + ", ".join(map(_toml, value)) + "]"
     if isinstance(value, dict):

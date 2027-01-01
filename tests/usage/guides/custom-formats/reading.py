@@ -1,8 +1,7 @@
 from datetime import date
-from typing import Any
 
 from fiche import Record, Store
-from fiche.formats import Lines, register
+from fiche.formats import Lines, RawRecord, register
 
 store = Store(".")
 
@@ -17,7 +16,7 @@ class ReadingLog(Lines):
             raise ValueError("write a date, a space and a title")
         return {"day": day, "title": title}
 
-    def write_line(self, record: dict[str, Any]) -> str:
+    def write_line(self, record: RawRecord) -> str:
         return f"{record['day']} {record['title']}\n"
 
 

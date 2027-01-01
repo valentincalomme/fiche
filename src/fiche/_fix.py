@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, Entry, by_file, file_name
 from fiche._files import parse, read_text, rewrite
-from fiche._formats._base import First
+from fiche._formats.records import First
 
 if TYPE_CHECKING:
     from collections.abc import Collection as Container

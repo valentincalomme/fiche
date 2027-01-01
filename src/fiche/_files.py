@@ -11,20 +11,15 @@ from pkgutil import iter_modules
 from typing import TYPE_CHECKING, Any
 
 from fiche import _formats
-from fiche._formats._base import (
-    FORMATS,
-    CommentFormat,
-    Document,
-    FieldFormat,
-    ListFormat,
-    RewriteError,
-)
+from fiche._formats.base import FORMATS, CommentFormat, Document, FieldFormat, ListFormat
+from fiche._formats.records import RewriteError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
     from pathlib import Path, PurePath
 
-    from fiche._formats._base import Format, Found
+    from fiche._formats.base import Format
+    from fiche._formats.records import Found
 
 # Each module in the folder registers its formats, so that there is no list to keep up to date.
 # All of them are plain text that Git can show line by line. Formats such as Excel workbooks or

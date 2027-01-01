@@ -34,7 +34,7 @@ from fiche._files import (
     rewrite,
 )
 from fiche._fix import Change
-from fiche._formats._base import FORMATS, ListFormat
+from fiche._formats.base import FORMATS, ListFormat
 from fiche._paths import matches
 
 if TYPE_CHECKING:

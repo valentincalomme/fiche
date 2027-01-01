@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, Source, file_name
-from fiche._formats._yaml import _yaml_field
+from fiche._formats.yaml import yaml_field
 from fiche._move import Addition, MoveError, open_places, plan_add
 from fiche._paths import matches
 from fiche._questions import (
@@ -81,7 +81,7 @@ def add(
 
 
 def show(record: Mapping[str, Any]) -> str:
-    return "".join(_yaml_field(k, v, 0) for k, v in record.items())
+    return "".join(yaml_field(k, v, 0) for k, v in record.items())
 
 
 def _ask(

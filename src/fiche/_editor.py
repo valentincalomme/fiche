@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from fiche._files import find_format
-from fiche._formats._base import FORMATS
+from fiche._formats.base import FORMATS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

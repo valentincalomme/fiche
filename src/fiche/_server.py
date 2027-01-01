@@ -26,7 +26,7 @@ from pydantic_core import to_jsonable_python
 
 from fiche._collection import Source, file_name
 from fiche._fix import write
-from fiche._formats._yaml import _yaml_scalar
+from fiche._formats.yaml import yaml_scalar
 from fiche._links import plan_delete, plan_set
 from fiche._move import MoveError, open_places, plan_add
 from fiche._paths import from_here, near
@@ -421,7 +421,7 @@ def _text(asked: Question, value: Any) -> str:
     value = getattr(value, "value", value)  # an enum as it is written
     if isinstance(value, (str, date, datetime)):
         return str(value)
-    return _yaml_scalar(value, None)
+    return yaml_scalar(value, None)
 
 
 def _read(collection: Collection[Any], asked: Question, answer: Any) -> tuple[Any, str | None]:
