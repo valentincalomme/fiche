@@ -13,10 +13,12 @@ from pydantic import ValidationError
 from fiche._collection import Collection, file_name
 from fiche._headings import Headings
 from fiche._markers import unalias
-from fiche._store import Store, field_ref, target_name
+from fiche._refs import field_ref, target_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+
+    from fiche._store import Store
 
 
 @dataclass(frozen=True)

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from fiche._errors import FicheError
 from fiche._history import read_history, versions
-from fiche._store import field_ref, target_name
+from fiche._refs import field_ref, target_name
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Mapping, Sequence
