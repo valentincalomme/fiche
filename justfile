@@ -185,6 +185,11 @@ build:
     uv run --group release twine check --strict dist/*
     just test-page-of dist/*.whl
 
+# Show what makes the wheel in `dist` larger than the last release. Run `just build` first.
+[group("release")]
+growth:
+    @uv run --group release slimify compare --package fiche dist/*.whl
+
 # Build a wheel in `built`, with a minified page of `fiche edit`
 [private]
 wheel:

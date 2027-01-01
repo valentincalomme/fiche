@@ -115,6 +115,8 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided.* `just build` runs [slimify](https://github.com/valentincalomme/slimify), so that people don't download what only we need. It's also a way to try out slimify on a real package. `.config/slimify.toml` says what goes: the comments, and the docstrings of private code. Public docstrings stay, because editors show them. The price is that the installed code differs from the repository, so `just build` compares what both wheels offer, and fails if anything is missing.
 
+The summary of each CI run shows what makes the wheel larger than the last release. That doesn't fail, because growth can have a good reason. The limit in `.config/slimify.toml` does.
+
 Slimify's action also runs in CI, and its hook checks the wheel before each push, to try out both. They have versions of their own, so a test compares those with `uv.lock`.
 
 ### The wheel has a minified page

@@ -50,6 +50,18 @@ jobs:
       - name: Build the package
         run: just build
 
+      # This never fails because the wheel grew. The limit in .config/slimify.toml does that.
+      - name: Show in the summary how much the wheel grew since the last release
+        run: |
+          growth="$(just growth)"
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Growth since the last release
+
+          ~~~text
+          $growth
+          ~~~
+          EOF
+
       # `just build` did this too, with the slimify in uv.lock. This tries out the action, which
       # also shows in the summary of the run what the wheel is made of.
       - name: Slim and check the wheel with the action
