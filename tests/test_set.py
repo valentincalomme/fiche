@@ -260,20 +260,20 @@ class TestTheTextOfAMarkdownFile:
         ],
     )
     def test_is_replaced(self, store: Store, tmp_path: Path, old: str, new: str) -> None:
-        (tmp_path / "a.md").write_text(old, newline="")
+        (tmp_path / "a.md").write_bytes(old.encode())
         (change,) = plan_set(store, "notes", "a", {"content": "## Result\nNew\n"}).changes
         assert change.new == new
 
     def test_can_change_together_with_the_fields_above_it(
         self, store: Store, tmp_path: Path
     ) -> None:
-        (tmp_path / "a.md").write_text("---\nid: a\n---\n## Result\n")
+        (tmp_path / "a.md").write_text("---\nid: a\n---\n## Result\n", newline="\n")
         values = {"content": "Hi\n## Result\n", "title": "A"}
         (change,) = plan_set(store, "notes", "a", values).changes
         assert change.new == "---\nid: a\ntitle: A\n---\nHi\n## Result\n"
 
     def test_has_to_keep_the_headings(self, store: Store, tmp_path: Path) -> None:
-        (tmp_path / "a.md").write_text("---\nid: a\n---\n## Result\n")
+        (tmp_path / "a.md").write_text("---\nid: a\n---\n## Result\n", newline="\n")
         with pytest.raises(MoveError, match="'## Result' is missing"):
             plan_set(store, "notes", "a", {"content": "New\n"})
 
@@ -282,7 +282,7 @@ class TestTheTextOfAMarkdownFile:
             id: Annotated[str, Key()]
             content: str
 
-        (tmp_path / "a.md").write_text("---\nid: a\n---\nText\n")
+        (tmp_path / "a.md").write_text("---\nid: a\n---\nText\n", newline="\n")
         store = Store(tmp_path)
         store.add(Note, "*.md", name="notes", body="content")
         (change,) = plan_set(store, "notes", "a", {}, ["content"]).changes
@@ -301,6 +301,6 @@ class TestTheTextOfAMarkdownFile:
             "    id: Annotated[str, Key()]\n"
             "    content: str\n"
         )
-        (tmp_path / "a.md").write_text("---\nid: a\n---\nText\n")
+        (tmp_path / "a.md").write_text("---\nid: a\n---\nText\n", newline="\n")
         assert main(["set", "--store", "models.py", "notes", "a", "content=[New]"]) == 0
         assert (tmp_path / "a.md").read_text() == "---\nid: a\n---\n[New]\n"
