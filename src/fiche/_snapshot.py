@@ -11,7 +11,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from fiche._collection import Collection, Entry
+    from fiche._entry import Entry
+    from fiche._reader import Reader
 
 
 class Snapshot:
@@ -24,7 +25,7 @@ class Snapshot:
     def __init__(self) -> None:
         self._texts: dict[Path, str] = {}
         self._planned: Mapping[Path, str | None] = {}
-        self._records: dict[tuple[Collection[Any], Path, str], list[Entry[Any]]] = {}
+        self._records: dict[tuple[Reader[Any], Path, str], list[Entry[Any]]] = {}
 
     def after(self, planned: Mapping[Path, str | None]) -> Snapshot:
         """The same files with these new texts. None is for a file that is removed."""
@@ -42,12 +43,12 @@ class Snapshot:
             self._texts[path] = read_text(path)
         return self._texts[path]
 
-    def records(self, collection: Collection[Any], path: Path) -> list[Entry[Any]]:
+    def records(self, reader: Reader[Any], path: Path) -> list[Entry[Any]]:
         """The records in a file. Raises ValueError or OSError if it can't be read."""
         text = self.text(path)
-        place = (collection, path, text)
+        place = (reader, path, text)
         if place not in self._records:
-            self._records[place] = collection._parse(path, text)
+            self._records[place] = reader.parse(path, text)
         return self._records[place]
 
     def paths(self, root: Path, pattern: str) -> list[Path]:

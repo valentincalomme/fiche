@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
-from fiche._collection import freeze
+from fiche._entry import freeze
 from fiche._errors import FicheError
 from fiche._fix import Change
 from fiche._snapshot import Snapshot
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Hashable, Iterable, Mapping, Sequence
     from pathlib import Path
 
-    from fiche._collection import Entry, Problem
+    from fiche._entry import Entry, Problem
     from fiche._store import Store
 
 # The number in "skills.0: 'python' is not in skills"

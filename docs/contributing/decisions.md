@@ -51,6 +51,10 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Working choice.* `check`, `vscode` and `skill` use every store in the file, so that nothing goes unchecked. Commands that change or copy data ask which one you mean, because a wrong guess could change prod.
 
+### A collection only describes
+
+*Working choice.* A `Collection` holds the settings, and users call `load` and `check` on it. Other objects do the work, and each has one job: a `Reader` reads the files, `Keys` makes missing keys and finds repeated ones, `Order` sorts, and `Defaults` knows what to write out. So the code that changes files uses the same parts, and a new rule has one place to go. The price is a few more modules to know.
+
 ## How files are changed
 
 ### A written ID never changes by itself

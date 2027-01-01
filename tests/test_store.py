@@ -5,7 +5,7 @@ import pytest
 from pydantic import BaseModel, HttpUrl
 
 from fiche import Collection, CollectionError, Ref, Store
-from fiche._collection import Source
+from fiche._entry import Source
 from fiche._move import plan_add
 
 

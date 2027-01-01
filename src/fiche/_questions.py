@@ -10,14 +10,16 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, get_args, get_
 import yaml
 from pydantic import ValidationError
 
-from fiche._collection import Collection, file_name
+from fiche._entry import file_name
 from fiche._headings import Headings
 from fiche._markers import unalias
+from fiche._reader import Reader
 from fiche._refs import field_ref, target_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from fiche._collection import Collection
     from fiche._store import Store
 
 
@@ -43,8 +45,8 @@ def question(store: Store, collection: Collection[Any], field: str) -> Question:
         target = store.collections[points_to]
         assert target.key is not None
         choices = []
-        if target._paths():
-            keys = (e.value(target.model, target.key) for e in target._read()[0])
+        if Reader(target).paths():
+            keys = (e.value(target.model, target.key) for e in Reader(target).read()[0])
             choices = [str(k) for k in keys if k is not None]
     return Question(
         field,

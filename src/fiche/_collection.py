@@ -4,71 +4,23 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Callable, Hashable, Iterable, Iterator, MutableSet, Sequence
-from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
-from decimal import Decimal
-from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, Generic
 
-from pydantic import BaseModel, Secret, SecretBytes, SecretStr, TypeAdapter, ValidationError
+from pydantic import BaseModel, Secret, SecretBytes, SecretStr
 
+from fiche._entry import Entry, M, Problem, Source
 from fiche._errors import FicheError
-from fiche._files import dump, format_of, parse
+from fiche._files import dump
 from fiche._markers import marked
 from fiche._paths import matches
-from fiche._snapshot import Snapshot
+from fiche._reader import Reader
+from fiche._tidy import find_untidy
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator, Sequence
+
     from fiche._generate import Generator
-
-M = TypeVar("M", bound=BaseModel)
-
-
-@dataclass(frozen=True)
-class Source:
-    """Where a record was read from."""
-
-    path: Path
-    position: str  # "line 3" or "record 2"
-    line: int | None = None  # where the record starts, if the format makes that known
-
-    @property
-    def place(self) -> tuple[Path, str]:
-        return self.path, self.position
-
-    def __str__(self) -> str:
-        return f"{self.path.as_posix()}, {self.position}"
-
-
-@dataclass(frozen=True)
-class Problem:
-    """One thing wrong with the data, and where it is."""
-
-    path: Path
-    where: str  # "line 3", "record 2", or "" for the whole file
-    message: str
-    fixable: bool = False  # by `check --fix`
-    hint: str = ""  # apart from the message, since it depends on the other records
-    line: int | None = None  # None for the whole file, or if the format doesn't make it known
-
-    @property
-    def _place(self) -> str:
-        """The place in the file in words, with its line: "record 2 (line 7)"."""
-        if self.line is None or self.where == f"line {self.line}":
-            return self.where
-        return f"{self.where} (line {self.line})"
-
-    def __str__(self) -> str:
-        text = ": ".join(p for p in (self.path.as_posix(), self._place, self.message) if p)
-        text += f", {self.hint}" if self.hint else ""
-        return f"{text} (fixable)" if self.fixable else text
-
-
-def problem_at(source: Source, message: str, *, fixable: bool = False) -> Problem:
-    """A problem with the record from this source."""
-    return Problem(source.path, source.position, message, fixable, line=source.line)
 
 
 class CollectionError(FicheError, ValueError):
@@ -237,242 +189,36 @@ class Collection(Generic[M]):
         self.sort = (sort,) if isinstance(sort, str) else tuple(sort)
         _check_fields(model, [name.removeprefix("-") for name in self.sort])
         self.populate_defaults = populate_defaults
-        self._strict = True
 
     def load(self) -> Records[M]:
         """Read and validate every file. Raises CollectionError if anything is wrong."""
-        entries, problems = self._read()
+        entries, problems = Reader(self).read()
         if problems:
             raise CollectionError(problems)
-        return self._records(entries)
+        return records_of(self, entries)
 
     def check(self) -> list[Problem]:
         """Return every problem, or an empty list if the data is valid.
 
         This includes files that aren't sorted or populated as asked, which load() accepts.
         """
-        entries, problems = self._read()
-        return problems + self._untidy(entries)
-
-    def _read(self, files: Snapshot | None = None) -> tuple[list[Entry[M]], list[Problem]]:
-        """Read every file, as it is on disk or in a snapshot."""
-        files = files or Snapshot()
-        entries: list[Entry[M]] = []
-        problems: list[Problem] = []
-        seen: dict[Hashable, Source] = {}
-
-        paths = self._paths(files)
-        if not paths:
-            problems.append(Problem(self.root / self.pattern, "", "no files match"))
-
-        for path in paths:
-            try:
-                entries += files.records(self, path)
-            except (ValueError, OSError) as error:
-                problems.append(Problem(path, "", str(error)))
-
-        if self.generate is not None and self.key is not None:
-            taken = {freeze(e.value(self.model, self.key)) for e in entries}
-            entries = [self._with_key(e, self.generate, self.key, taken) for e in entries]
-
-        for entry in entries:
-            source = entry.source
-            problems.extend(
-                problem_at(source, message, fixable=bool(entry.generated))
-                for message in entry.errors
-            )
-            if entry.record is None:
-                continue
-            for what, identity in self._identities(entry.record):
-                first = seen.setdefault((what, identity), source)
-                if first is not source:
-                    problems.append(problem_at(source, f"{what} is already used in {first}"))
-
-        problems.sort(key=lambda p: p.path)  # one file's problems together
-        return entries, problems
-
-    def _parse(self, path: Path, text: str) -> list[Entry[M]]:
-        """The records in the text of a file, without what depends on other files."""
-        found = list(parse(path, text, self.at, self._text_field(path), strict=self._strict))
-        return [self._entry(f.raw, Source(path, f.position, f.line)) for f in found]
-
-    def _entry(self, raw: Any, source: Source) -> Entry[M]:
-        try:
-            return Entry(raw, self.model.model_validate(raw), source)
-        except ValidationError as error:
-            errors = []
-            for e in error.errors():
-                field = ".".join(map(str, e["loc"]))
-                errors.append(f"{field}: {e['msg']}" if field else e["msg"])
-            return Entry(raw, None, source, tuple(errors))
-
-    def _with_key(
-        self, entry: Entry[M], generate: Generator, key: str, taken: MutableSet[Hashable]
-    ) -> Entry[M]:
-        """The entry with a generated key, if it has none and one can be made."""
-        name = file_name(self.model, key)
-        if not isinstance(entry.raw, dict) or entry.raw.get(name) not in (None, ""):
-            return entry
-        values = [entry.value(self.model, f) for f in generate.fields]
-        made = "" if None in values else generate.make(values)
-        if not made:
-            message = f"{key}: missing, and can't be made without {', '.join(generate.fields)}"
-            return Entry(entry.raw, None, entry.source, (*entry.errors, message))
-        value, number = made, 1
-        while generate.numbered and freeze(value) in taken:
-            number += 1
-            value = f"{made}-{number}"
-        filled = self._entry({**entry.raw, name: value}, entry.source)
-        if filled.record is None:
-            return filled
-        taken.add(freeze(getattr(filled.record, key)))
-        return Entry(entry.raw, filled.record, entry.source, (f"{key}: missing",), value)
-
-    def _untidy(self, entries: Sequence[Entry[M]]) -> list[Problem]:
-        """What `check --fix` would change, apart from missing keys."""
-        problems = []
-        for path, group in by_file(entries).items():
-            records = [e.record for e in group if e.record is not None]
-            if len(records) == len(group) and self._order(records) != list(range(len(records))):
-                problems.append(Problem(path, "", f"not sorted by {', '.join(self.sort)}", True))
-            for entry in group:
-                missing = self._missing_defaults(entry, everything=self.populate_defaults)
-                if missing:
-                    message = f"{', '.join(missing)}: default not written out"
-                    problems.append(problem_at(entry.source, message, fixable=True))
-        return problems
-
-    def _order(self, records: Sequence[M]) -> list[int]:
-        """The positions of the records, in the order they should have. None goes last."""
-        order = list(range(len(records)))
-        # Python's sort keeps the order of equal items, so the first field is sorted last.
-        for name in reversed(self.sort):
-            field = name.removeprefix("-")
-            down = name != field
-            values = [_sortable(getattr(r, field)) for r in records]
-            order.sort(
-                key=lambda i, v=values, d=down: ((v[i] is None) != d, v[i] or ()),
-                reverse=down,
-            )
-        return order
-
-    def _text_field(self, path: Path) -> str | None:
-        """The field for text that has no name in the file, if this file can have any."""
-        if format_of(path).named:
-            return self.body
-        fields = [file_name(self.model, f) for f in self.model.model_fields]
-        if len(fields) != 1:
-            raise ValueError(
-                "each line of a text file is one value, so its class needs exactly one field, "
-                f"and {self.model.__name__} has {len(fields)}"
-            )
-        return fields[0]
-
-    def _missing_defaults(self, entry: Entry[M], *, everything: bool) -> dict[str, Any]:
-        """Fields whose default isn't written in the file, with the value to write.
-
-        Without `everything`, only those that may differ on each load, such as a random ID.
-        """
-        if entry.record is None:
-            return {}
-        json_values = entry.record.model_dump(mode="json")
-        blanks = format_of(entry.source.path).blanks
-        result = {}
-        for field, info in self.model.model_fields.items():
-            name = file_name(self.model, field)
-            if name in entry.raw or field in (self.key if entry.generated else None, self.body):
-                continue
-            value = getattr(entry.record, field)
-            changing = info.default_factory is not None and value not in ([], {}, set(), ())
-            if (everything or changing) and value not in blanks:
-                result[name] = value if type(value) in (date, datetime) else json_values[field]
-        return result
-
-    def _identities(self, record: M) -> Iterator[tuple[str, Hashable]]:
-        """Yield everything that must be unique about a record, with words to describe it."""
-        if self.key is not None:
-            value = getattr(record, self.key)
-            yield f"{self.key}: {_show(value)}", freeze(value)
-        for fields in self.unique:
-            values = [getattr(record, f) for f in fields]
-            if None not in values:
-                shown = ", ".join(map(_show, values))
-                yield f"{', '.join(fields)}: {shown}", freeze(values)
-        if self.unique_record:
-            yield "the same record", freeze(record)
-
-    def _records(self, entries: Iterable[Entry[M]]) -> Records[M]:
-        return Records(((e.record, e.source) for e in entries if e.record is not None), self)
-
-    def _with_root(self, root: Path) -> Collection[M]:
-        other = copy.copy(self)
-        other.root = root
-        return other
-
-    def _paths(self, files: Snapshot | None = None) -> list[Path]:
-        return (files or Snapshot()).paths(self.root, self.pattern)
+        entries, problems = Reader(self).read()
+        return problems + find_untidy(self, entries)
 
 
-@dataclass(frozen=True)
-class Entry(Generic[M]):
-    raw: Any
-    record: M | None  # None if raw doesn't fit the model
-    source: Source
-    errors: tuple[str, ...] = ()
-    generated: str | None = None  # a key that isn't in the file yet
-
-    def value(self, model: type[M], field: str) -> Any:
-        """A field's value. Without a valid record, the raw one, converted if possible."""
-        if self.record is not None:
-            return getattr(self.record, field)
-        value = self.raw.get(file_name(model, field)) if isinstance(self.raw, dict) else None
-        try:
-            return field_adapter(model, field).validate_python(value)
-        except ValidationError:
-            return value
+def records_of(collection: Collection[M], entries: Iterable[Entry[M]]) -> Records[M]:
+    """The valid records, as users get them."""
+    return Records(((e.record, e.source) for e in entries if e.record is not None), collection)
 
 
-def by_file(entries: Iterable[Entry[M]]) -> dict[Path, list[Entry[M]]]:
-    files: dict[Path, list[Entry[M]]] = {}
-    for entry in entries:
-        files.setdefault(entry.source.path, []).append(entry)
-    return files
-
-
-def field_adapter(model: type[BaseModel], field: str) -> TypeAdapter[Any]:
-    """Validates the value of one field, without the rest of the record."""
-    info = model.model_fields[field]
-    # The type is only known while this runs
-    # ty: ignore[invalid-type-form]
-    return TypeAdapter(Annotated[info.annotation, info])
-
-
-def file_name(model: type[BaseModel], field: str) -> str:
-    """What a field is called in the files."""
-    info = model.model_fields[field]
-    alias = info.validation_alias
-    return alias if isinstance(alias, str) else info.alias or field
-
-
-def _sortable(value: Any) -> Any:
-    """Numbers and dates as they are, and anything else as text, ignoring case."""
-    if value is None or isinstance(value, (int, float, Decimal, date, time, timedelta)):
-        return value if value is None else (value,)
-    value = value.value if isinstance(value, Enum) else value
-    return (str(value).casefold(), str(value))
-
-
-def freeze(value: Any) -> Hashable:
-    """A hashable stand-in: two values are equal if their stand-ins are."""
-    if isinstance(value, BaseModel):
-        return type(value), freeze({f: getattr(value, f) for f in type(value).model_fields})
-    if isinstance(value, dict):
-        return frozenset((freeze(k), freeze(v)) for k, v in value.items())
-    if isinstance(value, (list, tuple)):
-        return tuple(map(freeze, value))
-    if isinstance(value, (set, frozenset)):
-        return frozenset(map(freeze, value))
-    return value if isinstance(value, Hashable) else repr(value)
+def elsewhere(
+    collection: Collection[M], *, root: Path | None = None, pattern: str | None = None
+) -> Collection[M]:
+    """The same collection with its files in another place."""
+    other = copy.copy(collection)
+    other.root = root or collection.root
+    other.pattern = pattern or collection.pattern
+    return other
 
 
 def _secrets(value: Any) -> Iterator[str]:
@@ -487,10 +233,6 @@ def _secrets(value: Any) -> Iterator[str]:
     elif isinstance(value, (list, tuple, set, frozenset)):
         for item in value:
             yield from _secrets(item)
-
-
-def _show(value: Any) -> str:
-    return repr(value) if isinstance(value, (str, int, float)) else repr(str(value))
 
 
 def _check_fields(model: type[BaseModel], names: Iterable[str]) -> None:

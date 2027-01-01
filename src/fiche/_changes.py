@@ -11,10 +11,11 @@ from glob import escape
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fiche._collection import Collection, Entry, freeze
+from fiche._collection import Collection, elsewhere
+from fiche._entry import Entry, freeze
 from fiche._errors import FicheError
 from fiche._files import find_format, is_single
-from fiche._move import with_pattern
+from fiche._reader import Reader
 
 if TYPE_CHECKING:
     from collections.abc import Collection as AbstractCollection
@@ -78,8 +79,7 @@ def find_changes(store: Store, since: str = "HEAD") -> list[Changes]:
             old_top.mkdir()
             _extract(top, since, old_top)
             relative = new.root.resolve().relative_to(top.resolve())
-            old = new._with_root(old_top / relative)
-            old._strict = False  # or a commit that solves such a problem would be refused
+            old = elsewhere(new, root=old_top / relative)
             result.append(_compare(name, old, new, old_top, top.resolve()))
     return result
 
@@ -151,19 +151,19 @@ def _compare(
     name: str, old: Collection[Any], new: Collection[Any], old_top: Path, top: Path
 ) -> Changes:
     old_entries: list[Entry[Any]] = []
-    old_paths = old._paths()
+    old_paths = Reader(old).paths()
     if old_paths:
-        old_entries, problems = old._read()
+        old_entries, problems = Reader(old, strict=False).read()
         unreadable = [p for p in problems if not p.where]
         if unreadable:
             raise ChangesError(f"can't read the earlier version of {name}: {unreadable[0].message}")
     else:
         old_paths, old_entries = _before_conversion(old, old_top, top)
     before = {p.relative_to(old_top): p.read_bytes() for p in old_paths}
-    after = {p.resolve().relative_to(top): p.read_bytes() for p in new._paths()}
+    after = {p.resolve().relative_to(top): p.read_bytes() for p in Reader(new).paths()}
     files = sorted(f for f in before.keys() | after.keys() if before.get(f) != after.get(f))
 
-    new_entries = new._read()[0]
+    new_entries = Reader(new).read()[0]
     old_by_id = _by_identity(old_entries, new)
     new_by_id = _by_identity(new_entries, new)
 
@@ -266,7 +266,8 @@ def _before_conversion(
     for path in sorted(p for p in old.root.rglob("*") if find_format(p)):
         if not path.is_file() or (top / path.relative_to(old_top)).exists():
             continue
-        found, _ = with_pattern(old, escape(path.relative_to(old.root).as_posix()))._read()
+        pattern = escape(path.relative_to(old.root).as_posix())
+        found, _ = Reader(elsewhere(old, pattern=pattern), strict=False).read()
         if found and all(e.record is not None for e in found):
             paths.append(path)
             entries += found

@@ -12,14 +12,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fiche._collection import Collection, Entry, by_file, file_name
+from fiche._entry import Entry, by_file, file_name
 from fiche._errors import FicheError
 from fiche._files import parse, read_text, rewrite
 from fiche._formats.records import First
+from fiche._reader import Reader
+from fiche._tidy import Defaults, Order
 
 if TYPE_CHECKING:
     from collections.abc import Collection as Container
     from collections.abc import Mapping, Sequence
+
+    from fiche._collection import Collection
 
 
 class FixError(FicheError):
@@ -59,21 +63,23 @@ def plan(
     old: dict[Path, str] = {}
     new: dict[Path, str] = {}
     for collection in collections.values():
-        for path, entries in by_file(collection._read()[0]).items():
+        for path, entries in by_file(Reader(collection).read()[0]).items():
             if files is not None and path.resolve() not in files:
                 continue
             additions = [_additions(collection, e, what) for e in entries]
             records = [e.record for e in entries if e.record is not None]
             order = list(range(len(entries)))
             if "sort" in what and len(records) == len(entries):
-                order = collection._order(records)
+                order = Order(collection.sort).positions(records)
             if not any(additions) and order == sorted(order):
                 continue
             text = new.get(path) or read_text(path)
             old.setdefault(path, text)
             try:
                 new[path] = rewrite(path, text, collection.at, additions, order)
-                result = list(parse(path, new[path], collection.at, collection._text_field(path)))
+                result = list(
+                    parse(path, new[path], collection.at, Reader(collection).text_field(path))
+                )
             except ValueError as error:
                 raise FixError(
                     f"{path.as_posix()}: can't be fixed automatically: {error}"
@@ -109,8 +115,7 @@ def _additions(collection: Collection[Any], entry: Entry[Any], what: Container[s
         additions.key = file_name(collection.model, collection.key)
         additions[additions.key] = entry.generated
     if "defaults" in what or "populate" in what:
-        everything = "populate" in what or collection.populate_defaults
-        additions.update(collection._missing_defaults(entry, everything=everything))
+        additions.update(Defaults(collection).missing(entry, everything="populate" in what))
     return additions
 
 
@@ -127,6 +132,6 @@ def _verify(
         kept = isinstance(raw, dict) and all(
             raw.get(k) == v or (k == filled and entry.generated) for k, v in entry.raw.items()
         )
-        same = same and kept and collection._entry(raw, entry.source).record == entry.record
+        same = same and kept and Reader(collection).entry(raw, entry.source).record == entry.record
     if not same:
         raise FixError(f"{path.as_posix()}: can't be fixed automatically without changing its data")

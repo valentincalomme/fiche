@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fiche._collection import Collection, Source, file_name
+from fiche._entry import Source, file_name
 from fiche._formats.yaml import yaml_field
 from fiche._move import Addition, MoveError, open_places, plan_add
 from fiche._paths import matches
@@ -27,6 +27,7 @@ from fiche._questions import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, MutableMapping, Sequence
 
+    from fiche._collection import Collection
     from fiche._store import Store
 
 SHOWN = 20  # choices to list before it gets too long

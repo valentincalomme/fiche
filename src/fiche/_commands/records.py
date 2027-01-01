@@ -7,10 +7,10 @@ import webbrowser
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from fiche._collection import file_name
 from fiche._commands.arguments import COLLECTION, DRY_RUN, FILE, YES, Flag, Option, Word, Words
 from fiche._commands.base import Action, Call, Command, UsageError
 from fiche._commands.output import apply, confirm, count
+from fiche._entry import file_name
 from fiche._fix import write
 from fiche._links import plan_delete, plan_prune, plan_rename, plan_set
 from fiche._paths import near

@@ -9,16 +9,9 @@ from itertools import starmap
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from fiche._collection import (
-    Collection,
-    Entry,
-    Source,
-    by_file,
-    file_name,
-    freeze,
-    problem_at,
-)
+from fiche._collection import Collection, elsewhere
 from fiche._draft import Draft, MoveError, compare, explained, refuse
+from fiche._entry import Entry, Source, by_file, file_name, problem_at
 from fiche._files import (
     append,
     dump,
@@ -33,7 +26,10 @@ from fiche._files import (
     rewrite,
 )
 from fiche._formats.base import FORMATS
+from fiche._keys import Keys
 from fiche._paths import matches
+from fiche._reader import Reader
+from fiche._tidy import Defaults, Order
 
 if TYPE_CHECKING:
     from collections.abc import Hashable, Iterable, Mapping, Sequence
@@ -80,7 +76,7 @@ def plan_import(
         if not source.named:
             # The values have no name of their own, so `names` can use this one
             one = len(model.model_fields) == 1
-            body = collection._text_field(path) if one else "value"
+            body = Reader(collection).text_field(path) if one else "value"
         found = list(parse(path, read_text(path), at, body))
     except (ValueError, OSError) as error:
         raise MoveError(f"{path.as_posix()}: {error}") from error
@@ -118,28 +114,25 @@ def plan_add(
     collection = store.collections[name]
     draft = Draft(store)
     existing: list[Entry[Any]] = []
-    if collection._paths():
-        existing, problems = collection._read(draft.now)
+    if Reader(collection).paths():
+        existing, problems = Reader(collection).read(draft.now)
         refuse(problems, f"fix {name} first")
 
-    entries = list(starmap(collection._entry, raws))
-    if collection.generate is not None and collection.key is not None:
-        taken = {freeze(e.value(collection.model, collection.key)) for e in existing + entries}
-        entries = [
-            collection._with_key(e, collection.generate, collection.key, taken) for e in entries
-        ]
+    entries = list(starmap(Reader(collection).entry, raws))
+    keys = Keys(collection)
+    entries = keys.fill(entries, existing)
     problems = [problem_at(e.source, m) for e in entries if e.record is None for m in e.errors]
 
     seen: dict[Hashable, Source] = {}
     for entry in existing:
-        for identity in collection._identities(entry.record):
+        for identity in keys.identities(entry.record):
             seen.setdefault(identity, entry.source)
     wanted = []
     skipped = 0
     for entry in entries:
         if entry.record is None:
             continue
-        identities = list(collection._identities(entry.record))
+        identities = list(keys.identities(entry.record))
         first = next((i for i in identities if i in seen), None)
         if first is None:
             seen |= dict.fromkeys(identities, entry.source)
@@ -172,7 +165,7 @@ def _write(
         groups.setdefault(path, []).append(values)
     for path, records in groups.items():
         with explained(path):
-            body = collection._text_field(path)
+            body = Reader(collection).text_field(path)
             if one_each or is_single(path):
                 if path.exists() or len(records) > 1:
                     raise MoveError(f"{path.as_posix()} would hold more than one record")
@@ -189,10 +182,10 @@ def sort_file(collection: Collection[Any], path: Path, text: str) -> str:
     """A file's text with its records in the order that the collection asks for, if any."""
     if not collection.sort:
         return text
-    raws = [found.raw for found in parse(path, text, collection.at, collection._text_field(path))]
-    models = [collection._entry(raw, Source(path, "")).record for raw in raws]
-    order = collection._order([m for m in models if m is not None])
-    if None in models or order == sorted(order):
+    found = Reader(collection).parse(path, text)
+    records = [entry.record for entry in found if entry.record is not None]
+    order = Order(collection.sort).positions(records)
+    if len(records) < len(found) or order == sorted(order):
         return text
     return rewrite(path, text, collection.at, [{} for _ in order], order)
 
@@ -203,7 +196,7 @@ def open_places(collection: Collection[Any]) -> list[str] | None:
         return None
     paths = [
         path.relative_to(collection.root).as_posix()
-        for path in collection._paths()
+        for path in Reader(collection).paths()
         if (found := find_format(path)) is None or found.lists
     ]
     return None if len(paths) == 1 else paths
@@ -215,7 +208,7 @@ def file_for(collection: Collection[Any], entry: Entry[Any], file: str | None) -
     if place is None and not re.search(r"[*?\[]", collection.pattern):
         place = collection.pattern
     if place is None:
-        paths = collection._paths()
+        paths = Reader(collection).paths()
         if len(paths) == 1 and not is_single(paths[0]):
             return paths[0]
         raise MoveError(
@@ -260,8 +253,7 @@ def _values(
     for name, value in portable(collection, entry, typed).items():
         result.setdefault(name, value)
     at_home = replace(entry, source=Source(path, ""))
-    everything = collection.populate_defaults
-    return result | collection._missing_defaults(at_home, everything=everything)
+    return result | Defaults(collection).missing(at_home)
 
 
 def portable(collection: Collection[Any], entry: Entry[Any], typed: bool) -> dict[str, Any]:
@@ -295,9 +287,9 @@ def plan_convert(
     """
     collection = store.collections[name]
     draft = Draft(store)
-    entries, problems = collection._read(draft.now)
+    entries, problems = Reader(collection).read(draft.now)
     refuse(problems, f"fix {name} first")
-    old = collection._paths()
+    old = Reader(collection).paths()
     if to is not None:
         placement = _in_format(draft, collection, entries, to)
     else:
@@ -316,14 +308,14 @@ def plan_convert(
             raise MoveError(f"{path.as_posix()} already exists")
         records = [portable(collection, e, format_of(e.source.path).typed) for e in group.entries]
         with explained(path):
-            body = collection._text_field(path)
+            body = Reader(collection).text_field(path)
             draft.texts[path] = dump(path, records, collection.at, body, group.many)
 
     fits = all(
         matches(collection.pattern, p.relative_to(collection.root).as_posix()) for p in targets
     )
-    new = collection if fits else with_pattern(collection, placement.pattern)
-    result, problems = new._read(draft.after)
+    new = collection if fits else elsewhere(collection, pattern=placement.pattern)
+    result, problems = Reader(new).read(draft.after)
     refuse(problems, "nothing was converted")
     compare(entries, result)
     return Conversion(draft.changes(), len(entries), None if fits else placement.pattern)
@@ -355,7 +347,7 @@ def _in_format(
     if suffix not in FORMATS:
         raise MoveError(f"unknown format {name!r}, use one of {', '.join(FORMATS)}")
     groups = by_file(entries)
-    old = collection._paths()
+    old = Reader(collection).paths()
     targets: dict[Path, _Group] = {}
     for path in old:
         target = path.with_suffix(suffix)
@@ -374,9 +366,11 @@ def _in_format(
 def _in_place(collection: Collection[Any], entries: Sequence[Entry[Any]], into: str) -> _Placement:
     """One file for all records, or one for each if `into` has a field in it."""
     pattern = re.sub(r"\{.*?\}", "*", into)
-    placed = with_pattern(collection, pattern)
+    placed = elsewhere(collection, pattern=pattern)
     if into == pattern and entries:
-        order = collection._order([e.record for e in entries])
+        order = Order(collection.sort).positions(
+            [e.record for e in entries if e.record is not None]
+        )
         target = file_for(placed, entries[0], into)
         return _Placement({target: _Group([entries[i] for i in order], many=True)}, pattern)
     targets: dict[Path, _Group] = {}
@@ -397,12 +391,6 @@ def _refuse_loss(path: Path, text: str, at: str | None, drop_comments: bool) -> 
         raise MoveError(
             f"{path.as_posix()} has comments, which would be lost. Pass --drop-comments"
         )
-
-
-def with_pattern(collection: Collection[Any], pattern: str) -> Collection[Any]:
-    other = collection._with_root(collection.root)
-    other.pattern = pattern
-    return other
 
 
 def _with_suffix(pattern: str, suffix: str) -> str:
