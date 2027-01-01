@@ -25,6 +25,10 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided.* As much as possible is pure Python. Pydantic is worth its compiled core, because the model is the whole idea. PyYAML is the other one. The price is that the code that edits files is our own.
 
+### A class for each file format
+
+*Working choice.* All formats have the same interface, so a new one needs no change in the commands. [Add a file format](index.md#add-a-file-format) has the steps. The interface is private for now: packages can't bring their own formats, because every change to it would then break theirs.
+
 ## How data is described
 
 ### A decorator connects a model to its files

@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import copy
-import csv
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
-
-import yaml
 
 from fiche._changes import _label
 from fiche._collection import Collection, Problem, _Entry, by_file, file_name, freeze
@@ -207,7 +204,7 @@ def _with_fields(
         added[number] = {n: v for n, v in raw.items() if n not in entry.raw}
         text = rewrite(path, text, collection.at, added, range(len(group)))
         return _sorted(collection, path, text)
-    except (ValueError, csv.Error, yaml.YAMLError) as error:
+    except ValueError as error:
         raise MoveError(f"{path.as_posix()}: can't be changed automatically: {error}") from error
 
 
@@ -434,7 +431,7 @@ def _planned(store: Store, entries: Entries, raws: Mapping[Place, Any]) -> dict[
                     continue
                 text = edit(path, text, collection.at, collection._text_field(path), records)
                 planned[path] = _sorted(collection, path, text)
-            except (ValueError, csv.Error, yaml.YAMLError) as error:
+            except ValueError as error:
                 raise MoveError(
                     f"{path.as_posix()}: can't be changed automatically: {error}"
                 ) from error

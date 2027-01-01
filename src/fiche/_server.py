@@ -23,8 +23,8 @@ from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
 from fiche._collection import file_name
-from fiche._files import _yaml_scalar
 from fiche._fix import write
+from fiche._formats._yaml import _yaml_scalar
 from fiche._links import plan_set
 from fiche._move import MoveError
 from fiche._paths import from_here, near

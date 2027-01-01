@@ -10,13 +10,14 @@ from itertools import starmap
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from fiche._files import FORMATS, find_format
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from fiche._collection import Collection
 
 SCHEMAS = ".vscode/schemas"
-SUFFIXES = (".json", ".jsonc", ".yaml", ".yml", ".toml")
 
 
 class EditorError(Exception):
@@ -43,21 +44,22 @@ def plan_editor_files(
             raise EditorError(
                 f"{name}: {collection.root.as_posix()} is outside {workspace.as_posix()}"
             )
-        globs = _globs_by_suffix((PurePosixPath(root) / collection.pattern).as_posix())
+        globs = _globs((PurePosixPath(root) / collection.pattern).as_posix())
         path = f"{SCHEMAS}/{name}.json"
         if not globs:
             report.append(f"{name}: skipped, only JSON, YAML and TOML files get editor support")
             continue
         schemas[path] = file_schema(collection)
-        json_globs = [f"/{globs[s]}" for s in (".json", ".jsonc") if s in globs]
+        json_globs = [f"/{glob}" for glob, kind in globs.items() if kind == "json"]
         if json_globs:
             json_schemas.append({"fileMatch": json_globs, "url": f"./{path}"})
-        yaml_globs = [globs[s] for s in (".yaml", ".yml") if s in globs]
+        yaml_globs = [glob for glob, kind in globs.items() if kind == "yaml"]
         if yaml_globs:
             yaml_schemas[path] = yaml_globs
-        if toml_glob := globs.get(".toml"):
-            toml_schemas.append((path, [toml_glob]))
-        report.append(f"{name}: {', '.join(globs.values())}")
+        toml_globs = [glob for glob, kind in globs.items() if kind == "toml"]
+        if toml_globs:
+            toml_schemas.append((path, toml_globs))
+        report.append(f"{name}: {', '.join(globs)}")
 
     settings_path = workspace / ".vscode" / "settings.json"
     files = {workspace / path: schema for path, schema in schemas.items()}
@@ -104,12 +106,14 @@ def file_schema(collection: Collection[Any]) -> dict[str, Any]:
     return {**content, "$defs": definitions}
 
 
-def _globs_by_suffix(pattern: str) -> dict[str, str]:
-    suffix = PurePosixPath(pattern).suffix.lower()
-    if suffix in SUFFIXES:
-        return {suffix: pattern}
+def _globs(pattern: str) -> dict[str, str]:
+    """Patterns for the files that an editor can check, each with the kind of its support."""
+    found = find_format(PurePosixPath(pattern))
+    if found is not None and found.schemas:
+        return {pattern: found.schemas}
     if pattern.endswith("/*"):
-        return {s: pattern + s for s in SUFFIXES}
+        kinds = sorted((one.schemas, one.suffixes) for one in FORMATS if one.schemas)
+        return {pattern + suffix: kind for kind, suffixes in kinds for suffix in suffixes}
     return {}
 
 

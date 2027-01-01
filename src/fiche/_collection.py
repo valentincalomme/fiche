@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import copy
-import csv
-import json
 import re
 from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, MutableSet, Sequence
 from dataclasses import dataclass
@@ -14,11 +12,11 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Generic, TypeVar
 
-import yaml
 from pydantic import BaseModel, Secret, SecretBytes, SecretStr, TypeAdapter, ValidationError
 
-from fiche._files import matches, parse, read_text
+from fiche._files import dump, format_of, parse, read_text
 from fiche._markers import marked
+from fiche._paths import matches
 
 if TYPE_CHECKING:
     from fiche._generate import Generator
@@ -150,12 +148,9 @@ class Records(list[M]):
                 source = self.source(record)
                 file = source.path.relative_to(self._collection.root).as_posix()
                 row["_source"] = {"file": file, "position": source.position}
-        if path.suffix == ".json":
-            text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-        elif path.suffix == ".jsonl":
-            text = "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in data)
-        else:
+        if path.suffix not in (".json", ".jsonl"):
             raise ValueError(f"can only export to .json or .jsonl, not {path.name!r}")
+        text = dump(path, data, None, None, many=True)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
@@ -278,7 +273,7 @@ class Collection(Generic[M]):
                     text = read_text(path)
                 body = self._text_field(path)
                 found = list(parse(path, text, self.at, body, strict=self._strict))
-            except (ValueError, OSError, csv.Error, yaml.YAMLError) as error:
+            except (ValueError, OSError) as error:
                 problems.append(Problem(path, "", str(error)))
                 continue
             entries += [self._entry(f.raw, Source(path, f.position, f.line)) for f in found]
@@ -365,7 +360,7 @@ class Collection(Generic[M]):
 
     def _text_field(self, path: Path) -> str | None:
         """The field for text that has no name in the file, if this file can have any."""
-        if path.suffix.lower() != ".txt":
+        if format_of(path).named:
             return self.body
         fields = [file_name(self.model, f) for f in self.model.model_fields]
         if len(fields) != 1:
@@ -383,6 +378,7 @@ class Collection(Generic[M]):
         if entry.record is None:
             return {}
         json_values = entry.record.model_dump(mode="json")
+        shows = format_of(entry.source.path).shows
         result = {}
         for field, info in self.model.model_fields.items():
             name = file_name(self.model, field)
@@ -390,13 +386,7 @@ class Collection(Generic[M]):
                 continue
             value = getattr(entry.record, field)
             changing = info.default_factory is not None and value not in ([], {}, set(), ())
-            # CSV can't show an empty value, and TOML has none.
-            suffix = entry.source.path.suffix.lower()
-            if (suffix in (".csv", ".tsv") and value in (None, "")) or (
-                suffix == ".toml" and value is None
-            ):
-                continue
-            if everything or changing:
+            if (everything or changing) and shows(value):
                 result[name] = value if type(value) in (date, datetime) else json_values[field]
         return result
 

@@ -5,7 +5,6 @@ None of them deletes a record or changes a value that is in a file.
 
 from __future__ import annotations
 
-import csv
 import difflib
 import shutil
 import tempfile
@@ -13,10 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import yaml
-
 from fiche._collection import Collection, _Entry, by_file, file_name
-from fiche._files import First, parse, read_text, rewrite
+from fiche._files import parse, read_text, rewrite
+from fiche._formats._base import First
 
 if TYPE_CHECKING:
     from collections.abc import Collection as Container
@@ -75,7 +73,7 @@ def plan(
             try:
                 new[path] = rewrite(path, text, collection.at, additions, order)
                 result = list(parse(path, new[path], collection.at, collection._text_field(path)))
-            except (ValueError, csv.Error, yaml.YAMLError) as error:
+            except ValueError as error:
                 raise FixError(
                     f"{path.as_posix()}: can't be fixed automatically: {error}"
                 ) from error

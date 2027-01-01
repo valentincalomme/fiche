@@ -45,6 +45,17 @@ Each tool has its settings in `.config`, with the reasons next to them. `biome.j
 - **The page of `fiche edit` follows the same rules.** Biome checks and formats its HTML, CSS and JavaScript, as Ruff does with Python. You work on the readable files, and only the wheel gets minified ones.
 - **Explain a line that someone could "improve" by mistake**, in a comment.
 
+## Add a file format
+
+Two steps teach every command to read and write another format:
+
+1. Write a class for it in `src/fiche/_formats`. `_base.py` says what each method has to do. Extend `Rows` if a file is always a list, such as CSV, `Document` if a file is one value, such as JSON, or else `Format`. If the format only differs a little from one that exists, extend that one. `Tsv` is `Csv` with another separator.
+2. Add it to `FORMATS` in `src/fiche/_files.py`, and to the table in [File formats](../reference/formats.md).
+
+`tests/test_formats.py` then checks the new format together with the others. It also has a small format as an example. Before you start, read [which formats fit](decisions.md#only-formats-that-git-can-show-line-by-line).
+
+The rest of the code never looks at the extension of a file. If it has to know something about a format, add that to `Format`, as `typed` and `single` do.
+
 ## Write tests
 
 - The name of a test says what fiche does, so that a failure explains itself.

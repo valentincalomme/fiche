@@ -61,7 +61,7 @@ def cleaned(parts: Iterable[str]) -> set[str]:
     return {part for part in found if re.search(r"\w\W*\s\W*\w", part) or part == "(fixable)"}
 
 
-CODE = [ast.parse(path.read_text(encoding="utf-8")) for path in SOURCE.glob("*.py")]
+CODE = [ast.parse(path.read_text(encoding="utf-8")) for path in SOURCE.rglob("*.py")]
 SCRIPT = (SOURCE / "_page/page.js").read_text(encoding="utf-8")
 # What the page says by itself, and not the server
 ON_THE_PAGE = re.findall(r'(?:message: |say\()"([^"]+)"', SCRIPT)

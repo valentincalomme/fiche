@@ -6,7 +6,6 @@ files since the last one.
 
 from __future__ import annotations
 
-import csv
 import json
 import secrets
 from dataclasses import dataclass
@@ -14,12 +13,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-import yaml
 from pydantic import ValidationError
 
 from fiche._changes import ChangesError, _field_changes, _git, _git_bytes, _renames, _show
 from fiche._collection import Collection, Source, _Entry, field_adapter, file_name
-from fiche._files import SUFFIXES, decode, matches, parse
+from fiche._files import decode, find_format, parse
+from fiche._paths import matches
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -195,14 +194,14 @@ def read_history(collection: Collection[Any], name: str) -> History:
         left = []
         for change in changes:
             if not _fits(collection, change):
-                if change.new is None and change.path.lower().endswith(SUFFIXES):
+                if change.new is None and find_format(Path(change.path)):
                     left.append(change.old)
             elif change.new is None:
                 files.pop(change.path, None)
             else:
                 try:
                     files[change.path] = _records(collection, change.new, contents, key_of)
-                except (ValueError, csv.Error, yaml.YAMLError) as error:
+                except ValueError as error:
                     # Its records were not removed. So they stay as they were until a version
                     # that can be read.
                     reason = str(error).partition("\n")[0]
@@ -346,7 +345,7 @@ def _earlier_files(collection: Collection[Any], commit: Commit, key: str) -> lis
     for blob in commit.left:
         try:
             found = key in _records(collection, blob, contents, key_of)
-        except (ValueError, csv.Error, yaml.YAMLError):
+        except ValueError:
             continue  # it never held these records
         if found:
             where = f"`git log -- {blob.path}`"

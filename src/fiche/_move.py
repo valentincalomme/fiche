@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import re
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -10,8 +9,6 @@ from datetime import date, datetime
 from itertools import starmap
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
-
-import yaml
 
 from fiche._collection import (
     Collection,
@@ -24,18 +21,19 @@ from fiche._collection import (
     problem_at,
 )
 from fiche._files import (
-    SUFFIXES,
     append,
     dump,
+    format_of,
     has_comments,
     holds_list,
-    matches,
     other_entries,
     parse,
     read_text,
     rewrite,
+    suffixes,
 )
 from fiche._fix import Change
+from fiche._paths import matches
 
 if TYPE_CHECKING:
     from collections.abc import Hashable, Iterable, Mapping, Sequence
@@ -79,13 +77,16 @@ def plan_import(
     collection = store.collections[name]
     names = names or {}
     model = collection.model
-    body = collection.body if path.suffix.lower() in (".md", ".markdown") else None
-    if path.suffix.lower() == ".txt":
-        # The lines have no name of their own, so `names` can use this one
-        body = "value" if len(model.model_fields) != 1 else collection._text_field(path)
+    body = collection.body
     try:
+        source = format_of(path)
+        if not source.named and len(model.model_fields) != 1:
+            # The values have no name of their own, so `names` can use this one
+            body = "value"
+        elif not source.named:
+            body = collection._text_field(path)
         found = list(parse(path, read_text(path), at, body))
-    except (ValueError, OSError, csv.Error, yaml.YAMLError) as error:
+    except (ValueError, OSError) as error:
         raise MoveError(f"{path.as_posix()}: {error}") from error
 
     known = {file_name(model, f) for f in model.model_fields}
@@ -99,8 +100,9 @@ def plan_import(
                 ignored |= dict.fromkeys(k for k in ours if k not in known)
                 ours = {k: v for k, v in ours.items() if k in known}
         raws.append((ours, Source(path, where, line)))
-    typed = path.suffix.lower() not in (".csv", ".tsv", ".txt")
-    addition = plan_add(store, name, raws, typed=typed, skip_duplicates=skip_duplicates, file=file)
+    addition = plan_add(
+        store, name, raws, typed=source.typed, skip_duplicates=skip_duplicates, file=file
+    )
     return replace(addition, ignored=tuple(ignored))
 
 
@@ -178,7 +180,7 @@ def _with_added(
     for path, records in groups.items():
         try:
             body = collection._text_field(path)
-            if one_each or path.suffix.lower() in (".md", ".markdown"):
+            if one_each or format_of(path).single:
                 if path.exists() or len(records) > 1:
                     raise MoveError(f"{path.as_posix()} would hold more than one record")
                 planned[path] = dump(path, records, collection.at, body, many=False)
@@ -188,7 +190,7 @@ def _with_added(
             else:
                 text = dump(path, records, collection.at, body, many=True)
             planned[path] = _sorted(collection, path, text)
-        except (ValueError, csv.Error, yaml.YAMLError) as error:
+        except ValueError as error:
             raise MoveError(f"{path.as_posix()}: {error}") from error
     return planned
 
@@ -210,7 +212,7 @@ def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> 
         place = collection.pattern
     if place is None:
         paths = collection._paths()
-        if len(paths) == 1 and paths[0].suffix.lower() not in (".md", ".markdown"):
+        if len(paths) == 1 and not format_of(paths[0]).single:
             return paths[0]
         raise MoveError(
             "say which file new records go to: set new_records= on the collection, or pass --file"
@@ -223,7 +225,12 @@ def _home(collection: Collection[Any], entry: _Entry[Any], file: str | None) -> 
     place = re.sub(r"\{(.*?)\}", fill, place)
     if not matches(collection.pattern, place):
         raise MoveError(f"{place} doesn't fit the pattern {collection.pattern!r}")
-    return collection.root / place
+    path = collection.root / place
+    try:
+        format_of(path)
+    except ValueError as error:
+        raise MoveError(f"{path.as_posix()}: {error}") from error
+    return path
 
 
 def _as_file_name(field: str, value: Any) -> str:
@@ -295,16 +302,14 @@ def plan_convert(
     if to is not None:
         suffix = "." + to.lower().removeprefix(".")
         suffix = {".markdown": ".md"}.get(suffix, suffix)
-        if suffix not in SUFFIXES:
-            raise MoveError(f"unknown format {to!r}, use one of {', '.join(SUFFIXES)}")
+        if suffix not in suffixes():
+            raise MoveError(f"unknown format {to!r}, use one of {', '.join(suffixes())}")
         for path, text in old.items():
             target = path.with_suffix(suffix)
             if target in targets:
                 raise MoveError(f"several files would become {target}")
             targets[target] = groups.get(path, [])
-            many[target] = path.suffix.lower() not in (".md", ".markdown") and holds_list(
-                path, text, collection.at
-            )
+            many[target] = holds_list(path, text, collection.at)
         targets = {p: es for p, es in targets.items() if p not in old}
         pattern = _with_suffix(collection.pattern, suffix)
     else:
@@ -341,10 +346,7 @@ def plan_convert(
     for path, group in targets.items():
         if path.exists() and path not in moved:
             raise MoveError(f"{path.as_posix()} already exists")
-        records = [
-            _portable(collection, e, e.source.path.suffix.lower() not in (".csv", ".tsv", ".txt"))
-            for e in group
-        ]
+        records = [_portable(collection, e, format_of(e.source.path).typed) for e in group]
         try:
             body = collection._text_field(path)
             planned[path] = dump(path, records, collection.at, body, many[path])

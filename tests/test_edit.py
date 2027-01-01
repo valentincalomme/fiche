@@ -5,7 +5,8 @@ from typing import Any
 
 import pytest
 
-from fiche._files import RewriteError, append, dump, edit, parse, rewrite
+from fiche._files import append, dump, edit, parse, rewrite
+from fiche._formats._base import RewriteError
 
 SHARED = "- a: &x one\n  b: *x\n  c: 3\n"  # b repeats the value of a
 
@@ -286,7 +287,7 @@ class TestAddingRecords:
     def test_a_format_that_does_not_fit_is_refused(
         self, name: str, record: Any, message: str
     ) -> None:
-        with pytest.raises(RewriteError, match=message):
+        with pytest.raises(ValueError, match=message):
             dump(Path(name), [record], "x", None, many=True)
 
 

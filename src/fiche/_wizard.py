@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fiche._collection import Collection, Source, file_name
-from fiche._files import _yaml_field, matches
+from fiche._files import find_format
+from fiche._formats._yaml import _yaml_field
 from fiche._headings import Headings
 from fiche._move import Addition, MoveError, plan_add
+from fiche._paths import matches
 from fiche._questions import Question, find_errors, is_generated, question, read_answer
 
 if TYPE_CHECKING:
@@ -184,7 +186,7 @@ def _ask_file(collection: Collection[Any]) -> str | None:
     paths = [
         p.relative_to(collection.root).as_posix()
         for p in collection._paths()
-        if p.suffix.lower() not in (".md", ".markdown")
+        if (found := find_format(p)) is None or not found.single
     ]
     if len(paths) == 1:
         return None

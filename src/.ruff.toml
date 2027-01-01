@@ -2,5 +2,6 @@
 extend = "../.config/ruff.toml"
 
 [lint.per-file-ignores]
+"fiche/_formats/*" = ["unused-method-parameter"] # A format gets what any of them may need
 "fiche/__main__.py" = ["print"] # The command line
 "fiche/_wizard.py" = ["print"] # Asks questions in the terminal
