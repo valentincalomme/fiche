@@ -91,6 +91,35 @@ class TestTheSkillOfAProject:
         assert Path(CLAUDE).read_text(encoding="utf-8") == "mine"
         assert f"{CLAUDE} was not written by this command" in capsys.readouterr().err
 
+    @pytest.mark.parametrize("linked", [".claude", ".claude/skills/edit-data-files", CLAUDE])
+    def test_never_writes_through_a_link_to_another_place(
+        self, project: Path, linked: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The link can go to the skill of another project, which would then have the wrong data."""
+        main(["skill"])
+        elsewhere = project.parent / f"{project.name}-elsewhere"
+        Path(linked).rename(elsewhere)
+        Path(linked).symlink_to(elsewhere, target_is_directory=elsewhere.is_dir())
+        Path("uv.lock").touch()  # changes what the skill says
+        before = Path(CLAUDE).read_text(encoding="utf-8")
+        capsys.readouterr()
+        assert main(["skill"]) == 1
+        assert capsys.readouterr().err == (
+            f"{linked} is a link to another place, so nothing was changed\n"
+        )
+        for path in (CLAUDE, SHARED):
+            assert Path(path).read_text(encoding="utf-8") == before
+
+    @pytest.mark.usefixtures("project")
+    def test_one_folder_can_link_to_the_other(self) -> None:
+        Path(".claude").mkdir()
+        Path(".agents/skills").mkdir(parents=True)
+        Path(".claude/skills").symlink_to(Path("../.agents/skills"), target_is_directory=True)
+        assert main(["skill"]) == 0
+        assert Path(".claude/skills").is_symlink()
+        assert Path(CLAUDE).samefile(SHARED)
+        assert main(["skill", "--check"]) == 0
+
 
 class TestTheCommandsInTheSkill:
     """An agent copies them, so they have to work as they are written."""
