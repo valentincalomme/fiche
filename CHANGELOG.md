@@ -28,6 +28,7 @@ What changed in each release, for people who use fiche. The changes for the next
 
 - Fix `fiche rename` and `fiche delete` for records in Markdown files. ([#50](https://github.com/valentincalomme/fiche/pull/50))
 - Fix `fiche skill` for projects with several stores, or without a store in `pyproject.toml`. The commands in the instructions didn't work there. ([#57](https://github.com/valentincalomme/fiche/pull/57))
+- Fix `fiche skill` writing through a link in `.agents` or `.claude`, which changed files in another place. It stops now. ([#59](https://github.com/valentincalomme/fiche/pull/59))
 
 ### Security
 
