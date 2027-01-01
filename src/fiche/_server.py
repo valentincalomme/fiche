@@ -24,7 +24,7 @@ import yaml
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
-from fiche._collection import Source, file_name
+from fiche._entry import Source, file_name
 from fiche._fix import write
 from fiche._formats.yaml import yaml_scalar
 from fiche._links import plan_delete, plan_set
@@ -39,11 +39,13 @@ from fiche._questions import (
     question,
     read_answer,
 )
+from fiche._reader import Reader
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Sequence
 
-    from fiche._collection import Collection, Entry, Problem
+    from fiche._collection import Collection
+    from fiche._entry import Entry, Problem
     from fiche._links import Effect
     from fiche._store import Store
 
@@ -191,7 +193,7 @@ def show_collection(store: Store, name: str) -> dict[str, Any]:
     collection = _find_collection(store, name)
     entries, problems = store._read()
     places = {entry.source.place for entry in entries[name]}
-    patterns = {collection.root / collection.pattern, *collection._paths()}
+    patterns = {collection.root / collection.pattern, *Reader(collection).paths()}
     questions = _questions(store, collection)
     body = collection.body
     return {
@@ -304,7 +306,7 @@ def _refuse_changed(
     collection: Collection[Any], asked: Iterable[Question], key: str, before: Mapping[str, Any]
 ) -> None:
     """Stop if the files have something else by now than what the page shows."""
-    entry = next((e for e in collection._read()[0] if _key(collection, e) == key), None)
+    entry = next((e for e in Reader(collection).read()[0] if _key(collection, e) == key), None)
     if entry is None:
         raise RequestError(
             HTTPStatus.CONFLICT, f"{key} is no longer in the files. Reload the page."

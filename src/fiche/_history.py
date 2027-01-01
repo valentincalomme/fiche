@@ -23,12 +23,15 @@ from fiche._changes import (
     run_git_bytes,
     show_value,
 )
-from fiche._collection import Collection, Entry, Source, field_adapter, file_name
+from fiche._entry import Entry, Source, field_adapter, file_name
 from fiche._files import decode, find_format, parse
 from fiche._paths import matches
+from fiche._reader import Reader
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
+
+    from fiche._collection import Collection
 
 SHALLOW = (
     "this copy of the repository only has its latest commits. Get the others with "
@@ -300,7 +303,7 @@ def _records(
 ) -> dict[str, Any]:
     """The records in a file by their key, as they are written. Without one, they are left out."""
     path = Path(blob.path)
-    body = collection._text_field(path)
+    body = Reader(collection).text_field(path)
     text = decode(contents[blob])
     name = file_name(collection.model, str(collection.key))
     result = {}
@@ -329,7 +332,7 @@ def _key_reader(collection: Collection[Any]) -> Callable[[Any], str | None]:
 
 def _entries(collection: Collection[Any], records: Mapping[str, Any]) -> dict[str, Entry[Any]]:
     nowhere = Source(Path(), "")
-    return {key: collection._entry(raw, nowhere) for key, raw in records.items()}
+    return {key: Reader(collection).entry(raw, nowhere) for key, raw in records.items()}
 
 
 def _renamed(

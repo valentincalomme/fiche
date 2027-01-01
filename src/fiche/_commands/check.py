@@ -12,11 +12,12 @@ from fiche._commands.base import Action, Call, Command, UsageError
 from fiche._commands.output import apply, count
 from fiche._fix import plan
 from fiche._paths import from_here, near
+from fiche._reader import Reader
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
 
-    from fiche._collection import Problem
+    from fiche._entry import Problem
     from fiche._store import Store
 
 
@@ -102,7 +103,7 @@ class Tidy(Action):
 
 def _with_records(stores: Iterable[Store], files: Iterable[Path]) -> set[Path]:
     """The files that belong to a collection, resolved. An editor can pass any file it saves."""
-    known = {p.resolve() for s in stores for c in s.collections.values() for p in c._paths()}
+    known = {p.resolve() for s in stores for c in s.collections.values() for p in Reader(c).paths()}
     return {path.resolve() for path in files} & known
 
 

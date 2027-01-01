@@ -8,11 +8,13 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from fiche._changes import entry_label
-from fiche._collection import Collection, Entry, by_file, file_name, freeze
 from fiche._draft import Draft, MoveError, explained, refuse
+from fiche._entry import Entry, by_file, file_name, freeze
 from fiche._files import edit, holds_list, is_single, other_entries, rewrite
 from fiche._move import as_file_name, file_for, portable, sort_file
+from fiche._reader import Reader
 from fiche._refs import Links
+from fiche._tidy import Defaults
 
 if TYPE_CHECKING:
     from collections.abc import (
@@ -22,6 +24,7 @@ if TYPE_CHECKING:
     )
     from pathlib import Path
 
+    from fiche._collection import Collection
     from fiche._fix import Change
     from fiche._refs import Link, Loc, Place
     from fiche._store import Store
@@ -73,7 +76,7 @@ def plan_rename(store: Store, name: str, old: str, new: str) -> Renaming:
     assert entry.record is not None
     written = file_name(collection.model, collection.key)
 
-    renamed = collection._entry({**entry.raw, written: new}, entry.source)
+    renamed = Reader(collection).entry({**entry.raw, written: new}, entry.source)
     if renamed.record is None:
         raise MoveError(f"{new!r} can't be used: {'; '.join(renamed.errors)}")
     old_key, new_key = (getattr(r, collection.key) for r in (entry.record, renamed.record))
@@ -126,7 +129,7 @@ def plan_set(
     raw = {n: v for n, v in entry.raw.items() if n not in removed}
     if collection.body in removed and is_single(entry.source.path):
         raw[collection.body] = ""  # the text is always there, even if it is empty
-    changed = collection._entry({**raw, **values}, entry.source)
+    changed = Reader(collection).entry({**raw, **values}, entry.source)
     if changed.record is None:
         raise MoveError("nothing was changed:\n" + "\n".join(f"  {e}" for e in changed.errors))
     typed = portable(collection, changed, typed=False)
@@ -135,14 +138,14 @@ def plan_set(
         if entry.record is None or written not in raw or new != old:
             raw[written] = typed[written]
     # Without this, `check` would ask to write the default of a field that was just removed
-    defaults = collection._missing_defaults(changed, everything=collection.populate_defaults)
+    defaults = Defaults(collection).missing(changed)
     raw |= {n: v for n, v in defaults.items() if n in removed}
     if raw == entry.raw:
         return Setting([], [])
 
     path = entry.source.path
     draft.texts[path] = _with_fields(draft, collection, entries[name], entry, raw)
-    changed = collection._entry(raw, entry.source)
+    changed = Reader(collection).entry(raw, entry.source)
     target = None
     if entry.record is not None:
         target = _renamed_file(draft, collection, entry, changed, key, key)
@@ -167,7 +170,7 @@ def _with_fields(
     number = next(i for i, other in enumerate(group) if other is entry)
     raws = [other.raw for other in group]
     text = draft.now.text(path)
-    body = collection._text_field(path)
+    body = Reader(collection).text_field(path)
     with explained(path, UNCHANGEABLE):
         # In steps, because one edit can't change, remove and add fields of the same record
         for step in (
@@ -270,7 +273,7 @@ def _valid_entries(draft: Draft, *, need_files: bool = False) -> Entries:
     """The records of every collection, if none of them is unknown."""
     store, entries, problems = draft.store, draft.entries, draft.problems
     # A link can't be judged while records are unknown. Broken links are fine.
-    empty = {c.root / c.pattern for c in store.collections.values() if not c._paths()}
+    empty = {c.root / c.pattern for c in store.collections.values() if not Reader(c).paths()}
     unknown = [p for p in problems if not p.where and (need_files or p.path not in empty)]
     for group in entries.values():
         for entry in group:
@@ -365,7 +368,7 @@ def _write(draft: Draft, raws: Mapping[Place, Any]) -> None:
                         raise MoveError(f"{path.as_posix()} also holds {', '.join(others)}")
                     draft.texts[path] = None
                     continue
-                text = edit(path, text, collection.at, collection._text_field(path), records)
+                text = edit(path, text, collection.at, Reader(collection).text_field(path), records)
                 draft.texts[path] = sort_file(collection, path, text)
 
 
@@ -379,5 +382,5 @@ def _check(draft: Draft, raws: Mapping[Place, Any]) -> None:
             if (name, number) not in raws:
                 expected[name].append(entry)
             elif raw is not None:
-                expected[name].append(collection._entry(raw, entry.source))
+                expected[name].append(Reader(collection).entry(raw, entry.source))
     draft.check(expected, "nothing was changed")

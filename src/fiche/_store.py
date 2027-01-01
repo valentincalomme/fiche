@@ -17,17 +17,13 @@ from typing import (
 
 from pydantic import BaseModel
 
-from fiche._collection import (
-    Collection,
-    CollectionError,
-    Entry,
-    Problem,
-    Records,
-    problem_at,
-)
+from fiche._collection import Collection, CollectionError, Records, records_of
+from fiche._entry import Entry, Problem, problem_at
 from fiche._markers import complete
+from fiche._reader import Reader
 from fiche._refs import Links, check_refs, closest, is_model, target_name
 from fiche._snapshot import Snapshot
+from fiche._tidy import find_untidy
 
 if TYPE_CHECKING:
     import sqlite3
@@ -218,7 +214,7 @@ class Store:
         entries, problems = self._read()
         if problems:
             raise CollectionError(problems)
-        return StoreData(self, {n: c._records(entries[n]) for n, c in self.collections.items()})
+        return StoreData(self, {n: records_of(c, entries[n]) for n, c in self.collections.items()})
 
     def check(self) -> list[Problem]:
         """Return every problem, or an empty list if the data is valid.
@@ -231,7 +227,7 @@ class Store:
         """Every problem, and how many records there are, or only those in the resolved `files`."""
         entries, problems = self._read()
         for name, collection in self.collections.items():
-            problems += collection._untidy(entries[name])
+            problems += find_untidy(collection, entries[name])
         records = [entry for group in entries.values() for entry in group]
         if files is not None:
             problems = [p for p in problems if p.path.resolve() in files]
@@ -246,7 +242,7 @@ class Store:
         problems: list[Problem] = []
         unread: set[str] = set()  # has files whose records are unknown
         for name, collection in self.collections.items():
-            entries[name], found = collection._read(files)
+            entries[name], found = Reader(collection).read(files)
             problems += found
             if any(not p.where for p in found):
                 unread.add(name)

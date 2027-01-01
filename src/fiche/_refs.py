@@ -10,11 +10,13 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeAlias, Union, get
 
 from pydantic import BaseModel
 
-from fiche._collection import Collection, Entry, file_name, freeze
+from fiche._entry import Entry, file_name, freeze
 from fiche._markers import complete, unalias
 
 if TYPE_CHECKING:
     from collections.abc import Hashable, Iterable, Iterator, Mapping, MutableSet, Sequence
+
+    from fiche._collection import Collection
 
 Loc: TypeAlias = tuple[Any, ...]
 """The names, positions and mapping keys that lead to a value."""
