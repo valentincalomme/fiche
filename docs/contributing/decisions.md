@@ -9,7 +9,7 @@ These choices shape fiche. Read the one that touches your change before you star
 - **Decided** by the maintainer. Changing it needs their agreement first.
 - **Working choice**, made while building. A better idea is welcome.
 
-[How it works, and why](../guides/how-it-works.md) explains the same ideas to users.
+[How it works, and why](../about/how-it-works.md) explains the same ideas to users.
 
 ## What it is
 
@@ -23,7 +23,7 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### fiche stops where a person can't edit the file
 
-*Decided* that the data is mostly static, fits in memory, and is in files that people can read and edit by hand. A *working choice* is the line that follows from it, which [Where fiche stops](../start/compare.md#where-fiche-stops) explains to users. Before you add a source or a connector, ask whether someone could save the same data as a file, open it in a text editor and use it the same way.
+*Decided* that the data is mostly static, fits in memory, and is in files that people can read and edit by hand. A *working choice* is the line that follows from it, which [Where fiche stops](../about/scope.md#where-fiche-stops) explains to users. Before you add a source or a connector, ask whether someone could save the same data as a file, open it in a text editor and use it the same way.
 
 Because everything fits in memory, a connector returns the whole content, and there is no way to read a part of it or to follow changes.
 
@@ -138,6 +138,10 @@ Secrets come from environment variables, which are read when the data is needed.
 ### Every example runs
 
 *Decided.* The documentation shows files from `tests/usage`, and the tests run its commands and compare the output. The price is that a small change in a message can change many pages, which `just sync` does.
+
+### The documentation has six parts
+
+*Decided.* They follow the questions that people have, in this order: about (why, what it is not, how it compares), get started, guides with the cookbook, reference, contributing, and changelog. A new page goes in the part whose question it answers. The price is that pages moved, and Zensical can't redirect an old address. So guides kept theirs, because every installed version links to them.
 
 ### Recordings are made when the site is published
 

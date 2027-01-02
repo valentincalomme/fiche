@@ -35,7 +35,7 @@ The prices have a store of their own, apart from the books. That makes them easy
 --8<-- "tests/usage/guides/private-sources/price_list.py"
 ```
 
-With a `max_age` of a day, fiche looks for a new list at most once a day. That is plenty here. For data that changes by the minute, such as what is in stock, [fiche isn't the right tool](../start/compare.md#where-fiche-stops).
+With a `max_age` of a day, fiche looks for a new list at most once a day. That is plenty here. For data that changes by the minute, such as what is in stock, [fiche isn't the right tool](../about/scope.md#where-fiche-stops).
 
 ## Give it the secret
 
@@ -131,4 +131,4 @@ The freshness, the cache, the checks and the messages stay the same. Your part i
 
 ## Is this a job for fiche?
 
-fiche reads files that a person can open and edit. A connector that builds a file out of something else, such as the pages of an API or the rows of a database, has left that behind. [Where fiche stops](../start/compare.md#where-fiche-stops) says what to do then.
+fiche reads files that a person can open and edit. A connector that builds a file out of something else, such as the pages of an API or the rows of a database, has left that behind. [Where fiche stops](../about/scope.md#where-fiche-stops) says what to do then.

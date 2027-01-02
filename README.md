@@ -97,12 +97,13 @@ Your own code gets instances of the model, with `store.load()["links"]`. Anythin
 
 - fiche is young. Until version 1.0, a new middle number, such as 0.2.0, can change how something works.
 - It is for data that people edit, with up to some thousands of records. Every command reads every file.
-- For a single small list, or data that programs write all day, [something else fits better](https://valentincalomme.github.io/fiche/start/compare/).
+- For a single small list, or data that programs write all day, [something else fits better](https://valentincalomme.github.io/fiche/about/compare/).
 
 ## Documentation
 
-- [Start](https://valentincalomme.github.io/fiche/start/) with the quick start, or a tutorial that ends with a website.
-- [Guides](https://valentincalomme.github.io/fiche/guides/design/) for each feature, and a [cookbook](https://valentincalomme.github.io/fiche/cookbook/) for whole problems.
+- [About](https://valentincalomme.github.io/fiche/about/): why fiche exists, [what it is not](https://valentincalomme.github.io/fiche/about/scope/), and [how it compares](https://valentincalomme.github.io/fiche/about/compare/) to other tools.
+- [Get started](https://valentincalomme.github.io/fiche/start/) with the quick start, or a [tutorial](https://valentincalomme.github.io/fiche/start/tutorial/) that ends with a website.
+- [Guides](https://valentincalomme.github.io/fiche/guides/) for each feature, and a [cookbook](https://valentincalomme.github.io/fiche/cookbook/) for whole problems.
 - Reference for every [command](https://valentincalomme.github.io/fiche/reference/commands/), for [Python](https://valentincalomme.github.io/fiche/reference/python/) and for the [file formats](https://valentincalomme.github.io/fiche/reference/formats/).
 
 Every example in it is run by the tests. It describes the last release. What is new on `main` is in the [documentation of the version in development](https://valentincalomme.github.io/fiche/dev/).

@@ -15,4 +15,4 @@ Some situations come up in almost every project that keeps data in files. Each r
 | [A database for your tests](test-database.md) | How do I fill a small database for each test? |
 | [Testing](testing.md) | How do I check a rule that covers more than one record? |
 
-The recipes use the project from [the demo](../start/demo.md).
+Each recipe combines several [guides](../guides/index.md). They use the project from [the demo](../start/demo.md).
