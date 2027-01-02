@@ -1,4 +1,4 @@
-from fiche import Record, Store, Web
+from fiche import File, Record, Store
 
 store = Store("data")
 
@@ -9,7 +9,7 @@ class Book(Record):
     price: float
 
 
-@store.collection("rates.csv", root=Web("https://example.com/rates.csv"))
+@store.collection("rates.csv", root=File("https://example.com/rates.csv"))
 class Rate(Record, extra="ignore"):
-    currency: str
+    country: str
     rate: float

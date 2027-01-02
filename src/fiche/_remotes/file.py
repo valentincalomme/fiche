@@ -1,35 +1,35 @@
-"""A file at a web address."""
+"""A single file at an address."""
 
 from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, field
 from functools import cached_property
-from http.client import HTTPException
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
-from urllib.error import HTTPError
 from urllib.parse import unquote, urlsplit
-from urllib.request import Request, urlopen
 
 from fiche._remotes.base import Remote, RemoteError
-from fiche._version import __version__
+from fiche._remotes.http import Http
 
 if TYPE_CHECKING:
     from datetime import timedelta
 
+    from fiche._remotes.connector import Connector
+
 SHA256 = re.compile(r"[0-9a-f]{64}")
-TIMEOUT = 30  # seconds without an answer
 
 
 @dataclass(frozen=True)
-class Web(Remote):
-    """A file at a web address, to use in place of a folder that has only this file.
+class File(Remote):
+    """A file at an address, to use in place of a folder that has only this file.
 
-    @store.collection("rates.csv", root=Web("https://example.com/rates.csv"))
+    @store.collection("rates.csv", root=File("https://example.com/rates.csv"))
 
-    `file` is what to call it, if the address doesn't end with a name such as rates.csv.
+    `connector` is how to reach it: Http(...) to log in to a website, or one of your own for
+    another protocol. `file` is what to call it, if the address doesn't end with a name such as
+    rates.csv.
 
     Each program downloads the file once. With a `max_age`, such as timedelta(hours=1), it uses
     the one from an earlier time if that isn't older. With the `sha256` of the file, it always has
@@ -38,14 +38,15 @@ class Web(Remote):
 
     url: str
     _: KW_ONLY
+    connector: Connector = field(default_factory=Http)
     file: str | None = None
     max_age: timedelta | None = None
     sha256: str | None = None
 
     def __post_init__(self) -> None:
         address = urlsplit(self.url)
-        if address.scheme not in ("http", "https") or not address.hostname:
-            raise ValueError("a web address starts with https:// and the name of a site")
+        if not address.scheme or not address.hostname:
+            raise ValueError("an address starts with a protocol and a site, as https://example.com")
         name = self._file
         if not PurePosixPath(name).suffix or re.search(r"[/\\:]", name):
             raise ValueError(f'{name!r} is not the name of a file, add one such as file="data.csv"')
@@ -79,20 +80,7 @@ class Web(Remote):
 
     @cached_property
     def _content(self) -> bytes:
-        # Only https:// and http:// get past __post_init__, and urllib refuses others in a redirect
-        # ruff: ignore[suspicious-url-open-usage]
-        request = Request(self.url, headers={"User-Agent": f"fiche/{__version__}"})
         try:
-            # For the same reason
-            # ruff: ignore[suspicious-url-open-usage]
-            with urlopen(request, timeout=TIMEOUT) as answer:
-                kind = answer.headers.get_content_type()
-                content = answer.read()
-        except (OSError, HTTPException) as error:
-            if isinstance(error, HTTPError):
-                error.close()
+            return self.connector.read(self.url)
+        except OSError as error:
             raise RemoteError(f"can't read {self}: {error}") from error
-        if kind == "text/html":
-            # Sites answer with one if you have to log in, and that would look like invalid records
-            raise RemoteError(f"{self} is a web page and not a data file, maybe to log in")
-        return content

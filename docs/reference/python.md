@@ -32,7 +32,7 @@ class Book(Record):
     title: str
 ```
 
-Takes the folder with the data, which is the current one by default, or one from [somewhere else](../guides/sources.md), such as [`Git`](#git) or [`Web`](#web).
+Takes the folder with the data, which is the current one by default, or one from [somewhere else](../guides/sources.md), such as [`Git`](#git) or [`File`](#file).
 
 | Member | Meaning |
 | --- | --- |
@@ -83,26 +83,39 @@ A folder in [another Git repository](../guides/other-repositories.md), to use in
 
 Choose at most one of `branch`, `tag` and `rev`. `path` is where the files are on this computer, and downloads them if needed.
 
-## `Web`
+## `File`
 
 ``` python
 from datetime import timedelta
 
-rates = Web("https://example.com/rates.csv", max_age=timedelta(hours=12))
+rates = File("https://example.com/rates.csv", max_age=timedelta(hours=12))
 ```
 
-[A file at a web address](../guides/sources.md#a-file-at-a-web-address), to use in place of a folder that only has this file.
+[A file at an address](../guides/sources.md#a-file-at-an-address), to use in place of a folder that only has this file.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `url` | | The address of the file |
+| `connector` | `Http()` | How to reach it |
 | `file` | The end of the address | What to call the file |
 | `max_age` | `None` | A `timedelta`. Use the last download if it isn't older. |
 | `sha256` | `None` | Accept only this content |
 
+## `Http`
+
+``` python
+Http(headers={"Authorization": "Bearer ${RATES_TOKEN}"})
+```
+
+The [connector](../guides/private-sources.md#which-header) for websites. `headers` are sent along, with the values of environment variables in place of `${NAME}`. Write `$$` for a dollar sign.
+
+## `Connector`
+
+What `Http` extends, and [your own connector](../guides/private-sources.md#write-your-own-connector) too. It has one method, `read(address)`, which returns the content as bytes or raises an `OSError`.
+
 ## `Remote`
 
-What `Git` and `Web` extend, and [your own kind of place](../guides/sources.md#any-other-place) too. It has `identity`, `version()`, `name(version)`, `download(version, folder)`, `max_age` and `path`.
+What `Git` and `File` extend, and [your own kind of place](../guides/sources.md#any-other-place) too. It has `identity`, `version()`, `name(version)`, `download(version, folder)`, `max_age` and `path`.
 
 ## `RemoteError`
 
@@ -181,7 +194,7 @@ class Country(BaseModel):
 VISITED = Collection(Country, "data/visited.csv", key="code")
 ```
 
-One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default, and can be [`Git`](#git) or [`Web`](#web).
+One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default, and can be [`Git`](#git) or [`File`](#file).
 
 | Method | Meaning |
 | --- | --- |

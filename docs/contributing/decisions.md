@@ -21,6 +21,14 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided.* A pull request has to show what changed. This leaves out Excel files and databases as a source. fiche can import a spreadsheet that was saved as CSV.
 
+### fiche stops where a person can't edit the file
+
+*Decided* that the data is mostly static, fits in memory, and is in files that people can read and edit by hand. A *working choice* is the line that follows from it, which [Where fiche stops](../start/compare.md#where-fiche-stops) explains to users. Before you add a source or a connector, ask whether someone could save the same data as a file, open it in a text editor and use it the same way.
+
+Because everything fits in memory, a connector returns the whole content, and there is no way to read a part of it or to follow changes.
+
+So fiche has the two connections that need no new dependency, websites and Git. For others it has an interface, and no connectors for single providers: each would bring a library, and its changes would become ours. It doesn't write to other places, and has no background jobs or storage for secrets.
+
 ### Few dependencies
 
 *Decided.* As much as possible is pure Python. Pydantic is worth its compiled core, because the model is the whole idea. PyYAML is the other one. The price is that the code that edits files is our own.
@@ -49,7 +57,15 @@ These choices shape fiche. Read the one that touches your change before you star
 
 ### A source is a folder, wherever it is
 
-*Decided.* A folder in the project, one elsewhere on the computer, a Git repository and a web address are the same idea, so they go in the same places. The rest of the code only sees a folder with files. A *working choice* how: a `Remote` only says which version there is and how to download it, and one cache does the rest for all of them. `Web` is a folder with one file, because a website can't list what it has. The price is that a collection still needs a pattern next to the address.
+*Decided.* A folder in the project, one elsewhere on the computer, a Git repository and a web address are the same idea, so they go in the same places. The rest of the code only sees a folder with files. A *working choice* how: a `Remote` only says which version there is and how to download it, and one cache does the rest for all of them. `File` is a folder with one file, because most addresses can't list what they have. The price is that a collection still needs a pattern next to the address.
+
+It is not called `Source`, because that is already the file and line of a record.
+
+### A connector says how to reach a file
+
+*Decided* that logging in and other protocols get an object of their own. A *working choice* how: `File` says which data and which version, and its `Connector` only turns an address into content. So one login serves many files, and someone who needs another protocol writes one method. `Git` has no connector, because Git already knows how to log in.
+
+Secrets come from environment variables, which are read when the data is needed. Code that only needs your own files then works without them. A website that sends us on to another address doesn't get them there, which also means that some sites need the final address.
 
 ### Freshness is a setting
 

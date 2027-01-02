@@ -57,6 +57,6 @@ Without `fiche` in your project, use the action:
 | `python-version` | `3.14` | Python to use |
 | `requirements` | None | Packages that your models import, separated by spaces |
 
-Data [from somewhere else](sources.md) is checked too. If that is in a private repository, [the job needs a token](other-repositories.md#private-repositories).
+Data [from somewhere else](sources.md) is checked too. If that is in a private repository, [the job needs a token](other-repositories.md#private-repositories). A file behind a login needs [its secret](private-sources.md#in-ci).
 
 A hook can be skipped with `git commit --no-verify`. A check on GitHub can't, if you make it required.

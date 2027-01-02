@@ -101,11 +101,16 @@ Python stops with one of these at the class, or when the store is first used.
 | `can't read https://github.com/someone/blog-b` | The rest of the line comes from Git or the website. Check your connection, the address, the folder, and whether [you have access](other-repositories.md#private-repositories). |
 | `has no branch`, `has no commits` | Correct the name of the branch. A new repository needs a commit first. |
 | `is a file, name its folder` | `Git` takes a folder. The pattern of the collection chooses the file. |
-| `a web address starts with https://` | Give `Web` the whole address |
-| `is not the name of a file, add one such as file="data.csv"` | The address doesn't end with one, so [choose a name](sources.md#a-file-at-a-web-address) |
+| `an address starts with a protocol and a site` | Give `File` the whole address. For a file on this computer, use its folder as the `root`. |
+| `needs a connector of its own` | `File` only knows `https://` and `http://`. [Write a connector](private-sources.md#write-your-own-connector) for others. |
+| `has a $ that is not part of ${NAME}` | Write `$$` for a dollar sign in a header |
+| `the environment variable RATES_TOKEN is not set` | [Set it](private-sources.md#give-it-the-secret), also in CI. An empty one doesn't count. |
+| `has characters that a header can't have` | The environment variable has a line break or a special character in it. Set it again. |
+| `the site gave a wrong answer` | Try again later. The address may also be that of something else than a website. |
+| `is not the name of a file, add one such as file="data.csv"` | The address doesn't end with one, so [choose a name](sources.md#a-file-at-an-address) |
 | `sha256 takes 64 characters` | Copy the whole hash |
 | `has changed, its sha256 is now` | Look at [what changed](sources.md#how-fresh-the-data-is). If it's fine, use the new hash. |
-| `is a web page and not a data file` | The address needs a login, or is that of a page about the file |
+| `this is a web page and not a data file` | The address needs [a login](private-sources.md#which-header), or is that of a page about the file |
 | `comes from somewhere else, so it can only be read`, `needs files of your own` | fiche doesn't change files outside of your project that it downloaded. Make the change where they come from. |
 | `has no history here` | For a Git repository, run `fiche log` there. Other places have no history. |
 

@@ -8,16 +8,21 @@ from fiche._markers import Key, Unique
 from fiche._record import Record
 from fiche._refs import Ref
 from fiche._remotes.base import Remote, RemoteError
+from fiche._remotes.connector import Connector
+from fiche._remotes.file import File
 from fiche._remotes.git import Git
-from fiche._remotes.web import Web
+from fiche._remotes.http import Http
 from fiche._store import Store, StoreData
 from fiche._version import __version__
 
 __all__ = [
     "Collection",
     "CollectionError",
+    "Connector",
+    "File",
     "Git",
     "Headings",
+    "Http",
     "Key",
     "Problem",
     "Record",
@@ -29,7 +34,6 @@ __all__ = [
     "Store",
     "StoreData",
     "Unique",
-    "Web",
     "__version__",
     "content_hash",
     "slug",

@@ -11,8 +11,9 @@ A store reads the files in a folder. That folder doesn't have to be in your proj
 | In your project | `"data"` | Yes |
 | Somewhere else on this computer | `"/home/ann/shared"` or `"../shared"` | Yes |
 | In another Git repository | [`Git("https://github.com/someone/blog", "data")`](other-repositories.md) | No |
-| At a web address | [`Web("https://example.com/rates.csv")`](#a-file-at-a-web-address) | No |
-| Anywhere else, such as cloud storage | [A class of your own](#any-other-place) | No |
+| At a web address | [`File("https://example.com/rates.csv")`](#a-file-at-an-address) | No |
+| At an address with another protocol, such as cloud storage | [`File(...)` with a connector](private-sources.md#write-your-own-connector) | No |
+| Anywhere else | [A class of your own](#any-other-place) | No |
 
 You can use each of them in the same three places:
 
@@ -22,9 +23,9 @@ You can use each of them in the same three places:
 
 The model, the checks and the links between records are the same for all of them.
 
-## A file at a web address
+## A file at an address
 
-Here, the books are your own, and the exchange rates come from a website:
+Here, the books are your own, and the tax rates of each country come from a website:
 
 ``` python title="prices.py"
 --8<-- "tests/usage/guides/sources/prices.py"
@@ -44,33 +45,48 @@ Here, the books are your own, and the exchange rates come from a website:
 
 ``` console
 $ python print_prices.py
-Emma 11.11 usd
-Emma 8.17 gbp
+Emma nl 10.36
+Emma be 10.07
 $ fiche check --store prices.py
 2 collections, 3 records, no problems
 ```
 
 With `extra="ignore"`, the website can add a column without breaking your project.
 
-`Web` is a folder with one file. It takes its name from the end of the address. Some addresses don't have one, such as that of a Google spreadsheet that is published as CSV. Say what to call the file then, so that fiche knows its format:
+`File` is a folder with one file. It takes its name from the end of the address. Some addresses don't have one, such as that of a Google spreadsheet that is published as CSV. Say what to call the file then, so that fiche knows its format:
 
 ``` python
-Web(
+File(
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ/pub?output=csv",
     file="rates.csv",
 )
 ```
 
+## A file that needs more than an address
+
+How to reach a file is the job of a connector. `Http` is the one for websites, and can log in:
+
+``` python
+from fiche import File, Http
+
+File(
+    "https://supplier.example.com/stock.csv",
+    connector=Http(headers={"Authorization": "Bearer ${SUPPLIER_TOKEN}"}),
+)
+```
+
+`${SUPPLIER_TOKEN}` is an environment variable, so the secret is never in your code. For cloud storage or another protocol, you write a connector, which is one method. [Data behind a login](private-sources.md) goes through both with a real case.
+
 ## How fresh the data is
 
-A file at a web address has no versions, and it can change or disappear at any time. You choose what that means for you:
+A file at an address has no versions, and it can change or disappear at any time. You choose what that means for you:
 
 ``` python
 from datetime import timedelta
 
-Web("https://example.com/rates.csv")
-Web("https://example.com/rates.csv", max_age=timedelta(hours=12))
-Web(
+File("https://example.com/rates.csv")
+File("https://example.com/rates.csv", max_age=timedelta(hours=12))
+File(
     "https://example.com/rates.csv",
     sha256="9d0b1f0e8c6a7b5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d",
 )
@@ -92,7 +108,7 @@ A program looks for the latest data once, when it first needs it. What it downlo
 
 ## Any other place
 
-For another kind of storage, extend `Remote`. It answers four questions. This one reads the newest of a few zip files, which have a date as their name:
+A connector gets one file. For a whole folder, or for a place that has real versions, extend `Remote`. It answers four questions. This one reads the newest of a few zip files, which have a date as their name:
 
 ``` python title="archive.py"
 --8<-- "tests/usage/guides/sources/archive.py"
@@ -112,11 +128,11 @@ $ fiche check --store archive.py
 | `name(version)` | What messages show before the name of a file. Leave passwords out. |
 | `download(version, folder)` | Puts the files in an empty folder |
 
-fiche does the rest: it keeps each version, downloads it only once, and makes sure that nothing is changed. For a file in cloud storage, `version` can return the hash or date that the storage gives you, and `download` calls its own library. Raise `RemoteError` if something goes wrong, so that commands show it as a message. To support `max_age`, add a field with that name.
+fiche does the rest: it keeps each version, downloads it only once, and makes sure that nothing is changed. For a folder in cloud storage, `version` can return the newest date in its list of files. Raise `RemoteError` if something goes wrong, so that commands show it as a message. To support `max_age`, add a field with that name.
 
 ## Pitfalls
 
 - **A mistake elsewhere stops your build.** The latest data is checked like your own. A `sha256`, or a `tag` in Git, avoids that.
-- **A file that needs a login.** `Web` sends no password. An address with a key in it works, and messages leave the key out. Don't commit such an address: read it from an environment variable.
+- **An address with a key in it.** It works, and messages leave the key out. But don't commit such an address: read it from an environment variable.
 - **A page instead of a file.** `https://github.com/someone/data/blob/main/rates.csv` is a web page about the file. Use the address of its "Raw" button, or `Git`.
 - **Tests that need a connection.** Point the same models to a folder with made-up files: `store.at("tests/data")`. That only works for collections without a `root` of their own, so give the remote ones a store of their own.

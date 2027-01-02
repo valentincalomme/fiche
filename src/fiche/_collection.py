@@ -120,7 +120,7 @@ class Collection(Generic[M]):
     body:   for Markdown, the field that holds the text below the front matter.
     must_be_referenced: in a Store, every record needs another record that refers to it.
 
-    root is a folder, or one from somewhere else, such as Git(...) or Web(...), which is only read.
+    root is a folder, or one from somewhere else, such as Git(...) or File(...), which is only read.
 
     These describe how the files should be written. check() reports files that differ, and
     `check --fix` corrects them.

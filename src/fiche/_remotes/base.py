@@ -21,9 +21,9 @@ class RemoteError(FicheError):
 class Remote(ABC):
     """A folder somewhere else, to use in place of a folder of your own. Its files are only read.
 
-    Git and Web are two kinds. For another one, such as a cloud storage, extend this class and say
-    how to find out which version there is, and how to download it. fiche keeps each version on
-    this computer, and asks for the latest one once in a program.
+    Git and File are two kinds. For another one, such as a folder in cloud storage, extend this
+    class and say how to find out which version there is, and how to download it. fiche keeps each
+    version on this computer, and asks for the latest one once in a program.
     """
 
     @property
