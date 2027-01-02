@@ -4,6 +4,14 @@ What changed in each release, for people who use fiche. The changes for the next
 
 <!-- towncrier release notes start -->
 
+## 0.3.1 (2027-01-02)
+
+### Changed
+
+- Show recordings of the terminal in the README and in the guides, for most commands. They show real output, which is recorded again for each release. ([#73](https://github.com/valentincalomme/fiche/pull/73))
+- Replace the logo, and match the colors of the documentation to it. ([#71](https://github.com/valentincalomme/fiche/pull/71))
+
+
 ## 0.3.0 (2027-01-01)
 
 ### Added
