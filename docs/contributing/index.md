@@ -75,7 +75,7 @@ The rest of the code never looks at the extension of a file. If it has to know s
 
 ## Write documentation
 
-The test suite follows each page from top to bottom, in a new folder with a copy of `example/`. A page with `example: false` in its front matter starts with an empty folder.
+The test suite follows each page, except for the posts, from top to bottom, in a new folder with a copy of `example/`. A page with `example: false` in its front matter starts with an empty folder.
 
 | Block | What happens |
 | --- | --- |
@@ -88,6 +88,16 @@ The test suite follows each page from top to bottom, in a new folder with a copy
 Write the `$` lines, and `just sync` fills in the output. Read the difference before you commit it: the command records what happens, and not what should happen.
 
 Tests also check that every command, option and public name is documented, that links between pages work, that each file in `tests/usage` and each recording is shown, and that each page is in the navigation.
+
+## Write a post
+
+Posts are for the story behind a release, or for something that you learned. What changed goes in the [changelog](pull-requests.md#changelog-entries).
+
+1. Write `docs/news/posts/NAME.md`, with the `date` in its front matter. Its `slug` is the end of its address, which is made from the title if you leave it out.
+2. Put `<!-- more -->` after the first paragraph, which is what the list of posts shows.
+3. Look at it with `just serve-docs`. Write its code in the post itself, and not in `tests/usage`, because a post doesn't change with the code.
+
+After the merge it's on the site at once. Until a page is in a release, link to it in `dev` with its full address.
 
 ## Record the terminal
 

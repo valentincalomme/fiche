@@ -31,7 +31,7 @@ The site has the documentation of two versions:
 | [`/fiche/`](https://valentincalomme.github.io/fiche/) | The last release, without trial versions |
 | [`/fiche/dev/`](https://valentincalomme.github.io/fiche/dev/) | `main`, with a banner that says so |
 
-The `deploy-docs` workflow builds both, after every merge and after each release. So a change shows up in `dev` at once, and at the main address when it is released. That also goes for a correction in the text. If one can't wait, release a new version.
+The `deploy-docs` workflow builds both, after every merge and after each release. So a change shows up in `dev` at once, and at the main address when it is released. That also goes for a correction in the text, but not for [posts](index.md#write-a-post), which don't wait. If one can't wait, release a new version.
 
 A page that is new on `main` already has its later address too, with the same banner. This way, a link to it works before the release. No page of the last release links to it.
 
