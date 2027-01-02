@@ -52,7 +52,7 @@ class Command:
     Set `every_store` if it is about all data, so that a hook can't miss any. The others change
     or copy one store, and guessing between prod and dev could change the wrong one.
 
-    Set `only_reads` if it also works on files in another repository.
+    Set `only_reads` if it also works on files from somewhere else.
     """
 
     def __init__(
@@ -93,8 +93,8 @@ class Command:
             own = {name: store for name, store in call.stores.items() if not store.is_remote}
             if not own:
                 raise UsageError(
-                    f"{' and '.join(call.stores)}: these files are in another repository, "
-                    f"use `fiche {self.name}` there"
+                    f"`fiche {self.name}` needs files of your own, and those of "
+                    f"{' and '.join(call.stores)} come from somewhere else"
                 )
             call = replace(call, stores=own)
         if len(call.stores) > 1 and not self.every_store:

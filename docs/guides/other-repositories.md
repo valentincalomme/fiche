@@ -4,7 +4,7 @@ example: false
 
 # Data from another repository
 
-A store can read its files from another Git repository. You don't copy them, so there is nothing to keep in sync. Use it to show posts from another blog, or to keep data and models in repositories of their own.
+A store can read its files from another Git repository, which is one of the [places where data can come from](sources.md). You don't copy them, so there is nothing to keep in sync. Use it to show posts from another blog, or to keep data and models in repositories of their own.
 
 `Git` takes the place of a folder:
 
@@ -58,9 +58,9 @@ Git(
 | `tag` | That tag, also if someone moves it later | The first time |
 | `rev` | That commit, by its full ID | The first time |
 
-A program looks for the latest data once, when it first needs it. Start it again to look again.
+With `max_age=timedelta(hours=1)`, fiche doesn't look for a newer commit if it did so in the last hour.
 
-fiche downloads a commit only once, and only the folder that you ask for. It keeps the files outside of your project, in `~/.cache/fiche`, or in `%LOCALAPPDATA%\fiche` on Windows. You can delete that folder at any time. What wasn't used for 30 days goes by itself.
+A program looks for the latest data once, when it first needs it. Start it again to look again. fiche downloads a commit only once, and only the folder that you ask for, to [a place outside of your project](sources.md#how-fresh-the-data-is).
 
 ## What is checked
 
@@ -94,7 +94,7 @@ Commands that change data skip the other repository. With one store of your own 
 $ fiche set posts pruning title="Pruning old apple trees"
 changed data/posts/pruning.md
 $ fiche set posts typing title="Types" --store blog.py:other 2>&1 | tail -n 1
-fiche: error: other: these files are in another repository, use `fiche set` there
+fiche: error: `fiche set` needs files of your own, and those of other come from somewhere else
 ```
 
 ## Another model
@@ -151,7 +151,7 @@ To make a model stricter, take three steps, so that neither repository fails in 
 
 ## Link to records elsewhere
 
-[Links between collections](links.md) only find records in their own store. To link to a list that several repositories share, give your store that one collection from elsewhere:
+[Links between collections](links.md) only find records in their own store. To link to a list that several repositories share, give that one collection a `root` of its own:
 
 ``` python title="tags.py"
 --8<-- "tests/usage/guides/other-repositories/tags.py"

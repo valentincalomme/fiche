@@ -192,7 +192,7 @@ def read_history(collection: Collection[Any], name: str) -> History:
     if collection.key is None:
         raise ChangesError(f"{name} has no key, so its records can't be followed")
     if collection.is_remote:
-        raise ChangesError(f"the history of {name} is in another repository, look there")
+        raise ChangesError(f"{name} has no history here, its files come from somewhere else")
     if run_git(collection.root, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise ChangesError(SHALLOW)
     found = list(_file_changes(collection.root))

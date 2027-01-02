@@ -82,7 +82,7 @@ site = data[Project].get("recipe-site")
 - `on_delete` in `Ref` says what happens to the record when the other one is deleted: `"restrict"` refuses, `"clear"` removes the link, and `"cascade"` deletes the record too.
 - Use the narrowest type that fits, and `Field(description=...)` where a name doesn't explain itself.
 - For made-up data next to real data, use the same models: `dev = store.at("data/dev")`.
-- To read data from another repository, use the same models: `theirs = store.at(Git("https://github.com/someone/blog", "data"))`. That is the latest data, and `tag="v1.2"` keeps one version. fiche never changes it, so don't copy the files.
+- To read data from another repository, use the same models: `theirs = store.at(Git("https://github.com/someone/blog", "data"))`. That is the latest data, and `tag="v1.2"` keeps one version. For a file at a web address, give one collection `root=Web("https://example.com/rates.csv")`. fiche never changes either, so don't copy the files.
 - A password or token doesn't belong in these files.
 
 ## After changing a model
@@ -95,7 +95,7 @@ site = data[Project].get("recipe-site")
 
 - [Models and files](https://valentincalomme.github.io/fiche/guides/collections/), with every setting
 - [IDs](https://valentincalomme.github.io/fiche/guides/ids/) and [links](https://valentincalomme.github.io/fiche/guides/links/)
-- [Data from another repository](https://valentincalomme.github.io/fiche/guides/other-repositories/)
+- [Data from another repository or website](https://valentincalomme.github.io/fiche/guides/sources/)
 - [Changing a model](https://valentincalomme.github.io/fiche/cookbook/changing-model/) with records in it
 - [A database for tests](https://valentincalomme.github.io/fiche/cookbook/test-database/)
 - [Private data](https://valentincalomme.github.io/fiche/cookbook/private-data/)

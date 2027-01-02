@@ -24,6 +24,7 @@ nav = [
             { "Markdown files" = "guides/markdown.md" },
             { "Models from elsewhere" = "guides/plain-models.md" },
             { "Prod and dev data" = "guides/stores.md" },
+            { "Data from somewhere else" = "guides/sources.md" },
             { "Data from another repository" = "guides/other-repositories.md" },
         ] },
         { "Change your data" = [

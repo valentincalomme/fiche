@@ -32,18 +32,18 @@ class Book(Record):
     title: str
 ```
 
-Takes the folder with the data, which is the current one by default, or [`Git`](#git) for one in another repository.
+Takes the folder with the data, which is the current one by default, or one from [somewhere else](../guides/sources.md), such as [`Git`](#git) or [`Web`](#web).
 
 | Member | Meaning |
 | --- | --- |
 | `@collection(pattern, ...)` | Registers the class below it, and leaves the class as it is |
 | `add(model, pattern, ...)` | Does the same for [a model from elsewhere](../guides/plain-models.md) |
-| `at(folder)` | The [same store in another folder](../guides/stores.md), or [in another repository](../guides/other-repositories.md) |
+| `at(folder)` | The [same store in another folder](../guides/stores.md), or [somewhere else](../guides/sources.md) |
 | `load()` | Returns `StoreData`, or raises `CollectionError` |
 | `check()` | Returns a list of `Problem` |
 | `collections` | The collections by name |
 | `path` | The folder with the data |
-| `is_remote` | Whether all files are in another repository, so that they can only be read |
+| `is_remote` | Whether all files come from somewhere else, so that they can only be read |
 
 `collection` and `add` take these settings:
 
@@ -51,6 +51,7 @@ Takes the folder with the data, which is the current one by default, or [`Git`](
 | --- | --- | --- |
 | `pattern` | | Which files hold the records, relative to the folder of the store |
 | `name` | From `pattern` | [What the collection is called](../guides/collections.md#the-name-of-a-collection), such as `links` for `links/*.yaml` |
+| `root` | That of the store | Another folder for this collection, or one from [somewhere else](../guides/sources.md). A path is relative to the current folder. |
 | `key` | `None` | The field that identifies a record, if the model has no [`Key`](#key) |
 | `generate` | `None` | How to make a missing key, if the model's `Key` doesn't say it: `slug`, `content_hash` or `uuid` |
 | `unique` | `()` | Fields whose combination can't repeat, or `True` for the whole record. It adds to the fields marked with [`Unique`](#unique). |
@@ -78,12 +79,34 @@ A folder in [another Git repository](../guides/other-repositories.md), to use in
 | `branch` | The main one | Read the latest data of this branch |
 | `tag` | `None` | Always read this tag |
 | `rev` | `None` | Always read this commit, by its full ID |
+| `max_age` | `None` | A `timedelta`. Don't look for newer data if that was done more recently. |
 
-Choose at most one of the last three. `path` is where the files are on this computer, and downloads them if needed.
+Choose at most one of `branch`, `tag` and `rev`. `path` is where the files are on this computer, and downloads them if needed.
+
+## `Web`
+
+``` python
+from datetime import timedelta
+
+rates = Web("https://example.com/rates.csv", max_age=timedelta(hours=12))
+```
+
+[A file at a web address](../guides/sources.md#a-file-at-a-web-address), to use in place of a folder that only has this file.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `url` | | The address of the file |
+| `file` | The end of the address | What to call the file |
+| `max_age` | `None` | A `timedelta`. Use the last download if it isn't older. |
+| `sha256` | `None` | Accept only this content |
+
+## `Remote`
+
+What `Git` and `Web` extend, and [your own kind of place](../guides/sources.md#any-other-place) too. It has `identity`, `version()`, `name(version)`, `download(version, folder)`, `max_age` and `path`.
 
 ## `RemoteError`
 
-Raised when the data is first needed, if another repository can't be read: there is no connection or access, or it doesn't have the branch, tag, commit or folder.
+Raised when the data is first needed, if files from somewhere else can't be read: there is no connection or access, or they aren't there.
 
 ## `StoreData`
 
@@ -158,7 +181,7 @@ class Country(BaseModel):
 VISITED = Collection(Country, "data/visited.csv", key="code")
 ```
 
-One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default, and can be [`Git`](#git).
+One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default, and can be [`Git`](#git) or [`Web`](#web).
 
 | Method | Meaning |
 | --- | --- |

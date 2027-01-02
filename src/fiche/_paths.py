@@ -10,19 +10,19 @@ from pathlib import Path
 
 
 def downloads() -> Path:
-    """Where files from other repositories are kept on this computer."""
+    """Where files from somewhere else are kept on this computer."""
     # The usual places for what can be deleted at any time
     usual = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME")
-    return Path(usual or Path.home() / ".cache") / "fiche" / "git"
+    return Path(usual or Path.home() / ".cache") / "fiche" / "remote"
 
 
 def is_download(path: Path) -> bool:
-    """Whether a file comes from another repository."""
+    """Whether a file comes from somewhere else."""
     return path.is_relative_to(downloads())
 
 
 def shown(path: Path) -> str:
-    """The path as it was given, or where a file from another repository comes from."""
+    """The path as it was given, or where a file from somewhere else comes from."""
     if is_download(path):
         _, *parts = path.relative_to(downloads()).parts
         return Path(*parts).as_posix()

@@ -71,7 +71,7 @@ class CheckFiles(Action):
         if missing:
             raise UsageError(f"no file called {', '.join(missing)}")
         if args.files:
-            # Those of another repository didn't change, and this runs each time an editor saves
+            # Those from somewhere else didn't change, and this runs each time an editor saves
             stores = [store for store in stores if not store.is_remote]
         files = _with_records(stores, args.files) if args.files else None
         if args.fix:

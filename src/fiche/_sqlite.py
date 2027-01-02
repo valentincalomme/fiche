@@ -77,7 +77,7 @@ def add_tables(
                 _fill(database, collections, name, collection, records[name], with_source)
             for name, collection in collections.items():
                 if with_history and collection.is_remote:
-                    notes.append(f"{name} has no history here, because it is in another repository")
+                    notes.append(f"{name} has no history here, its files come from somewhere else")
                 elif with_history and collection.key is not None:
                     notes += _add_history(database, name, collection)
             for name in collections:

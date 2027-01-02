@@ -1,7 +1,10 @@
 # test_docs.py runs every example in the documentation, with the code in docs.py. The other
 # files each test one subject.
 # page/ tests the page of `fiche edit` in a browser, and usage/ has the files that the documentation shows.
+# offline/ stands in for the websites that the examples read.
 !/*.py
+!/offline/
+!/offline/*.py
 !/page/
 !/page/*.py
 !/usage/

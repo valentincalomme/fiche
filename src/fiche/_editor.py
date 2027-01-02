@@ -42,7 +42,7 @@ def plan_editor_files(
 
     for name, collection in collections.items():
         if collection.is_remote:
-            report.append(f"{name}: skipped, its files are in another repository")
+            report.append(f"{name}: skipped, its files come from somewhere else")
             continue
         root = Path(os.path.relpath(collection.root, workspace)).as_posix()
         if root.startswith(".."):

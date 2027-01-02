@@ -1,31 +1,26 @@
-"""Files in another Git repository, which are read and never changed."""
+"""A folder in another Git repository."""
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
-import shutil
 import subprocess
 import tempfile
-import time
-from contextlib import suppress
 from dataclasses import KW_ONLY, dataclass
-from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fiche._errors import FicheError
 from fiche._paths import downloads
+from fiche._remotes.base import Remote, RemoteError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from datetime import timedelta
 
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 # What people put around the name of a repository: https://, a login, and .git
 ADDRESS = re.compile(r"(?:\w+://)?(?:[^@/]+@)?(.*?)(?:\.git)?/*")
 LOGIN = re.compile(r"(?<=://)[^@/]+@")
-UNUSED = 30 * 24 * 60 * 60  # seconds
 # A Git hook sets these to the repository that it runs for, and Git would use that one
 OWN_REPOSITORY = (
     "GIT_COMMON_DIR",
@@ -43,12 +38,8 @@ SETTINGS = (
 )
 
 
-class RemoteError(FicheError):
-    """Raised when the files of another repository can't be read."""
-
-
 @dataclass(frozen=True)
-class Git:
+class Git(Remote):
     """A folder in another Git repository, to use in place of a folder of your own.
 
     other = store.at(Git("https://github.com/someone/blog", "data"))
@@ -56,8 +47,9 @@ class Git:
     It has the latest files of the repository, or of a `branch`. With a `tag` or a `rev`, which is
     the full ID of a commit, it always has the same files.
 
-    A program looks for the latest files once, when it first needs them. They are kept on this
-    computer, so that the same commit is never downloaded twice.
+    A program looks for the latest files once, when it first needs them. With a `max_age`, such as
+    timedelta(hours=1), it uses those from an earlier time if they aren't older. They are kept on
+    this computer, so that the same commit is never downloaded twice.
     """
 
     url: str
@@ -66,6 +58,7 @@ class Git:
     branch: str | None = None
     tag: str | None = None
     rev: str | None = None
+    max_age: timedelta | None = None
 
     def __post_init__(self) -> None:
         if len([v for v in (self.branch, self.tag, self.rev) if v is not None]) > 1:
@@ -76,18 +69,12 @@ class Git:
     def __str__(self) -> str:
         return LOGIN.sub("", self.url)
 
-    @cached_property
-    def path(self) -> Path:
-        """Where the files are on this computer. Downloads them if they aren't there yet."""
-        version = self.tag or self.rev or self._latest()
-        identity = f"{self._address}\n{version}\n{self.folder}"
-        kept = downloads() / hashlib.sha256(identity.encode()).hexdigest()[:16]
-        if kept.exists():
-            os.utime(kept)
-        else:
-            self._download(version, kept)
-        # Messages show the rest of the path, so it says where the files come from
-        return kept / self._name(version) / self.folder
+    @property
+    def identity(self) -> str:
+        return f"{self._address}\n{self.folder}"
+
+    def version(self) -> str:
+        return self.tag or self.rev or self._latest()
 
     @property
     def _address(self) -> str:
@@ -95,7 +82,7 @@ class Git:
         path = Path(self.url)
         return str(path.resolve()) if path.is_dir() else self.url
 
-    def _name(self, version: str) -> Path:
+    def name(self, version: str) -> str:
         if Path(self.url).is_dir():
             # Its whole path, below the path of the cache, would be too long for Windows
             name = Path(self._address).name.removesuffix(".git")
@@ -106,7 +93,7 @@ class Git:
             parts = re.split(r"[:/\\]+", address[1])
             name = "/".join(part for part in parts if part not in ("", ".", ".."))
         short = version[:7] if COMMIT.fullmatch(version) else version.replace("/", "-")
-        return Path(f"{name}@{short}")
+        return (Path(f"{name}@{short}") / self.folder).as_posix()
 
     def _latest(self) -> str:
         """The ID of the latest commit."""
@@ -117,16 +104,13 @@ class Git:
             raise RemoteError(f"{self} has no {what}")
         return found.split()[0]
 
-    def _download(self, version: str, kept: Path) -> None:
+    def download(self, version: str, folder: Path) -> None:
         """Get only the files that are needed, without their history."""
         ref = f"refs/tags/{self.tag}" if self.tag else version
-        downloads().mkdir(parents=True, exist_ok=True)
-        _remove_unused(downloads())
         with tempfile.TemporaryDirectory(dir=downloads()) as temporary:
             repository, files = Path(temporary) / "git", Path(temporary) / "files"
-            top = files / self._name(version)
-            top.mkdir(parents=True)
-            inside = [f"--git-dir={repository}", f"--work-tree={top}", "--literal-pathspecs"]
+            files.mkdir()
+            inside = [f"--git-dir={repository}", f"--work-tree={files}", "--literal-pathspecs"]
             self._run(["init", "--quiet", "--bare", "--template=", str(repository)])
             self._run([*inside, "remote", "add", "origin", self._address])
             # Without the contents of files. The checkout gets those that it writes.
@@ -134,10 +118,10 @@ class Git:
                 [*inside, "fetch", "--quiet", "--depth=1", "--filter=blob:none", "origin", ref]
             )
             self._run([*inside, "checkout", "--quiet", "FETCH_HEAD", "--", self.folder])
-            # In one step, so that nobody ever finds half of the files. Another program can have
-            # done the same meanwhile.
-            if not kept.exists():
-                files.rename(kept)
+            if not (files / self.folder).is_dir():
+                raise RemoteError(f"{self.folder} in {self} is a file, name its folder")
+            for item in (files / self.folder).iterdir():
+                item.rename(folder / item.name)
 
     def _run(self, args: Iterable[str]) -> str:
         settings = [word for setting in SETTINGS for word in ("-c", setting)]
@@ -153,12 +137,3 @@ class Git:
             reason = reason.replace(self._address, LOGIN.sub("", self._address))
             raise RemoteError(f"can't read {self}: {reason}")
         return done.stdout.decode("utf-8", errors="replace")
-
-
-def _remove_unused(folder: Path) -> None:
-    """Old commits are of no use once there is a newer one, but another project can need them."""
-    for kept in folder.iterdir():
-        # Another program can remove it at the same time
-        with suppress(FileNotFoundError):
-            if time.time() - kept.stat().st_mtime > UNUSED:
-                shutil.rmtree(kept, ignore_errors=True)

@@ -94,14 +94,20 @@ Python stops with one of these at the class, or when the store is first used.
 | `rev takes the full ID of a commit, not` | Copy all 40 characters, which `git rev-parse COMMIT` prints |
 | `only what is registered on a store can move` | [`at`](stores.md) doesn't work for collections that you gave to `Store(...)` yourself |
 
-## With data from another repository
+## With data from somewhere else
 
 | Message | Solution |
 | --- | --- |
-| `can't read https://github.com/someone/blog-b` | The rest of the line comes from Git. Check your connection, the address, the folder, and whether [you have access](other-repositories.md#private-repositories). |
+| `can't read https://github.com/someone/blog-b` | The rest of the line comes from Git or the website. Check your connection, the address, the folder, and whether [you have access](other-repositories.md#private-repositories). |
 | `has no branch`, `has no commits` | Correct the name of the branch. A new repository needs a commit first. |
-| `is in another repository, change it there`, `these files are in another repository` | fiche only reads them. Make the change in that repository. |
-| `is in another repository, look there` | Run `fiche log` in that repository, which has all commits |
+| `is a file, name its folder` | `Git` takes a folder. The pattern of the collection chooses the file. |
+| `a web address starts with https://` | Give `Web` the whole address |
+| `is not the name of a file, add one such as file="data.csv"` | The address doesn't end with one, so [choose a name](sources.md#a-file-at-a-web-address) |
+| `sha256 takes 64 characters` | Copy the whole hash |
+| `has changed, its sha256 is now` | Look at [what changed](sources.md#how-fresh-the-data-is). If it's fine, use the new hash. |
+| `is a web page and not a data file` | The address needs a login, or is that of a page about the file |
+| `comes from somewhere else, so it can only be read`, `needs files of your own` | fiche doesn't change files outside of your project that it downloaded. Make the change where they come from. |
+| `has no history here` | For a Git repository, run `fiche log` there. Other places have no history. |
 
 ## When a command changes records
 

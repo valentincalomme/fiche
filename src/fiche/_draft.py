@@ -87,9 +87,9 @@ class Draft:
         return new_problems(after, before)
 
     def changes(self) -> list[Change]:
-        """The new texts. Raises MoveError if one is for a file in another repository."""
+        """The new texts. Raises MoveError if one is for a file from somewhere else."""
         for path in filter(is_download, self.texts):
-            raise MoveError(f"{shown(path)} is in another repository, change it there")
+            raise MoveError(f"{shown(path)} comes from somewhere else, so it can only be read")
         return [
             Change(path, self.now.text(path) if path.exists() else None, text)
             for path, text in self.texts.items()

@@ -64,5 +64,5 @@ A second name for the same store, such as `store = prod`, doesn't count as anoth
 ## Pitfalls
 
 - **One folder inside the other.** With `Store("data")` and `Store("data").at("data/dev")`, a pattern such as `**/*.yaml` also finds the dev files in prod. Put the folders side by side.
-- **Links between stores.** A link only finds records in its own store. That store can have [a collection from another repository](other-repositories.md#link-to-records-elsewhere).
+- **Links between stores.** A link only finds records in its own store. One collection of a store can have [a folder of its own](sources.md), also in another repository.
 - **Collections that you gave to the store yourself,** as in `Store(links=LINKS)`. Each has a folder of its own, so `at` can't move them.

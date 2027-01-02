@@ -22,7 +22,7 @@ from fiche._entry import Entry, Problem, problem_at
 from fiche._markers import complete
 from fiche._reader import Reader
 from fiche._refs import Links, check_refs, closest, is_model, target_name
-from fiche._remote import Git
+from fiche._remotes.base import Remote
 from fiche._snapshot import Snapshot
 from fiche._tidy import find_untidy
 
@@ -109,6 +109,7 @@ class StoreData:
 class Settings(TypedDict, total=False):
     """What a store can be told about a collection. Collection explains each of them."""
 
+    root: str | Path | Remote
     key: str
     unique: bool | str | Sequence[str]
     at: str
@@ -126,8 +127,9 @@ class _Registration:
     pattern: str
     settings: Settings
 
-    def collection(self, root: Path | Git) -> Collection[Any]:
-        return Collection(self.model, self.pattern, root=root, **self.settings)
+    def collection(self, root: Path | Remote) -> Collection[Any]:
+        settings: Settings = {"root": root, **self.settings}
+        return Collection(self.model, self.pattern, **settings)
 
 
 class Store:
@@ -141,15 +143,16 @@ class Store:
     class Skill(Record): ...
 
     `store.at("other/folder")` is a store with the same collections and other files. Both take
-    Git(...) for a folder in another repository, of which the files are only read.
+    Git(...) for a folder in another repository, of which the files are only read. To read a single
+    collection from somewhere else, give it a `root`.
 
     Or give it collections that have a folder of their own: Store(links=LINKS).
     """
 
-    def __init__(self, path: str | Path | Git = ".", /, **collections: Collection[Any]) -> None:
-        if not isinstance(path, (str, Path, Git)):
+    def __init__(self, path: str | Path | Remote = ".", /, **collections: Collection[Any]) -> None:
+        if not isinstance(path, (str, Path, Remote)):
             raise TypeError(f"a Store takes a folder, not {path!r}. Register models on it.")
-        self._root = path if isinstance(path, Git) else Path(path)
+        self._root = path if isinstance(path, Remote) else Path(path)
         self._given = collections
         self._registered: dict[str, _Registration] = {}
         self._collections = dict(self._given)
@@ -202,7 +205,7 @@ class Store:
             registration.collection(self._root)
         self._registered[name] = registration
 
-    def at(self, path: str | Path | Git) -> Store:
+    def at(self, path: str | Path | Remote) -> Store:
         """A store with the same collections, also those registered later, in another folder."""
         if self._given:
             names = ", ".join(self._given)
@@ -213,12 +216,12 @@ class Store:
 
     @property
     def path(self) -> Path:
-        """The folder with the data. That of another repository is downloaded first."""
-        return self._root.path if isinstance(self._root, Git) else self._root
+        """The folder with the data. One from somewhere else is downloaded first."""
+        return self._root.path if isinstance(self._root, Remote) else self._root
 
     @property
     def is_remote(self) -> bool:
-        """Whether all files are in another repository, and can only be read."""
+        """Whether all files come from somewhere else, and can only be read."""
         found = self.collections.values()
         return bool(found) and all(collection.is_remote for collection in found)
 
@@ -240,7 +243,7 @@ class Store:
         """Every problem, and how many records there are, or only those in the resolved `files`."""
         entries, problems = self._read()
         for name, collection in self.collections.items():
-            if not collection.is_remote:  # that is up to the other repository
+            if not collection.is_remote:  # that is up to others
                 problems += find_untidy(collection, entries[name])
         records = [entry for group in entries.values() for entry in group]
         if files is not None:

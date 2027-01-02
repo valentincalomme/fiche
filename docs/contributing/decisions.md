@@ -47,6 +47,14 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided.* The same models can then read prod or dev data: `store.at("data/dev")`. A store for each, with a decorator for each, was rejected, because the two could drift apart.
 
+### A source is a folder, wherever it is
+
+*Decided.* A folder in the project, one elsewhere on the computer, a Git repository and a web address are the same idea, so they go in the same places. The rest of the code only sees a folder with files. A *working choice* how: a `Remote` only says which version there is and how to download it, and one cache does the rest for all of them. `Web` is a folder with one file, because a website can't list what it has. The price is that a collection still needs a pattern next to the address.
+
+### Freshness is a setting
+
+*Working choice.* Without one, a program reads the latest data, and a missing connection is an error. `max_age` accepts data that is a bit older. A `tag`, a `rev` or a `sha256` fixes it. fiche never falls back to older data by itself, because nobody would notice.
+
 ### Data from elsewhere is read, and never copied
 
 *Decided.* `Git` reads the latest data of another repository, or a version that you name, as for a dependency. Copying the files into your own repository was rejected, because then there are two places to keep in sync. So was a lock file with a command to update it. The price is that the latest data needs a connection each time, and that a mistake there can stop your build. A tag avoids both.

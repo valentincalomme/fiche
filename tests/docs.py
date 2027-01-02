@@ -5,7 +5,7 @@ matter says `example: false`. From top to bottom:
 
 - a block with title="path" writes that file. Its text comes from tests/usage, with the
   include syntax that the site uses too. In ../NAME, it goes to another repository, which the page
-  can read from https://github.com/someone/NAME.
+  can read from https://github.com/someone/NAME, or from https://NAME/.
 - a `console` block runs its `$` lines and compares what they print
 - a `pycon` block is a Python session, also compared
 - a `python` block without a title has to run without errors. Its `store` is a new one, so
@@ -165,6 +165,7 @@ def _run(command: str, day: int = 0) -> str:
             "XDG_CACHE_HOME": str(Path.cwd().parent / "cache"),
             "LOCALAPPDATA": str(Path.cwd().parent / "cache"),
             "PYTHONUTF8": "1",
+            "PYTHONPATH": str(ROOT / "tests/offline"),
             "PYTHONDONTWRITEBYTECODE": "1",
             "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",
         },

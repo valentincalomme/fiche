@@ -72,7 +72,7 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for who in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{who}_NAME", "Ann")
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "ann@example.com")
-    return tmp_path / "cache/fiche/git"
+    return tmp_path / "cache/fiche/remote"
 
 
 @pytest.fixture
@@ -241,6 +241,8 @@ class TestMessages:
     ) -> None:
         with pytest.raises(RemoteError, match="has no branch drafts"):
             titles(Git(str(blog), branch="drafts"))
+        with pytest.raises(RemoteError, match=r"photo.jpg in .* is a file, name its folder"):
+            titles(Git(str(blog), "photo.jpg"))
         with pytest.raises(RemoteError, match="'posts' did not match any file"):
             titles(Git(str(blog), "posts"))
         with pytest.raises(RemoteError, match=r"can't read .*nothing: "):
@@ -356,7 +358,9 @@ class TestCommands:
         assert "Changed" in (project / "data/posts.yaml").read_text()
         with pytest.raises(SystemExit):
             main(["set", "posts", "a", "title=Changed", "--store", "blog.py:theirs"])
-        message = "theirs: these files are in another repository, use `fiche set` there"
+        message = (
+            "`fiche set` needs files of your own, and those of theirs come from somewhere else"
+        )
         assert message in capsys.readouterr().err
 
     @pytest.mark.usefixtures("project")
@@ -369,7 +373,7 @@ class TestCommands:
             ["rename", "tags", "python", "snake", "--yes"],
         ):
             assert main(command) == 1
-            assert "is in another repository, change it there" in capsys.readouterr().err
+            assert "comes from somewhere else, so it can only be read" in capsys.readouterr().err
 
     def test_export_reads_them(self, project: Path) -> None:
         assert main(["export", "site", "--store", "blog.py:theirs", "--with-source"]) == 0
@@ -386,13 +390,13 @@ class TestCommands:
         assert main(["sqlite", "data.db", "--with-history", "--store", "blog.py:own"]) == 0
         assert "tags has no history here" in capsys.readouterr().err
         assert main(["log", "tags", "python"]) == 1
-        assert "the history of tags is in another repository" in capsys.readouterr().err
+        assert "tags has no history here" in capsys.readouterr().err
 
     def test_vscode_and_agents_are_told_what_they_can_change(
         self, project: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         assert main(["vscode"]) == 0
-        assert "tags: skipped, its files are in another repository" in capsys.readouterr().out
+        assert "tags: skipped, its files come from somewhere else" in capsys.readouterr().out
         assert main(["skill"]) == 0
         skill = (project / ".agents/skills/edit-data-files/SKILL.md").read_text()
         (row,) = (line for line in skill.splitlines() if line.startswith("| tags"))

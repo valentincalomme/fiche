@@ -179,7 +179,7 @@ def _model(collection: Collection[Any], here: Path) -> str:
 def model_rules(collection: Collection[Any], here: Path) -> str:
     rules = []
     if collection.is_remote:
-        rules.append("these files are in another repository, so they can't be changed here")
+        rules.append("these files come from somewhere else, so they can't be changed here")
     if collection.key is not None:
         generated = ", generated if left out" if collection.generate is not None else ""
         rules.append(f"`{collection.key}` is the ID{generated}")
