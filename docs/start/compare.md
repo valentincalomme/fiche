@@ -24,7 +24,7 @@ This comparison comes from each project's documentation in December 2026. The to
 
 ## Limits
 
-- Every command reads every file. There is no cache.
+- Every command reads every file. Only files from [other repositories](../guides/other-repositories.md) are kept in a cache.
 - Changing a record in Python doesn't change its file.
 - CSV files get no help in the editor.
 - An import can skip records that you already have, but not update them.

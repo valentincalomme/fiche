@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Annotated, Any, Generic, TypeVar
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from fiche._paths import shown
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -27,7 +29,7 @@ class Source:
         return self.path, self.position
 
     def __str__(self) -> str:
-        return f"{self.path.as_posix()}, {self.position}"
+        return f"{shown(self.path)}, {self.position}"
 
 
 @dataclass(frozen=True)
@@ -49,7 +51,7 @@ class Problem:
         return f"{self.where} (line {self.line})"
 
     def __str__(self) -> str:
-        text = ": ".join(p for p in (self.path.as_posix(), self._place, self.message) if p)
+        text = ": ".join(p for p in (shown(self.path), self._place, self.message) if p)
         text += f", {self.hint}" if self.hint else ""
         return f"{text} (fixable)" if self.fixable else text
 

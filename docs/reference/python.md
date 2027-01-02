@@ -32,16 +32,18 @@ class Book(Record):
     title: str
 ```
 
-Takes the folder with the data, which is the current one by default.
+Takes the folder with the data, which is the current one by default, or [`Git`](#git) for one in another repository.
 
 | Member | Meaning |
 | --- | --- |
 | `@collection(pattern, ...)` | Registers the class below it, and leaves the class as it is |
 | `add(model, pattern, ...)` | Does the same for [a model from elsewhere](../guides/plain-models.md) |
-| `at(folder)` | The [same store in another folder](../guides/stores.md) |
+| `at(folder)` | The [same store in another folder](../guides/stores.md), or [in another repository](../guides/other-repositories.md) |
 | `load()` | Returns `StoreData`, or raises `CollectionError` |
 | `check()` | Returns a list of `Problem` |
 | `collections` | The collections by name |
+| `path` | The folder with the data |
+| `is_remote` | Whether all files are in another repository, so that they can only be read |
 
 `collection` and `add` take these settings:
 
@@ -60,6 +62,28 @@ Takes the folder with the data, which is the current one by default.
 | `populate_defaults` | `False` | Defaults have to be written in the files |
 
 All settings after `pattern` are given by name. A wrong one raises `TypeError` at the class. A `Ref` to a collection that isn't there, or that has no key, does so when the store is first used. See [Models and files](../guides/collections.md).
+
+## `Git`
+
+``` python
+theirs = store.at(Git("https://github.com/someone/blog-b", "data", tag="v1.2"))
+```
+
+A folder in [another Git repository](../guides/other-repositories.md), to use in place of a folder of your own. Its files are only read.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `url` | | The address that you would give to `git clone` |
+| `folder` | `"."` | The folder in that repository |
+| `branch` | The main one | Read the latest data of this branch |
+| `tag` | `None` | Always read this tag |
+| `rev` | `None` | Always read this commit, by its full ID |
+
+Choose at most one of the last three. `path` is where the files are on this computer, and downloads them if needed.
+
+## `RemoteError`
+
+Raised when the data is first needed, if another repository can't be read: there is no connection or access, or it doesn't have the branch, tag, commit or folder.
 
 ## `StoreData`
 
@@ -134,7 +158,7 @@ class Country(BaseModel):
 VISITED = Collection(Country, "data/visited.csv", key="code")
 ```
 
-One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default.
+One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default, and can be [`Git`](#git).
 
 | Method | Meaning |
 | --- | --- |

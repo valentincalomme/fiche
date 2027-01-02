@@ -52,7 +52,11 @@ class Reader(Generic[M]):
         entries = keys.fill(entries)
         for entry, repeated in zip(entries, keys.repeated(entries), strict=True):
             problems.extend(
-                problem_at(entry.source, message, fixable=bool(entry.generated))
+                problem_at(
+                    entry.source,
+                    message,
+                    fixable=bool(entry.generated) and not self.collection.is_remote,
+                )
                 for message in entry.errors
             )
             problems += repeated

@@ -80,4 +80,5 @@ That is all fiche asks for. The rest is there for when a question comes up:
 - **YAML was the wrong choice.** `fiche convert` changes the format: [Change format or layout](../guides/convert.md).
 - **What changed last month?** `fiche commit` writes messages that say it: [Commit messages](../guides/commits.md).
 - **How do I stop mistakes from getting in?** [Git hooks and CI](../guides/ci.md).
+- **Is some of the data in another repository?** Read it from there: [Data from another repository](../guides/other-repositories.md).
 - **All of it in one project**: [the demo](demo.md).

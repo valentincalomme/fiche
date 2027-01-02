@@ -4,7 +4,8 @@ Each page runs in a folder of its own, with a copy of the example project unless
 matter says `example: false`. From top to bottom:
 
 - a block with title="path" writes that file. Its text comes from tests/usage, with the
-  include syntax that the site uses too.
+  include syntax that the site uses too. In ../NAME, it goes to another repository, which the page
+  can read from https://github.com/someone/NAME.
 - a `console` block runs its `$` lines and compares what they print
 - a `pycon` block is a Python session, also compared
 - a `python` block without a title has to run without errors. Its `store` is a new one, so
@@ -52,6 +53,8 @@ GIT = {
     for what, value in (("NAME", "Example"), ("EMAIL", "example@example.com"))
 }
 
+COMMIT = "git init -q -b main && git add -A && git commit -q --allow-empty -m Start"
+
 
 def run_page(page: Path) -> str:
     """The page's text, with what its commands really print. Raises if other code fails."""
@@ -77,6 +80,8 @@ def run_page(page: Path) -> str:
                 if source is None:
                     raise ValueError(f"line {line}: {title.group(1)} should be in tests/usage")
                 shutil.copyfile(ROOT / source.group(1), path)
+                if path.parts[0] == "..":
+                    _run(f"$ cd ../{path.parts[1]} && {COMMIT}", next(days))
             elif language == "console":
                 commands = re.findall(r"^\$ .*(?:\\\n.*)*", code, re.MULTILINE)
                 output = "".join(_run(c, next(days)) for c in commands)
@@ -108,7 +113,7 @@ def _project(*, example: bool) -> Generator[None]:
                 shutil.copytree(ROOT / "example", here, dirs_exist_ok=True, ignore=built)
             os.chdir(here)
             sys.path.insert(0, str(here))
-            _run("$ git init -q -b main && git add -A && git commit -q --allow-empty -m Start")
+            _run(f"$ {COMMIT}")
             yield
         finally:
             os.chdir(before)
@@ -148,12 +153,17 @@ def _run(command: str, day: int = 0) -> str:
             "GIT_AUTHOR_DATE": date,
             "GIT_COMMITTER_DATE": date,
             # Windows would have other line endings and another encoding
-            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_COUNT": "3",
             "GIT_CONFIG_KEY_0": "core.autocrlf",
             "GIT_CONFIG_VALUE_0": "false",
             # A signature would give the commits other hashes
             "GIT_CONFIG_KEY_1": "commit.gpgSign",
             "GIT_CONFIG_VALUE_1": "false",
+            # The other repositories of a page are next to its own
+            "GIT_CONFIG_KEY_2": f"url.{Path.cwd().parent.as_posix()}/.insteadOf",
+            "GIT_CONFIG_VALUE_2": "https://github.com/someone/",
+            "XDG_CACHE_HOME": str(Path.cwd().parent / "cache"),
+            "LOCALAPPDATA": str(Path.cwd().parent / "cache"),
             "PYTHONUTF8": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
             "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",

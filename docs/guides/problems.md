@@ -90,7 +90,18 @@ Python stops with one of these at the class, or when the store is first used.
 | `is not a Pydantic model` | Extend `Record` or `BaseModel` |
 | `in lowercase, with one dot` | Register a [file format](custom-formats.md) as `".psv"`, and not as `"psv"` or `".PSV"` |
 | `a Store takes a folder, not` | Write `Store("data")`, and register each class with `@store.collection` |
+| `choose one of branch, tag and rev` | [A `Git` folder](other-repositories.md#the-latest-data-or-a-version) has one version. Keep one of the three. |
+| `rev takes the full ID of a commit, not` | Copy all 40 characters, which `git rev-parse COMMIT` prints |
 | `only what is registered on a store can move` | [`at`](stores.md) doesn't work for collections that you gave to `Store(...)` yourself |
+
+## With data from another repository
+
+| Message | Solution |
+| --- | --- |
+| `can't read https://github.com/someone/blog-b` | The rest of the line comes from Git. Check your connection, the address, the folder, and whether [you have access](other-repositories.md#private-repositories). |
+| `has no branch`, `has no commits` | Correct the name of the branch. A new repository needs a commit first. |
+| `is in another repository, change it there`, `these files are in another repository` | fiche only reads them. Make the change in that repository. |
+| `is in another repository, look there` | Run `fiche log` in that repository, which has all commits |
 
 ## When a command changes records
 

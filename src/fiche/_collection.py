@@ -15,6 +15,7 @@ from fiche._files import dump
 from fiche._markers import marked
 from fiche._paths import matches
 from fiche._reader import Reader
+from fiche._remote import Git
 from fiche._tidy import find_untidy
 
 if TYPE_CHECKING:
@@ -119,6 +120,8 @@ class Collection(Generic[M]):
     body:   for Markdown, the field that holds the text below the front matter.
     must_be_referenced: in a Store, every record needs another record that refers to it.
 
+    root is a folder, or Git(...) for one in another repository. Its files are only read.
+
     These describe how the files should be written. check() reports files that differ, and
     `check --fix` corrects them.
 
@@ -134,7 +137,7 @@ class Collection(Generic[M]):
         model: type[M],
         pattern: str,
         *,
-        root: str | Path = ".",
+        root: str | Path | Git = ".",
         key: str | None = None,
         unique: bool | str | Sequence[str] = (),
         at: str | None = None,
@@ -169,7 +172,7 @@ class Collection(Generic[M]):
             raise TypeError("must_be_referenced needs a key")
         self.model = model
         self.pattern = pattern
-        self.root = Path(root)
+        self._root = root if isinstance(root, Git) else Path(root)
         self.key = key
         self.at = at
         self.must_be_referenced = must_be_referenced
@@ -190,6 +193,16 @@ class Collection(Generic[M]):
         _check_fields(model, [name.removeprefix("-") for name in self.sort])
         self.populate_defaults = populate_defaults
 
+    @property
+    def root(self) -> Path:
+        """The folder with the files. Those of another repository are downloaded first."""
+        return self._root.path if isinstance(self._root, Git) else self._root
+
+    @property
+    def is_remote(self) -> bool:
+        """Whether the files are in another repository, and can only be read."""
+        return isinstance(self._root, Git)
+
     def load(self) -> Records[M]:
         """Read and validate every file. Raises CollectionError if anything is wrong."""
         entries, problems = Reader(self).read()
@@ -203,7 +216,7 @@ class Collection(Generic[M]):
         This includes files that aren't sorted or populated as asked, which load() accepts.
         """
         entries, problems = Reader(self).read()
-        return problems + find_untidy(self, entries)
+        return problems if self.is_remote else problems + find_untidy(self, entries)
 
 
 def records_of(collection: Collection[M], entries: Iterable[Entry[M]]) -> Records[M]:
@@ -216,7 +229,7 @@ def elsewhere(
 ) -> Collection[M]:
     """The same collection with its files in another place."""
     other = copy.copy(collection)
-    other.root = root or collection.root
+    other._root = root or collection._root
     other.pattern = pattern or collection.pattern
     return other
 

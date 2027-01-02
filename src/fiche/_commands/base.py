@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from fiche._commands.arguments import COLLECTION, STORE, Argument, Words
@@ -51,6 +51,8 @@ class Command:
 
     Set `every_store` if it is about all data, so that a hook can't miss any. The others change
     or copy one store, and guessing between prod and dev could change the wrong one.
+
+    Set `only_reads` if it also works on files in another repository.
     """
 
     def __init__(
@@ -60,12 +62,14 @@ class Command:
         action: Action,
         *arguments: Argument,
         every_store: bool = False,
+        only_reads: bool = False,
     ) -> None:
         self.name = name
         self.about = about
         self.action = action
         self.arguments = arguments
         self.every_store = every_store
+        self.only_reads = only_reads
 
     def add_to(self, commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         """Let the parser of `fiche` accept this command."""
@@ -85,6 +89,14 @@ class Command:
         words.extend(args, rest)
 
     def run(self, call: Call) -> int:
+        if not self.only_reads:
+            own = {name: store for name, store in call.stores.items() if not store.is_remote}
+            if not own:
+                raise UsageError(
+                    f"{' and '.join(call.stores)}: these files are in another repository, "
+                    f"use `fiche {self.name}` there"
+                )
+            call = replace(call, stores=own)
         if len(call.stores) > 1 and not self.every_store:
             raise UsageError(which(call.store_path, call.stores))
         names = call.store.collections

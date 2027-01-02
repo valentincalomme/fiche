@@ -47,6 +47,14 @@ These choices shape fiche. Read the one that touches your change before you star
 
 *Decided.* The same models can then read prod or dev data: `store.at("data/dev")`. A store for each, with a decorator for each, was rejected, because the two could drift apart.
 
+### Data from elsewhere is read, and never copied
+
+*Decided.* `Git` reads the latest data of another repository, or a version that you name, as for a dependency. Copying the files into your own repository was rejected, because then there are two places to keep in sync. So was a lock file with a command to update it. The price is that the latest data needs a connection each time, and that a mistake there can stop your build. A tag avoids both.
+
+### Git downloads from other repositories
+
+*Working choice.* fiche runs `git`, so every host and every way to log in works, without a new dependency. The files of a commit go in a cache outside of the project, where they never change. Links and hooks are off, because the repository can be someone else's. The price is that Git has to be installed.
+
 ### With several stores, only checks cover all
 
 *Working choice.* `check`, `vscode` and `skill` use every store in the file, so that nothing goes unchecked. Commands that change or copy data ask which one you mean, because a wrong guess could change prod.
