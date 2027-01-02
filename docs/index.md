@@ -11,7 +11,7 @@ example: false
 **Structured data in plain files, checked.**
 
 [Get started](start/index.md){ .md-button .md-button--primary }
-[See the demo](start/demo.md){ .md-button }
+[Why fiche?](about/index.md){ .md-button }
 
 </div>
 
@@ -23,12 +23,13 @@ The idea behind it is that a list of projects, certifications or links deserves 
 
 ## Where to start
 
-- **New here?** The [quick start](start/index.md) is a model, a file and one command. The [tutorial](start/tutorial.md) goes on from there, to a CV on a website.
-- **Deciding whether it fits?** [The demo](start/demo.md) shows all of it in one project, and [when to use something else](start/compare.md) names the alternatives.
-- **Something to do?** There is a guide for each feature, from [designing your data](guides/design.md) to [git hooks and CI](guides/ci.md). The [cookbook](cookbook/index.md) solves whole problems, such as a reading list or a model that changes.
+- **Deciding whether it fits?** [About](about/index.md) says why fiche exists, [what it is not](about/scope.md), and [how it compares](about/compare.md) to other tools.
+- **New here?** The [quick start](start/index.md) is a model, a file and one command. [Features](start/features.md) shows what else there is, and the [tutorial](start/tutorial.md) ends with a CV on a website.
+- **Something to do?** There is a [guide](guides/index.md) for each feature, from [designing your data](guides/design.md) to [git hooks and CI](guides/ci.md). The [cookbook](cookbook/index.md) solves whole problems, such as a reading list or a model that changes.
 - **A message you don't understand?** See [problems and solutions](guides/problems.md).
 - **Looking something up?** The reference has every [command](reference/commands.md), everything in [Python](reference/python.md), and the [file formats](reference/formats.md).
 - **Want to help?** [Contributing](contributing/index.md) has the setup and the rules.
+- **Updating?** The [changelog](changelog.md) says what is new in each release.
 
 ## Every example runs
 

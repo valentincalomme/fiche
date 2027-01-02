@@ -142,4 +142,4 @@ If a format depends on the collection, register a function that takes `Settings`
 ## Good to know
 
 - The last format that you register for an extension counts. So you can also replace one that fiche has.
-- Choose a format that [Git can show line by line](how-it-works.md). Otherwise nobody can review the changes.
+- Choose a format that [Git can show line by line](../about/how-it-works.md). Otherwise nobody can review the changes.

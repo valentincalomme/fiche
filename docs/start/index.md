@@ -81,4 +81,4 @@ That is all fiche asks for. The rest is there for when a question comes up:
 - **What changed last month?** `fiche commit` writes messages that say it: [Commit messages](../guides/commits.md).
 - **How do I stop mistakes from getting in?** [Git hooks and CI](../guides/ci.md).
 - **Is some of the data in another repository, or at a web address?** Read it from there: [Data from somewhere else](../guides/sources.md).
-- **All of it in one project**: [the demo](demo.md).
+- **What else is there?** [Features](features.md) has an overview, and [the demo](demo.md) shows it in one project.

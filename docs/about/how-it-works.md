@@ -2,7 +2,7 @@
 
 ## The files are the source
 
-There is no database or index that can disagree with the files. Every command reads all of them, also those [from somewhere else](sources.md). That keeps things simple and is fast enough for hand-written data, but it's not meant for very large collections.
+There is no database or index that can disagree with the files. Every command reads all of them, also those [from somewhere else](../guides/sources.md). That keeps things simple and is fast enough for hand-written data, but it's not meant for very large collections.
 
 Exports and the SQLite database only go one way. They can be deleted and made again.
 
@@ -30,7 +30,7 @@ A check lists everything that is wrong in every file, and not only the first mis
 
 ## Git keeps the history
 
-`fiche` doesn't store when a record was made or by whom. Git knows that, and a second copy could be wrong. `fiche log` only [reads it](history.md) and compares the records.
+`fiche` doesn't store when a record was made or by whom. Git knows that, and a second copy could be wrong. `fiche log` only [reads it](../guides/history.md) and compares the records.
 
 ## Few dependencies
 
