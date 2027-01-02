@@ -40,3 +40,5 @@ ignore = [
 "docs.py" = ["catch-exception-or-base-exception", "print"]
 # A folder with a single file, which nothing imports
 "page/*" = ["implicit-namespace-package"]
+# The same, and it takes the place of something in urllib, which has more parameters
+"offline/*" = ["implicit-namespace-package", "unused-method-parameter"]

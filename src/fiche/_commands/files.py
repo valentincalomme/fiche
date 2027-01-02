@@ -135,6 +135,7 @@ EXPORT = Command(
     Word("folder", "where to write NAME.json", kind=Path),
     Option("--format", choices=["json", "jsonl"], default="json"),
     WITH_SOURCE,
+    only_reads=True,
 )
 SQLITE = Command(
     "sqlite",
@@ -143,4 +144,5 @@ SQLITE = Command(
     Word("database", "file to write, rebuilt each time", kind=Path),
     Flag("--with-history", "add tables with every version of each record, from Git"),
     WITH_SOURCE,
+    only_reads=True,
 )

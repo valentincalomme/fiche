@@ -90,7 +90,29 @@ Python stops with one of these at the class, or when the store is first used.
 | `is not a Pydantic model` | Extend `Record` or `BaseModel` |
 | `in lowercase, with one dot` | Register a [file format](custom-formats.md) as `".psv"`, and not as `"psv"` or `".PSV"` |
 | `a Store takes a folder, not` | Write `Store("data")`, and register each class with `@store.collection` |
+| `choose one of branch, tag and rev` | [A `Git` folder](other-repositories.md#the-latest-data-or-a-version) has one version. Keep one of the three. |
+| `rev takes the full ID of a commit, not` | Copy all 40 characters, which `git rev-parse COMMIT` prints |
 | `only what is registered on a store can move` | [`at`](stores.md) doesn't work for collections that you gave to `Store(...)` yourself |
+
+## With data from somewhere else
+
+| Message | Solution |
+| --- | --- |
+| `can't read https://github.com/someone/blog-b` | The rest of the line comes from Git or the website. Check your connection, the address, the folder, and whether [you have access](other-repositories.md#private-repositories). |
+| `has no branch`, `has no commits` | Correct the name of the branch. A new repository needs a commit first. |
+| `is a file, name its folder` | `Git` takes a folder. The pattern of the collection chooses the file. |
+| `an address starts with a protocol and a site` | Give `File` the whole address. For a file on this computer, use its folder as the `root`. |
+| `needs a connector of its own` | `File` only knows `https://` and `http://`. [Write a connector](private-sources.md#write-your-own-connector) for others. |
+| `has a $ that is not part of ${NAME}` | Write `$$` for a dollar sign in a header |
+| `the environment variable RATES_TOKEN is not set` | [Set it](private-sources.md#give-it-the-secret), also in CI. An empty one doesn't count. |
+| `has characters that a header can't have` | The environment variable has a line break or a special character in it. Set it again. |
+| `the site gave a wrong answer` | Try again later. The address may also be that of something else than a website. |
+| `is not the name of a file, add one such as file="data.csv"` | The address doesn't end with one, so [choose a name](sources.md#a-file-at-an-address) |
+| `sha256 takes 64 characters` | Copy the whole hash |
+| `has changed, its sha256 is now` | Look at [what changed](sources.md#how-fresh-the-data-is). If it's fine, use the new hash. |
+| `this is a web page and not a data file` | The address needs [a login](private-sources.md#which-header), or is that of a page about the file |
+| `comes from somewhere else, so it can only be read`, `needs files of your own` | fiche doesn't change files outside of your project that it downloaded. Make the change where they come from. |
+| `has no history here` | For a Git repository, run `fiche log` there. Other places have no history. |
 
 ## When a command changes records
 

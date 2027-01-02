@@ -11,7 +11,7 @@ from fiche._commands.arguments import DRY_RUN, Flag, Option, Words
 from fiche._commands.base import Action, Call, Command, UsageError
 from fiche._commands.output import apply, count
 from fiche._fix import plan
-from fiche._paths import from_here, near
+from fiche._paths import from_here, is_download, near
 from fiche._reader import Reader
 
 if TYPE_CHECKING:
@@ -70,6 +70,9 @@ class CheckFiles(Action):
         missing = [p.as_posix() for p in args.files if not p.is_file()]
         if missing:
             raise UsageError(f"no file called {', '.join(missing)}")
+        if args.files:
+            # Those from somewhere else didn't change, and this runs each time an editor saves
+            stores = [store for store in stores if not store.is_remote]
         files = _with_records(stores, args.files) if args.files else None
         if args.fix:
             for each in stores:
@@ -103,7 +106,8 @@ class Tidy(Action):
 
 def _with_records(stores: Iterable[Store], files: Iterable[Path]) -> set[Path]:
     """The files that belong to a collection, resolved. An editor can pass any file it saves."""
-    known = {p.resolve() for s in stores for c in s.collections.values() for p in Reader(c).paths()}
+    own = [c for s in stores for c in s.collections.values() if not c.is_remote]
+    known = {p.resolve() for c in own for p in Reader(c).paths()}
     return {path.resolve() for path in files} & known
 
 
@@ -113,6 +117,9 @@ def _annotation(problem: Problem) -> str:
     def escape(text: str) -> str:
         return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
+    if is_download(problem.path):
+        # There is no such file in this pull request
+        return f"::error::{escape(str(problem))}"
     file = escape(near(problem.path)).replace(":", "%3A").replace(",", "%2C")
     line = f",line={problem.line}" if problem.line else ""
     message = f"{problem._place}: {problem.message}" if problem._place else problem.message
@@ -138,6 +145,7 @@ CHECK = Command(
     ),
     DRY_RUN,
     every_store=True,
+    only_reads=True,
 )
 SORT = Command("sort", "order the records in each file", Tidy("sort"), NAMES, DRY_RUN)
 POPULATE = Command("populate", "write default values out", Tidy("populate"), NAMES, DRY_RUN)

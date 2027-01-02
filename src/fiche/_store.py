@@ -22,6 +22,7 @@ from fiche._entry import Entry, Problem, problem_at
 from fiche._markers import complete
 from fiche._reader import Reader
 from fiche._refs import Links, check_refs, closest, is_model, target_name
+from fiche._remotes.base import Remote
 from fiche._snapshot import Snapshot
 from fiche._tidy import find_untidy
 
@@ -108,6 +109,7 @@ class StoreData:
 class Settings(TypedDict, total=False):
     """What a store can be told about a collection. Collection explains each of them."""
 
+    root: str | Path | Remote
     key: str
     unique: bool | str | Sequence[str]
     at: str
@@ -125,8 +127,9 @@ class _Registration:
     pattern: str
     settings: Settings
 
-    def collection(self, root: Path) -> Collection[Any]:
-        return Collection(self.model, self.pattern, root=root, **self.settings)
+    def collection(self, root: Path | Remote) -> Collection[Any]:
+        settings: Settings = {"root": root, **self.settings}
+        return Collection(self.model, self.pattern, **settings)
 
 
 class Store:
@@ -139,15 +142,17 @@ class Store:
     @store.collection("skills.csv", sort="name")
     class Skill(Record): ...
 
-    `store.at("other/folder")` is a store with the same collections and other files.
+    `store.at("other/folder")` is a store with the same collections and other files. Both take
+    Git(...) for a folder in another repository, of which the files are only read. To read a single
+    collection from somewhere else, give it a `root`.
 
     Or give it collections that have a folder of their own: Store(links=LINKS).
     """
 
-    def __init__(self, path: str | Path = ".", /, **collections: Collection[Any]) -> None:
-        if not isinstance(path, (str, Path)):
+    def __init__(self, path: str | Path | Remote = ".", /, **collections: Collection[Any]) -> None:
+        if not isinstance(path, (str, Path, Remote)):
             raise TypeError(f"a Store takes a folder, not {path!r}. Register models on it.")
-        self.path = Path(path)
+        self._root = path if isinstance(path, Remote) else Path(path)
         self._given = collections
         self._registered: dict[str, _Registration] = {}
         self._collections = dict(self._given)
@@ -160,7 +165,7 @@ class Store:
         # and because stores from at() share what is registered after they were made.
         new = {n: r for n, r in self._registered.items() if n not in self._collections}
         if new:
-            made = {n: r.collection(self.path) for n, r in new.items()}
+            made = {n: r.collection(self._root) for n, r in new.items()}
             check_refs(self._collections | made)
             self._collections |= made
         return self._collections
@@ -197,10 +202,10 @@ class Store:
         registration = _Registration(model, pattern, settings)
         if _is_defined(model):
             # So that a wrong setting is an error on the line that has it
-            registration.collection(self.path)
+            registration.collection(self._root)
         self._registered[name] = registration
 
-    def at(self, path: str | Path) -> Store:
+    def at(self, path: str | Path | Remote) -> Store:
         """A store with the same collections, also those registered later, in another folder."""
         if self._given:
             names = ", ".join(self._given)
@@ -208,6 +213,17 @@ class Store:
         other = Store(path)
         other._registered = self._registered
         return other
+
+    @property
+    def path(self) -> Path:
+        """The folder with the data. One from somewhere else is downloaded first."""
+        return self._root.path if isinstance(self._root, Remote) else self._root
+
+    @property
+    def is_remote(self) -> bool:
+        """Whether all files come from somewhere else, and can only be read."""
+        found = self.collections.values()
+        return bool(found) and all(collection.is_remote for collection in found)
 
     def load(self) -> StoreData:
         """Read and check every collection. Raises CollectionError if anything is wrong."""
@@ -227,7 +243,8 @@ class Store:
         """Every problem, and how many records there are, or only those in the resolved `files`."""
         entries, problems = self._read()
         for name, collection in self.collections.items():
-            problems += find_untidy(collection, entries[name])
+            if not collection.is_remote:  # that is up to others
+                problems += find_untidy(collection, entries[name])
         records = [entry for group in entries.values() for entry in group]
         if files is not None:
             problems = [p for p in problems if p.path.resolve() in files]

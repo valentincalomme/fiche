@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from fiche._entry import freeze
 from fiche._errors import FicheError
 from fiche._fix import Change
+from fiche._paths import is_download, shown
 from fiche._snapshot import Snapshot
 
 if TYPE_CHECKING:
@@ -86,6 +87,9 @@ class Draft:
         return new_problems(after, before)
 
     def changes(self) -> list[Change]:
+        """The new texts. Raises MoveError if one is for a file from somewhere else."""
+        for path in filter(is_download, self.texts):
+            raise MoveError(f"{shown(path)} comes from somewhere else, so it can only be read")
         return [
             Change(path, self.now.text(path) if path.exists() else None, text)
             for path, text in self.texts.items()
@@ -98,7 +102,7 @@ def explained(path: Path, what: str = "") -> Generator[None]:
     try:
         yield
     except ValueError as error:
-        raise MoveError(f"{path.as_posix()}: {what}{error}") from error
+        raise MoveError(f"{shown(path)}: {what}{error}") from error
 
 
 def new_problems(after: Iterable[Problem], before: Iterable[Problem]) -> list[Problem]:

@@ -73,7 +73,8 @@ def find_changes(store: Store, since: str = "HEAD") -> list[Changes]:
 
     result = []
     with tempfile.TemporaryDirectory() as temporary:
-        for number, (name, new) in enumerate(store.collections.items()):
+        own = {n: c for n, c in store.collections.items() if not c.is_remote}
+        for number, (name, new) in enumerate(own.items()):
             top = Path(run_git(new.root, "rev-parse", "--show-toplevel").strip())
             old_top = Path(temporary) / str(number)
             old_top.mkdir()
@@ -90,7 +91,7 @@ def commit(store: Store, note: str | None = None) -> str:
     files = sorted({str(f) for c in changes for f in c.files})
     if not files:
         raise ChangesError("no data files changed")
-    roots = {c.root for c in store.collections.values()}
+    roots = {c.root for c in store.collections.values() if not c.is_remote}
     tops = {run_git(root, "rev-parse", "--show-toplevel").strip() for root in roots}
     if len(tops) > 1:
         raise ChangesError("the collections are in different Git repositories")

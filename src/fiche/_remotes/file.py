@@ -1,0 +1,86 @@
+"""A single file at an address."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import KW_ONLY, dataclass, field
+from functools import cached_property
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
+from urllib.parse import unquote, urlsplit
+
+from fiche._remotes.base import Remote, RemoteError
+from fiche._remotes.http import Http
+
+if TYPE_CHECKING:
+    from datetime import timedelta
+
+    from fiche._remotes.connector import Connector
+
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+@dataclass(frozen=True)
+class File(Remote):
+    """A file at an address, to use in place of a folder that has only this file.
+
+    @store.collection("rates.csv", root=File("https://example.com/rates.csv"))
+
+    `connector` is how to reach it: Http(...) to log in to a website, or one of your own for
+    another protocol. `file` is what to call it, if the address doesn't end with a name such as
+    rates.csv.
+
+    Each program downloads the file once. With a `max_age`, such as timedelta(hours=1), it uses
+    the one from an earlier time if that isn't older. With the `sha256` of the file, it always has
+    the same content, and another content is an error.
+    """
+
+    url: str
+    _: KW_ONLY
+    connector: Connector = field(default_factory=Http)
+    file: str | None = None
+    max_age: timedelta | None = None
+    sha256: str | None = None
+
+    def __post_init__(self) -> None:
+        address = urlsplit(self.url)
+        if not address.scheme or not address.hostname:
+            raise ValueError("an address starts with a protocol and a site, as https://example.com")
+        name = self._file
+        if not PurePosixPath(name).suffix or re.search(r"[/\\:]", name):
+            raise ValueError(f'{name!r} is not the name of a file, add one such as file="data.csv"')
+        sha256 = self.sha256
+        if sha256 is not None and not SHA256.fullmatch(sha256):
+            raise ValueError(f"sha256 takes 64 characters from 0 to 9 and a to f, not {sha256!r}")
+
+    def __str__(self) -> str:
+        # The rest of an address can have a key in it, as the link of a shared document has
+        return f"{urlsplit(self.url).hostname}/{self._file}"
+
+    @property
+    def _file(self) -> str:
+        return self.file or unquote(urlsplit(self.url).path.rpartition("/")[2])
+
+    @property
+    def identity(self) -> str:
+        return f"{self.url}\n{self._file}"
+
+    def version(self) -> str:
+        return self.sha256 or hashlib.sha256(self._content).hexdigest()
+
+    def name(self, version: str) -> str:
+        return f"{urlsplit(self.url).hostname}@{version[:7]}"
+
+    def download(self, version: str, folder: Path) -> None:
+        found = hashlib.sha256(self._content).hexdigest()
+        if found != version:
+            raise RemoteError(f"{self} has changed, its sha256 is now {found}")
+        (folder / self._file).write_bytes(self._content)
+
+    @cached_property
+    def _content(self) -> bytes:
+        try:
+            return self.connector.read(self.url)
+        except OSError as error:
+            raise RemoteError(f"can't read {self}: {error}") from error

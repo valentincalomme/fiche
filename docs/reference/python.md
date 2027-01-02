@@ -32,16 +32,18 @@ class Book(Record):
     title: str
 ```
 
-Takes the folder with the data, which is the current one by default.
+Takes the folder with the data, which is the current one by default, or one from [somewhere else](../guides/sources.md), such as [`Git`](#git) or [`File`](#file).
 
 | Member | Meaning |
 | --- | --- |
 | `@collection(pattern, ...)` | Registers the class below it, and leaves the class as it is |
 | `add(model, pattern, ...)` | Does the same for [a model from elsewhere](../guides/plain-models.md) |
-| `at(folder)` | The [same store in another folder](../guides/stores.md) |
+| `at(folder)` | The [same store in another folder](../guides/stores.md), or [somewhere else](../guides/sources.md) |
 | `load()` | Returns `StoreData`, or raises `CollectionError` |
 | `check()` | Returns a list of `Problem` |
 | `collections` | The collections by name |
+| `path` | The folder with the data |
+| `is_remote` | Whether all files come from somewhere else, so that they can only be read |
 
 `collection` and `add` take these settings:
 
@@ -49,6 +51,7 @@ Takes the folder with the data, which is the current one by default.
 | --- | --- | --- |
 | `pattern` | | Which files hold the records, relative to the folder of the store |
 | `name` | From `pattern` | [What the collection is called](../guides/collections.md#the-name-of-a-collection), such as `links` for `links/*.yaml` |
+| `root` | That of the store | Another folder for this collection, or one from [somewhere else](../guides/sources.md). A path is relative to the current folder. |
 | `key` | `None` | The field that identifies a record, if the model has no [`Key`](#key) |
 | `generate` | `None` | How to make a missing key, if the model's `Key` doesn't say it: `slug`, `content_hash` or `uuid` |
 | `unique` | `()` | Fields whose combination can't repeat, or `True` for the whole record. It adds to the fields marked with [`Unique`](#unique). |
@@ -60,6 +63,63 @@ Takes the folder with the data, which is the current one by default.
 | `populate_defaults` | `False` | Defaults have to be written in the files |
 
 All settings after `pattern` are given by name. A wrong one raises `TypeError` at the class. A `Ref` to a collection that isn't there, or that has no key, does so when the store is first used. See [Models and files](../guides/collections.md).
+
+## `Git`
+
+``` python
+theirs = store.at(Git("https://github.com/someone/blog-b", "data", tag="v1.2"))
+```
+
+A folder in [another Git repository](../guides/other-repositories.md), to use in place of a folder of your own. Its files are only read.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `url` | | The address that you would give to `git clone` |
+| `folder` | `"."` | The folder in that repository |
+| `branch` | The main one | Read the latest data of this branch |
+| `tag` | `None` | Always read this tag |
+| `rev` | `None` | Always read this commit, by its full ID |
+| `max_age` | `None` | A `timedelta`. Don't look for newer data if that was done more recently. |
+
+Choose at most one of `branch`, `tag` and `rev`. `path` is where the files are on this computer, and downloads them if needed.
+
+## `File`
+
+``` python
+from datetime import timedelta
+
+rates = File("https://example.com/rates.csv", max_age=timedelta(hours=12))
+```
+
+[A file at an address](../guides/sources.md#a-file-at-an-address), to use in place of a folder that only has this file.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `url` | | The address of the file |
+| `connector` | `Http()` | How to reach it |
+| `file` | The end of the address | What to call the file |
+| `max_age` | `None` | A `timedelta`. Use the last download if it isn't older. |
+| `sha256` | `None` | Accept only this content |
+
+## `Http`
+
+``` python
+Http(headers={"Authorization": "Bearer ${RATES_TOKEN}"})
+```
+
+The [connector](../guides/private-sources.md#which-header) for websites. `headers` are sent along, with the values of environment variables in place of `${NAME}`. Write `$$` for a dollar sign.
+
+## `Connector`
+
+What `Http` extends, and [your own connector](../guides/private-sources.md#write-your-own-connector) too. It has one method, `read(address)`, which returns the content as bytes or raises an `OSError`.
+
+## `Remote`
+
+What `Git` and `File` extend, and [your own kind of place](../guides/sources.md#any-other-place) too. It has `identity`, `version()`, `name(version)`, `download(version, folder)`, `max_age` and `path`.
+
+## `RemoteError`
+
+Raised when the data is first needed, if files from somewhere else can't be read: there is no connection or access, or they aren't there.
 
 ## `StoreData`
 
@@ -134,7 +194,7 @@ class Country(BaseModel):
 VISITED = Collection(Country, "data/visited.csv", key="code")
 ```
 
-One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default.
+One model with its files, on its own. Its settings are those of [`Store.collection`](#store), without `name`. The paths are relative to `root`, which is the current folder by default, and can be [`Git`](#git) or [`File`](#file).
 
 | Method | Meaning |
 | --- | --- |

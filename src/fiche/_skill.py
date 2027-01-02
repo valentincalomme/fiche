@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from fiche._errors import FicheError
 from fiche._files import find_format
-from fiche._paths import near
+from fiche._paths import near, shown
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -178,6 +178,8 @@ def _model(collection: Collection[Any], here: Path) -> str:
 
 def model_rules(collection: Collection[Any], here: Path) -> str:
     rules = []
+    if collection.is_remote:
+        rules.append("these files come from somewhere else, so they can't be changed here")
     if collection.key is not None:
         generated = ", generated if left out" if collection.generate is not None else ""
         rules.append(f"`{collection.key}` is the ID{generated}")
@@ -201,6 +203,8 @@ def model_rules(collection: Collection[Any], here: Path) -> str:
 
 
 def _pattern(collection: Collection[Any], here: Path) -> str:
+    if collection.is_remote:
+        return f"{shown(collection.root)}/{collection.pattern}"
     return _below(collection, collection.pattern, here)
 
 

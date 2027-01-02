@@ -63,6 +63,8 @@ def plan(
     old: dict[Path, str] = {}
     new: dict[Path, str] = {}
     for collection in collections.values():
+        if collection.is_remote:
+            continue
         for path, entries in by_file(Reader(collection).read()[0]).items():
             if files is not None and path.resolve() not in files:
                 continue
