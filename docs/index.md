@@ -29,10 +29,10 @@ The idea behind it is that a list of projects, certifications or links deserves 
 - **A message you don't understand?** See [problems and solutions](guides/problems.md).
 - **Looking something up?** The reference has every [command](reference/commands.md), everything in [Python](reference/python.md), and the [file formats](reference/formats.md).
 - **Want to help?** [Contributing](contributing/index.md) has the setup and the rules.
-- **Updating?** The [changelog](news/changelog.md) has what changed in each release, and the [posts](news/index.md) tell the story behind it.
+- **Updating?** The [changelog](changelog.md) says what is new in each release.
 
 ## Every example runs
 
-Every file in these docs is kept in `tests/usage`, and included when the site is built. The test suite follows each page from top to bottom: it puts the files in a new folder, runs the commands and compares what they print. An example that stops working fails a test. [Posts](news/index.md) stay as they were written. Code that needs an outside service, such as a GitHub workflow, is the exception.
+Every file in these docs is kept in `tests/usage`, and included when the site is built. The test suite follows each page from top to bottom: it puts the files in a new folder, runs the commands and compares what they print. An example that stops working fails a test. Code that needs an outside service, such as a GitHub workflow, is the exception.
 
 Most pages use the project from [the demo](start/demo.md).

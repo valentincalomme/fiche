@@ -1,7 +1,7 @@
 """Run the examples in the documentation, so that they can't go out of date.
 
-Each page, except for the posts, runs in a folder of its own, with a copy of the example project
-unless its front matter says `example: false`. From top to bottom:
+Each page runs in a folder of its own, with a copy of the example project unless its front
+matter says `example: false`. From top to bottom:
 
 - a block with title="path" writes that file. Its text comes from tests/usage, with the
   include syntax that the site uses too. In ../NAME, it goes to another repository, which the page
@@ -38,9 +38,6 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).parent.parent
 PAGES = sorted((ROOT / "docs").rglob("*.md"))
-# A post describes fiche on one day, so its examples don't change with the code.
-POSTS = sorted((ROOT / "docs/news/posts").glob("*.md"))
-GUIDES = [page for page in PAGES if page not in POSTS]
 INCLUDE = re.compile(r'--8<-- "([^"]+)"\n')
 BLOCK = re.compile(r"^( *)``` ?(\w+)([^\n]*)\n(.*?)^\1```$", re.MULTILINE | re.DOTALL)
 # So that a snippet doesn't have to repeat its imports.
@@ -193,7 +190,7 @@ def _run_session(code: str, names: dict[str, Any], name: str) -> None:
 
 
 if __name__ == "__main__":
-    for page in GUIDES:
+    for page in PAGES:
         if not sys.argv[1:] or any(name in str(page) for name in sys.argv[1:]):
             try:
                 page.write_text(run_page(page), encoding="utf-8")

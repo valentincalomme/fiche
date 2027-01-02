@@ -141,11 +141,7 @@ Secrets come from environment variables, which are read when the data is needed.
 
 ### The documentation has six parts
 
-*Decided.* They follow the questions that people have, in this order: about (why, what it is not, how it compares), get started, guides with the cookbook, reference, contributing, and news with the changelog. A new page goes in the part whose question it answers. The price is that pages moved, and Zensical can't redirect an old address. So guides kept theirs, because every installed version links to them.
-
-### Posts are about one day
-
-*Working choice.* A post stays as it was written, so the tests don't run its examples. It appears on the main site right after the merge, and not with the next release. The price is that a post can only link to pages that are in the last release, or the site isn't built.
+*Decided.* They follow the questions that people have, in this order: about (why, what it is not, how it compares), get started, guides with the cookbook, reference, contributing, and changelog. A new page goes in the part whose question it answers. The price is that pages moved, and Zensical can't redirect an old address. So guides kept theirs, because every installed version links to them.
 
 ### Recordings are made when the site is published
 

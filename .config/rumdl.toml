@@ -19,7 +19,7 @@ exclude = [
 # An entry is one sentence without a heading
 "changes/*.md" = ["first-line-heading"]
 # It only includes the real one
-"docs/news/changelog.md" = ["first-line-heading"]
+"docs/changelog.md" = ["first-line-heading"]
 # The logo comes first
 "docs/index.md" = ["first-line-heading"]
 

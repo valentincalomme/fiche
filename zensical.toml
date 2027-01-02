@@ -79,18 +79,8 @@ nav = [
         { "Release a version" = "contributing/releasing.md" },
         { "Design decisions" = "contributing/decisions.md" },
     ] },
-    { "News" = [
-        { "Posts" = "news/index.md" },
-        { "Changelog" = "news/changelog.md" },
-    ] },
+    { "Changelog" = "changelog.md" },
 ]
-
-[project.plugins.blog]
-blog_dir = "news"
-post_url_format = "{slug}"
-post_excerpt = "required"
-archive = false # Until there are many posts
-categories = false
 
 [project.extra]
 generator = false # No "Made with Zensical" at the bottom

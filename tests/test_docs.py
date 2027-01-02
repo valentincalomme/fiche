@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 
 import fiche
-from docs import GUIDES, INCLUDE, PAGES, POSTS, ROOT, run_page
+from docs import INCLUDE, PAGES, ROOT, run_page
 from fiche.__main__ import make_parser
 
 
-@pytest.mark.parametrize("page", GUIDES, ids=lambda p: p.relative_to(ROOT / "docs").as_posix())
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.relative_to(ROOT / "docs").as_posix())
 def test_examples(page: Path) -> None:
     assert run_page(page) == page.read_text(encoding="utf-8")
 
@@ -66,10 +66,5 @@ def test_every_recording_has_a_script_and_is_shown() -> None:
 
 def test_every_page_is_in_the_navigation() -> None:
     text = (ROOT / "zensical.toml").read_text(encoding="utf-8")
-    for page in GUIDES:  # Zensical lists the posts by itself
+    for page in PAGES:
         assert f'"{page.relative_to(ROOT / "docs").as_posix()}"' in text, page
-
-
-def test_every_post_has_an_introduction_for_the_list() -> None:
-    for post in POSTS:
-        assert "\n<!-- more -->\n" in post.read_text(encoding="utf-8"), post
