@@ -60,9 +60,7 @@ jobs:
         run: just docs
         working-directory: released
 
-      # Version 0.3.0 has no recordings. Remove the condition after the release that follows it.
       - name: Record the terminal for the last release
-        if: hashFiles('released/docs/recordings/*.tape') != ''
         run: just record
         working-directory: released
 
