@@ -8,17 +8,18 @@ from email.message import Message
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import HTTPSHandler, Request, build_opener, install_opener
+from urllib.request import OpenerDirector, Request, install_opener
 from urllib.response import addinfourl
 
 
-class Folder(HTTPSHandler):
-    def https_open(self, req: Request) -> addinfourl:
-        address = urlsplit(req.full_url)
+class Folders(OpenerDirector):
+    def open(
+        self, fullurl: str | Request, data: object = None, timeout: float | None = None
+    ) -> addinfourl:
+        url = fullurl if isinstance(fullurl, str) else fullurl.full_url
+        address = urlsplit(url)
         content = (Path("..") / str(address.hostname) / address.path[1:]).read_bytes()
-        answer = addinfourl(BytesIO(content), Message(), req.full_url, 200)
-        answer.msg = "OK"
-        return answer
+        return addinfourl(BytesIO(content), Message(), url)
 
 
-install_opener(build_opener(Folder))
+install_opener(Folders())
