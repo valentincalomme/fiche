@@ -38,8 +38,9 @@ UNSORTED = "- {id: b, title: B}\n- {id: a, title: A}\n"
 
 
 def git(repo: Path, *args: str) -> str:
-    who = ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", "-c", "commit.gpgSign=false"]
-    done = subprocess.run(["git", *who, *args], cwd=repo, check=True, capture_output=True)
+    done = subprocess.run(
+        ["git", "-c", "commit.gpgSign=false", *args], cwd=repo, check=True, capture_output=True
+    )
     return done.stdout.decode().strip()
 
 
@@ -68,6 +69,9 @@ def titles(place: Git) -> list[str]:
 def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "cache"))
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "Ann")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "ann@example.com")
     return tmp_path / "cache/fiche/git"
 
 
