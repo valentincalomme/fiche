@@ -102,7 +102,7 @@ def explained(path: Path, what: str = "") -> Generator[None]:
     try:
         yield
     except ValueError as error:
-        raise MoveError(f"{path.as_posix()}: {what}{error}") from error
+        raise MoveError(f"{shown(path)}: {what}{error}") from error
 
 
 def new_problems(after: Iterable[Problem], before: Iterable[Problem]) -> list[Problem]:
