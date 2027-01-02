@@ -188,6 +188,7 @@ class TestMessages:
     def test_without_a_connection_there_is_no_older_file(self, site: Site) -> None:
         """Otherwise, nobody would notice that it is out of date."""
         assert rates(Web(site.url())) == [1.1]
+        site.shutdown()
         site.server_close()
         with pytest.raises(RemoteError, match=r"can't read 127\.0\.0\.1/rates\.csv: "):
             rates(Web(site.url()))
