@@ -229,6 +229,13 @@ class TestMessages:
         where = f"github.com/ann/blog@{short}/data/posts.yaml: record 1 (line 1)"
         assert str(raised.value.problems[0]) == f"{where}: title: Field required"
 
+    def test_a_repository_on_this_computer_is_named_after_its_folder(self, blog: Path) -> None:
+        commit(blog, {"data/posts.yaml": "- {id: a}\n"})
+        with pytest.raises(CollectionError) as raised:
+            titles(Git(str(blog), "data", branch="main"))
+        short = git(blog, "rev-parse", "HEAD")[:7]
+        assert str(raised.value.problems[0]).startswith(f"blog@{short}/data/posts.yaml: ")
+
     def test_a_missing_branch_folder_or_repository_is_explained(
         self, blog: Path, tmp_path: Path
     ) -> None:

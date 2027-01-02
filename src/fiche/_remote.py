@@ -12,7 +12,7 @@ import time
 from contextlib import suppress
 from dataclasses import KW_ONLY, dataclass
 from functools import cached_property
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fiche._errors import FicheError
@@ -96,11 +96,15 @@ class Git:
         return str(path.resolve()) if path.is_dir() else self.url
 
     def _name(self, version: str) -> Path:
-        address = ADDRESS.fullmatch(self._address)
-        assert address is not None  # every part of the pattern is optional
-        # A colon is for git@github.com:someone/blog, and is not allowed in names on Windows
-        parts = re.split(r"[:/\\]+", address[1])
-        name = PurePosixPath(*[part for part in parts if part not in ("", ".", "..")])
+        if Path(self.url).is_dir():
+            # Its whole path, below the path of the cache, would be too long for Windows
+            name = Path(self._address).name.removesuffix(".git")
+        else:
+            address = ADDRESS.fullmatch(self.url)
+            assert address is not None  # every part of the pattern is optional
+            # A colon is for git@github.com:someone/blog, and is not allowed in names on Windows
+            parts = re.split(r"[:/\\]+", address[1])
+            name = "/".join(part for part in parts if part not in ("", ".", ".."))
         short = version[:7] if COMMIT.fullmatch(version) else version.replace("/", "-")
         return Path(f"{name}@{short}")
 
